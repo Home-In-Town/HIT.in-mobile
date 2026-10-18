@@ -1,17 +1,30 @@
 /**
- * GitHub-contributions-style unit grid for a flat project.
+ * GitHub-contributions-style unit grid for a flat or a plot project.
  *
- * One small square per unit, coloured by status; one row per floor (top floor
- * first) and one block per tower. Tapping a cell selects it and shows its
- * details in a strip under the grid. Editors also get the four status chips in
- * that strip — kept inline instead of a second Modal, because this grid lives
- * inside the property detail Modal and stacked Modals are unreliable on Android.
+ * One small square per unit, coloured by status. Tapping a cell selects it and
+ * shows its details in a strip under the grid. Editors also get the four status
+ * chips in that strip — kept inline instead of a second Modal, because this grid
+ * lives inside the property detail Modal and stacked Modals are unreliable on
+ * Android.
+ *
+ * It was FLAT-ONLY until land projects got an inventory: one row per floor (top
+ * floor first), one block per tower, inside a horizontal ScrollView, and a
+ * selection strip that always printed "Floor {n}". A plot has no floor and no
+ * tower, so that layout gave every plot project a single nameless tower of
+ * "Floor 0" cells. The plot branch below is therefore additive — the flat path
+ * is untouched, which is how Skyline's live units stay byte-identical — and the
+ * mode is read from the DATA (unitKindOf on the first unit) rather than from a
+ * new prop, so both call sites and the read-only drawer grid keep working.
+ *
+ * Area / facing / corner in the plot strip are DISPLAY-ONLY: the server has no
+ * per-unit attribute endpoint yet, only the status PATCH, so there is nothing to
+ * send even if the strip offered an editor.
  */
 import React, { memo, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radius } from '../../theme';
 import type { ProjectUnit, UnitStatus } from '../../lib/api';
-import { UNIT_STATUS, UNIT_STATUSES, groupUnits, statusMeta, summarizeUnits } from '../../lib/units';
+import { PLOT_FACING_OPTIONS, UNIT_STATUS, UNIT_STATUSES, groupPlotUnits, groupUnits, statusMeta, summarizeUnits, unitKindOf } from '../../lib/units';
 
 const CELL = 18;
 const GAP = 4;
@@ -24,8 +37,26 @@ interface Props {
   busyUnitId?: string | null;
 }
 
+/**
+ * Print a stored facing in the Title-Case the create form offers.
+ *
+ * Needed because the value is not guaranteed to come from PLOT_FACING_OPTIONS:
+ * the web dashboard and older imports write 'east' / 'NORTH-EAST', and there is
+ * no normalising migration (it is a display-only field). An unrecognised value
+ * is shown raw rather than dropped — a wrong-cased answer still beats no answer.
+ */
+function canonicalFacing(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  return PLOT_FACING_OPTIONS.find(o => o.toLowerCase() === key) || raw;
+}
+
 function UnitGridInner({ units, canEdit, onChangeStatus, busyUnitId }: Props) {
-  const towers = useMemo(() => groupUnits(units), [units]);
+  // First non-hole unit decides the mode. One project is one kind — the server
+  // refuses a mixed-kind save with a 409 — so a single probe is enough, and a
+  // missing `kind` reads as flat exactly as it does on the server.
+  const mode = useMemo(() => unitKindOf((units || []).find(u => u)), [units]);
+  const towers = useMemo(() => (mode === 'plot' ? [] : groupUnits(units)), [units, mode]);
+  const blocks = useMemo(() => (mode === 'plot' ? groupPlotUnits(units) : []), [units, mode]);
   const counts = useMemo(() => summarizeUnits(units), [units]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Look the selection up in the live array so a socket update re-renders the strip.
@@ -43,7 +74,7 @@ function UnitGridInner({ units, canEdit, onChangeStatus, busyUnitId }: Props) {
   return (
     <View style={g.wrap}>
       <View style={g.headRow}>
-        <Text style={g.title}>Unit Availability</Text>
+        <Text style={g.title}>{mode === 'plot' ? 'Plot Availability' : 'Unit Availability'}</Text>
         <Text style={g.total}>{counts.available}/{counts.total} vacant</Text>
       </View>
 
@@ -55,6 +86,34 @@ function UnitGridInner({ units, canEdit, onChangeStatus, busyUnitId }: Props) {
           </View>
         ))}
       </View>
+
+      {blocks.map(b => (
+        <View key={b.block} style={g.tower}>
+          {/* Omitted entirely for the unnamed block — "120 plots, no blocks" is
+              the common layout and a bare "Block" heading would say nothing. */}
+          {b.block ? <Text style={g.towerName}>Block {b.block}</Text> : null}
+          {/* Wrapping grid, not the flat path's horizontal ScrollView: plots
+              have no floor axis, so 120 equal cells would otherwise become one
+              120-wide scroll strip the user has to drag through to find a plot. */}
+          <View style={g.plotWrap}>
+            {b.units.map(u => {
+              const meta = statusMeta(u.status);
+              const isSel = u._id === selectedId;
+              return (
+                <Pressable
+                  key={u._id}
+                  onPress={() => setSelectedId(isSel ? null : u._id)}
+                  hitSlop={2}
+                  style={[g.cell, { backgroundColor: meta.color }, isSel && g.cellSel]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Plot ${u.plotNumber || u.label}, ${meta.label}`}
+                  accessibilityState={{ selected: isSel }}
+                />
+              );
+            })}
+          </View>
+        </View>
+      ))}
 
       {towers.map(t => (
         <View key={t.tower} style={g.tower}>
@@ -90,8 +149,23 @@ function UnitGridInner({ units, canEdit, onChangeStatus, busyUnitId }: Props) {
         <View style={g.detail}>
           <View style={g.detailHead}>
             <Text style={g.detailLabel}>{selected.label}</Text>
-            {selected.bhk ? <Text style={g.detailSub}>· {selected.bhk}</Text> : null}
-            <Text style={g.detailSub}>· Floor {selected.floor}</Text>
+            {mode === 'plot' ? (
+              <>
+                {/* Area is the one plot field that is genuinely undefined when the
+                    server never wrote it (setup writes no areaSqFt key), so it
+                    prints an em-dash instead of "0 sqft" — a measured zero does
+                    not exist. BHK and Floor are deliberately absent: both are
+                    ''/0 on a plot unit. */}
+                <Text style={g.detailSub}>· {selected.areaSqFt !== undefined ? `${selected.areaSqFt} sqft` : 'Area —'}</Text>
+                {selected.facing ? <Text style={g.detailSub}>· {canonicalFacing(selected.facing)}</Text> : null}
+                {selected.cornerPlot ? <Text style={g.detailSub}>· Corner</Text> : null}
+              </>
+            ) : (
+              <>
+                {selected.bhk ? <Text style={g.detailSub}>· {selected.bhk}</Text> : null}
+                <Text style={g.detailSub}>· Floor {selected.floor}</Text>
+              </>
+            )}
             <View style={{ flex: 1 }} />
             <View style={[g.pill, { backgroundColor: statusMeta(selected.status).color }]}>
               <Text style={g.pillText}>{statusMeta(selected.status).label}</Text>
@@ -144,6 +218,7 @@ const g = StyleSheet.create({
   tower: { gap: 4 },
   towerName: { fontSize: 12, fontWeight: '700', color: colors.muted2 },
   floorRow: { flexDirection: 'row', alignItems: 'center', gap: GAP, marginBottom: GAP },
+  plotWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   floorLabel: { width: 22, fontSize: 10, color: colors.muted, textAlign: 'right', marginRight: 2 },
   cell: { width: CELL, height: CELL, borderRadius: 3 },
   cellSel: { borderWidth: 2, borderColor: colors.ink },
