@@ -2392,12 +2392,21 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     } catch (e: any) {
       // 409: the new setup would delete booked/sold units. The server saved
       // nothing; spell out which ones so the user can fix the setup.
-      if (e?.status === 409 && Array.isArray(e?.data?.conflicts)) {
+      //
+      // The list must be NON-EMPTY to take this branch. Previous behaviour: the
+      // test was `Array.isArray(e.data.conflicts)`, which the server's OTHER 409
+      // also satisfies — assertSameKind refuses a flat↔plot change with
+      // `{ message, conflicts: [] }`, so a mixed-kind save popped "Booked/Sold
+      // units would be removed" above an empty list and buried the one sentence
+      // that explains the real problem ("Set up plots on a separate project.").
+      if (e?.status === 409 && Array.isArray(e?.data?.conflicts) && e.data.conflicts.length) {
         const list: string[] = e.data.conflicts;
         Alert.alert(
           'Booked/Sold units would be removed',
           `${list.slice(0, 12).join(', ')}${list.length > 12 ? ` and ${list.length - 12} more` : ''}\n\nMark them Vacant first, or keep these floors/units in the setup.`,
         );
+      } else if (e?.status === 409 && e?.data?.message) {
+        Alert.alert('Cannot change this inventory', String(e.data.message));
       } else {
         toast.show(e?.message || 'Could not save units', 'error');
       }
