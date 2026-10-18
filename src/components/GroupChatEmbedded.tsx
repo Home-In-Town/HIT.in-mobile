@@ -35,9 +35,10 @@ import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
 import { colors } from '../theme';
 import type { ProjectUnit, UnitStatus } from '../lib/api';
-import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup } from '../lib/units';
+import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf, unitModeFor } from '../lib/units';
 import UnitGrid from './units/UnitGrid';
 import UnitSetupForm, { UnitSetupDraft, draftFromSetup, draftToSetup, emptyUnitDraft } from './units/UnitSetupForm';
+import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftFromSetup, plotDraftToSetup } from './units/PlotSetupForm';
 import RoomAvatar from './groupChat/RoomAvatar';
 import RoomSeparator from './groupChat/RoomSeparator';
 import GroupRow from './groupChat/GroupRow';
@@ -2141,6 +2142,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         // Unit grid + who may edit it (mirrors authorizeProjectAccess; see canEditUnits).
         units: p.units || [],
         projectType: p.type,
+        // propertyType / category are carried for unitModeFor, which decides
+        // whether the sheet offers the flat form or the plot one. `p.type` alone
+        // could not answer that: transformProject sets it to
+        // `projectStatus`-independent `projectType ?? type ?? 'flat'`, so it
+        // never sees propertyType — and propertyType is the field the server's
+        // PropertyTypeNormalizer checks FIRST.
+        //
+        // The card-backed fallback sheet in the catch below carries none of
+        // these three, so unitModeFor falls back to 'flat' there. That is
+        // today's behaviour on an already-degraded sheet; guessing a mode from
+        // a card's title would be worse than keeping it.
+        propertyType: p.propertyType || '',
+        category: p.category || '',
         bhkOptions: p.bhkOptions || [],
         unitPerms: {
           ownerId: p.owner?.id || '',
@@ -2288,14 +2302,38 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
   // ── Unit inventory grid (detail sheet) ──
   const [unitBusyId, setUnitBusyId] = useState<string | null>(null);
-  // Non-null while the sheet shows the Setup/Edit Units form instead of the grid.
-  const [unitDraft, setUnitDraft] = useState<UnitSetupDraft | null>(null);
+  /**
+   * Non-null while the sheet shows the Setup/Edit form instead of the grid.
+   *
+   * It was a bare UnitSetupDraft | null before land projects got an inventory.
+   * The two drafts have no field in common (a block has a number range, a tower
+   * has floors × units-per-floor), so a merged shape would need every consumer
+   * to re-guess which half is live — the tag makes the open form explicit.
+   */
+  const [unitDraft, setUnitDraft] = useState<
+    { mode: 'flat'; flat: UnitSetupDraft } | { mode: 'plot'; plot: PlotSetupDraft } | null
+  >(null);
   const [unitSaving, setUnitSaving] = useState(false);
 
   const canEditViewUnits = useMemo(
     () => !!viewProperty?.shareProjectId && canEditUnits(user, viewProperty?.unitPerms),
     [user, viewProperty?.shareProjectId, viewProperty?.unitPerms],
   );
+
+  /**
+   * Which inventory this project uses, for the doorway label and the form.
+   *
+   * STORED UNITS WIN over the text fields: a project that already holds plot
+   * units is in plot mode whatever its propertyType says, so "Edit" can never
+   * open a form that does not describe what exists (and the server would refuse
+   * the save anyway — assertSameKind answers 409 on a kind change). Only a
+   * project with no inventory yet is resolved from its type.
+   */
+  const unitMode = useMemo<'flat' | 'plot'>(() => {
+    const first = (viewProperty?.units || []).find((u: ProjectUnit) => u);
+    if (first) return unitKindOf(first);
+    return unitModeFor({ propertyType: viewProperty?.propertyType, projectType: viewProperty?.projectType });
+  }, [viewProperty?.units, viewProperty?.propertyType, viewProperty?.projectType]);
 
   /**
    * Change one unit's status from the grid. Optimistic, so the cell recolours on
@@ -2326,14 +2364,23 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
   const handleOpenUnitSetup = useCallback(() => {
     const existing = setupFromUnits(viewProperty?.units);
+    if (unitMode === 'plot') {
+      // Only reuse the reconstruction when it is the MATCHING mode. A flat
+      // setup read into the plot form would land as a block with NaN bounds,
+      // so the empty draft is the honest start.
+      setUnitDraft({ mode: 'plot', plot: existing?.mode === 'plot' ? plotDraftFromSetup(existing) : emptyPlotDraft() });
+      return;
+    }
     const defaultBhk = (viewProperty?.bhkOptions || []).length === 1 ? viewProperty.bhkOptions[0] : '';
-    setUnitDraft(existing ? draftFromSetup(existing) : emptyUnitDraft(defaultBhk));
-  }, [viewProperty?.units, viewProperty?.bhkOptions]);
+    setUnitDraft({ mode: 'flat', flat: existing && existing.mode !== 'plot' ? draftFromSetup(existing) : emptyUnitDraft(defaultBhk) });
+  }, [viewProperty?.units, viewProperty?.bhkOptions, unitMode]);
 
   const handleSaveUnitSetup = useCallback(async () => {
     const projectId: string | undefined = viewProperty?.shareProjectId;
     if (!projectId || !unitDraft || unitSaving) return;
-    const setup = draftToSetup(unitDraft);
+    // Flats keep going through draftToSetup, which still emits NO `mode` key —
+    // the installed APK sends none and the server reads an absent mode as flat.
+    const setup = unitDraft.mode === 'plot' ? plotDraftToSetup(unitDraft.plot) : draftToSetup(unitDraft.flat);
     const check = previewUnitSetup(setup);
     if (check.error) { toast.show(check.error, 'error'); return; }
     setUnitSaving(true);
@@ -4287,12 +4334,29 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   the action rows because vacancy is the first thing a buyer's
                   agent asks. Editors (owner / co-captain / assigned agent / admin)
                   can change a unit's status from the grid, and get Setup/Edit
-                  Units. Flats only — plot projects never offer setup. Hidden
-                  entirely for non-editors when the project has no units. */}
+                  Units for a flat project or Setup/Edit Plots for a land one —
+                  `unitMode` picks the form and the wording. Hidden entirely for
+                  non-editors when the project has no units.
+
+                  Previous behaviour: the doorway also required the sheet's
+                  projectType to be anything other than 'plot', so a land
+                  project was offered no inventory at all. That test was
+                  CLIENT-SIDE ONLY — PUT /projects/:id/units never gated on
+                  projectType, it dispatches on `unitSetup.mode` — so the
+                  restriction amounted to a missing form, which is what this
+                  change adds. */}
               {unitDraft ? (
                 <View style={pd.unitSetupBox}>
-                  <Text style={pd.unitSetupTitle}>{(viewProperty?.units || []).length ? 'Edit Units' : 'Setup Units'}</Text>
-                  <UnitSetupForm value={unitDraft} onChange={setUnitDraft} />
+                  <Text style={pd.unitSetupTitle}>
+                    {unitDraft.mode === 'plot'
+                      ? ((viewProperty?.units || []).length ? 'Edit Plots' : 'Setup Plots')
+                      : ((viewProperty?.units || []).length ? 'Edit Units' : 'Setup Units')}
+                  </Text>
+                  {unitDraft.mode === 'plot' ? (
+                    <PlotSetupForm value={unitDraft.plot} onChange={next => setUnitDraft({ mode: 'plot', plot: next })} />
+                  ) : (
+                    <UnitSetupForm value={unitDraft.flat} onChange={next => setUnitDraft({ mode: 'flat', flat: next })} />
+                  )}
                   <View style={pd.unitSetupActions}>
                     <Pressable onPress={() => setUnitDraft(null)} disabled={unitSaving} style={pd.unitBtnGhost} accessibilityRole="button">
                       <Text style={pd.unitBtnGhostText}>Cancel</Text>
@@ -4312,10 +4376,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                       busyUnitId={unitBusyId}
                     />
                   ) : null}
-                  {canEditViewUnits && viewProperty?.projectType !== 'plot' ? (
+                  {canEditViewUnits ? (
                     <Pressable style={pd.actionRow} onPress={handleOpenUnitSetup} accessibilityRole="button">
                       <Building2 size={18} color={colors.brand} />
-                      <Text style={pd.actionLabel}>{(viewProperty?.units || []).length ? 'Edit Units (towers / floors)' : 'Setup Units (vacant / booked grid)'}</Text>
+                      <Text style={pd.actionLabel}>
+                        {unitMode === 'plot'
+                          ? ((viewProperty?.units || []).length ? 'Edit Plots (blocks / numbers)' : 'Setup Plots (vacant / booked grid)')
+                          : ((viewProperty?.units || []).length ? 'Edit Units (towers / floors)' : 'Setup Units (vacant / booked grid)')}
+                      </Text>
                     </Pressable>
                   ) : null}
                 </>

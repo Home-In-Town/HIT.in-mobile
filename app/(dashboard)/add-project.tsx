@@ -27,7 +27,8 @@ import { projectsApiExtended, mediaApi } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import { colors } from '../../src/theme';
 import UnitSetupForm, { UnitSetupDraft, draftToSetup, emptyUnitDraft } from '../../src/components/units/UnitSetupForm';
-import { previewUnitSetup } from '../../src/lib/units';
+import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftToSetup } from '../../src/components/units/PlotSetupForm';
+import { previewUnitSetup, unitModeFor } from '../../src/lib/units';
 
 // ── Options (mirror HIT_Frontend propertyConfig + project.ts) ──
 const CATEGORIES = ['Residential', 'Commercial', 'Mixed Use'];
@@ -123,10 +124,14 @@ export default function AddProjectScreen() {
   const [floorRange, setFloorRange] = useState('');
   const [plotSizeRange, setPlotSizeRange] = useState('');
   const [gatedCommunity, setGatedCommunity] = useState(false);
-  // Optional unit inventory (flats only). Sent as `unitSetup`; the server
-  // generates the units, so a raw unit list is never posted from here.
+  // Optional unit inventory, flats OR plots. Sent as `unitSetup`; the server
+  // generates the units, so a raw unit list is never posted from here. The two
+  // drafts are held side by side and kept across a mode flip — the property
+  // type can change several times while the form is being filled in, and
+  // throwing away typed numbers on each flip would be the worse surprise.
   const [unitsEnabled, setUnitsEnabled] = useState(false);
   const [unitDraft, setUnitDraft] = useState<UnitSetupDraft>(() => emptyUnitDraft());
+  const [plotDraft, setPlotDraft] = useState<PlotSetupDraft>(() => emptyPlotDraft());
   const [facingOptions, setFacingOptions] = useState<string[]>([]);
 
   // Section 5 — Pricing
@@ -161,6 +166,18 @@ export default function AddProjectScreen() {
   // Effective property type (custom overrides dropdown when "Other")
   const effectiveType = propertyType === 'Other' ? customType.trim() : propertyType;
   const isPlot = useMemo(() => isPlotType(effectiveType), [effectiveType]);
+  /**
+   * Which inventory form the Configuration section offers.
+   *
+   * Deliberately NOT `isPlot`. unitModeFor mirrors the server's
+   * PropertyTypeNormalizer, which tests mixed-use first, so
+   * 'Residential + Commercial Plot' resolves to flat here while isPlotType
+   * calls it a plot. isPlot keeps driving the plot-size-range validation and
+   * the BHK/area sections exactly as before; the inventory has to agree with
+   * the server (and with the group sheet, which also goes through unitModeFor)
+   * because the server generates the units from what we send.
+   */
+  const unitMode = useMemo(() => unitModeFor({ propertyType: effectiveType }), [effectiveType]);
   const isMixed = category === 'Mixed Use';
   const propertyTypes = category ? (CATEGORY_PROPERTY_TYPES[category] || []) : [];
   const visibleAmenities = showAllAmenities ? AMENITIES : AMENITIES.slice(0, AMENITIES_PREVIEW);
@@ -269,9 +286,12 @@ export default function AddProjectScreen() {
     }
 
     if (!isPlot && !isMixed && bhkOptions.length === 0) return 'Select at least one BHK option';
-    if (unitsEnabled && !isPlot) {
-      const unitErr = previewUnitSetup(draftToSetup(unitDraft)).error;
-      if (unitErr) return `Unit inventory: ${unitErr}`;
+    if (unitsEnabled) {
+      // Was `unitsEnabled && !isPlot` — the toggle could not be switched on for
+      // a plot, so the check was unreachable there. Now it validates whichever
+      // draft the active mode will actually send.
+      const unitErr = previewUnitSetup(unitMode === 'plot' ? plotDraftToSetup(plotDraft) : draftToSetup(unitDraft)).error;
+      if (unitErr) return `${unitMode === 'plot' ? 'Plot' : 'Unit'} inventory: ${unitErr}`;
     }
     if (amenities.length === 0) return 'Select at least one amenity';
     if (!coverImage) return 'Cover image is required';
@@ -348,8 +368,12 @@ export default function AddProjectScreen() {
         whatsappNumber: whatsappNumber.replace(/\D/g, ''),
         callNumber: callNumber.replace(/\D/g, ''),
       },
-      // Only when switched on, and never for plots (flat inventory only).
-      ...(unitsEnabled && !isPlot ? { unitSetup: draftToSetup(unitDraft) } : {}),
+      // Only when switched on. Plots send `{ mode: 'plot', blocks }`; flats keep
+      // sending `{ towers, bhk }` with NO mode key, which the server reads as
+      // flat and which is what the installed APK already posts.
+      ...(unitsEnabled
+        ? { unitSetup: unitMode === 'plot' ? plotDraftToSetup(plotDraft) : draftToSetup(unitDraft) }
+        : {}),
     };
   }
 
@@ -551,29 +575,40 @@ export default function AddProjectScreen() {
               <Chips options={FACING_OPTIONS} selected={facingOptions} onToggle={(v) => toggleIn(facingOptions, v, setFacingOptions)} />
             </Field>
 
-            {/* Unit inventory — the vacant/booked grid shown in the property's
-                group. Optional, flats only; can also be set up later from the
-                property detail sheet ("Setup Units"). */}
-            {!isPlot ? (
-              <>
-                <View style={s.toggleRow}>
-                  <Text style={s.toggleLabel}>Unit Inventory (vacant / booked grid)</Text>
-                  <Switch
-                    value={unitsEnabled}
-                    onValueChange={(on) => {
-                      setUnitsEnabled(on);
-                      // Pre-fill BHK when exactly one is selected above.
-                      if (on && !unitDraft.bhk && bhkOptions.length === 1) setUnitDraft({ ...unitDraft, bhk: bhkOptions[0] });
-                    }}
-                    trackColor={{ true: colors.brand }}
-                    thumbColor="#fff"
-                  />
-                </View>
-                {unitsEnabled ? (
+            {/* Unit / plot inventory — the vacant/booked grid shown in the
+                property's group. Optional in both modes; can also be set up
+                later from the property detail sheet ("Setup Units" / "Setup
+                Plots"). Flats get towers × floors, land gets blocks × plot
+                number ranges.
+
+                Previous behaviour: the whole block was wrapped in `{!isPlot ? (`
+                so a plot project was offered no inventory. That was a
+                client-side gate the server never had — POST /projects and
+                PUT /projects/:id/units both dispatch on `unitSetup.mode` — so
+                plot projects simply had no form to produce one. */}
+            <>
+              <View style={s.toggleRow}>
+                <Text style={s.toggleLabel}>{unitMode === 'plot' ? 'Plot Inventory (vacant / booked grid)' : 'Unit Inventory (vacant / booked grid)'}</Text>
+                <Switch
+                  value={unitsEnabled}
+                  onValueChange={(on) => {
+                    setUnitsEnabled(on);
+                    // Pre-fill BHK when exactly one is selected above. Flat path
+                    // only — the plot draft has no BHK (land has no bedrooms).
+                    if (on && unitMode !== 'plot' && !unitDraft.bhk && bhkOptions.length === 1) setUnitDraft({ ...unitDraft, bhk: bhkOptions[0] });
+                  }}
+                  trackColor={{ true: colors.brand }}
+                  thumbColor="#fff"
+                />
+              </View>
+              {unitsEnabled ? (
+                unitMode === 'plot' ? (
+                  <PlotSetupForm value={plotDraft} onChange={setPlotDraft} />
+                ) : (
                   <UnitSetupForm value={unitDraft} onChange={setUnitDraft} bhkOptions={BHK_OPTIONS} />
-                ) : null}
-              </>
-            ) : null}
+                )
+              ) : null}
+            </>
           </Section>
         ) : null}
 
