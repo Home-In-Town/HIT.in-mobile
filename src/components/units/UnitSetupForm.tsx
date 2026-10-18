@@ -25,6 +25,11 @@ export function emptyUnitDraft(bhk = ''): UnitSetupDraft {
 }
 
 export function draftFromSetup(s: UnitSetup): UnitSetupDraft {
+  // UnitSetup became a tagged union when land projects got an inventory, so the
+  // flat fields are no longer unconditional on the type. This form only ever
+  // reconstructs the flat side; a plot setup opens the empty draft instead of
+  // being half-read into a nameless tower.
+  if (s.mode === 'plot') return emptyUnitDraft();
   return {
     towers: s.towers.map(t => ({ name: t.name, floors: String(t.floors), unitsPerFloor: String(t.unitsPerFloor) })),
     bhk: s.bhk || '',

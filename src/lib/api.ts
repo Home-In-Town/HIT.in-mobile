@@ -1120,12 +1120,34 @@ export type UnitStatus = 'available' | 'booked' | 'sold' | 'on-hold';
 
 export interface ProjectUnit {
   _id: string;
+  // Flat coordinates. Kept non-optional because transformUnit still always
+  // produces them — a plot unit gets '' / 0 here, so every existing flat reader
+  // (groupUnits, UnitGrid, the unit_update bubble) is unaffected.
   tower: string;
   floor: number;
   unitNo: number;
   label: string;
   bhk: string;
   status: UnitStatus;
+  /**
+   * Plot inventory (server revision 00174-4np onwards). Units written before
+   * that revision carry no `kind` key at all, which the server's `unitKindOf`
+   * reads as 'flat'; transformUnit mirrors that, so `kind` is never undefined
+   * on a unit that came through this file.
+   */
+  kind?: 'flat' | 'plot';
+  plotNumber?: string;
+  block?: string;
+  /**
+   * Per-plot facts nobody has while drawing a grid of 120 plots, so the server
+   * leaves the keys ABSENT at setup rather than writing 0 / '' (a 0 area would
+   * read as a measured zero, an empty facing as an answer). They stay optional
+   * here for the same reason, and the grid shows "Area —" instead of "0 sqft".
+   */
+  areaSqFt?: number;
+  dimensions?: string;
+  facing?: string;
+  cornerPlot?: boolean;
   updatedBy?: string | null;
   updatedAt?: string | null;
 }
@@ -1138,10 +1160,21 @@ export interface UnitCounts {
   total: number;
 }
 
-export interface UnitSetup {
-  towers: { name: string; floors: number; unitsPerFloor: number }[];
-  bhk?: string;
-}
+/**
+ * What the client posts to PUT /projects/:id/units — the server generates the
+ * units from it, a raw unit array is never sent.
+ *
+ * It was a single flat shape (`{ towers, bhk }`) before land projects got an
+ * inventory; it is now the same tagged union the server dispatches on. An
+ * ABSENT `mode` means flat there (`unitSetup.mode || 'flat'`), which is what
+ * keeps the installed APK working — that build sends no `mode` at all. So the
+ * flat member keeps `mode` OPTIONAL and the client must NOT start sending
+ * `mode: 'flat'`: the server would accept it, but the compatibility rule stops
+ * being visible in the code the moment something writes the key.
+ */
+export type UnitSetup =
+  | { mode?: 'flat'; towers: { name: string; floors: number; unitsPerFloor: number }[]; bhk?: string }
+  | { mode: 'plot'; blocks: { name: string; from: number; to: number }[] };
 
 function transformUnit(u: any): ProjectUnit {
   return {
@@ -1152,6 +1185,19 @@ function transformUnit(u: any): ProjectUnit {
     label: String(u?.label || ''),
     bhk: u?.bhk || '',
     status: (u?.status || 'available') as UnitStatus,
+    // Mirror of the server's unitKindOf: a unit stored before the plot release
+    // has no `kind` key, and all of those are flats.
+    kind: u?.kind === 'plot' ? 'plot' : 'flat',
+    plotNumber: String(u?.plotNumber || ''),
+    block: String(u?.block || ''),
+    // Deliberately NOT the `Number(x) || 0` idiom used for floor/unitNo above:
+    // the server omits areaSqFt until someone actually measures the plot, and
+    // `|| 0` would collapse "never measured" into a measured zero. Same reason
+    // siteVisit.dwellMinutes below is left optional instead of defaulted.
+    areaSqFt: typeof u?.areaSqFt === 'number' && Number.isFinite(u.areaSqFt) ? u.areaSqFt : undefined,
+    dimensions: String(u?.dimensions || ''),
+    facing: String(u?.facing || ''),
+    cornerPlot: !!u?.cornerPlot,
     updatedBy: u?.updatedBy ? String(u.updatedBy?._id || u.updatedBy) : null,
     updatedAt: u?.updatedAt || null,
   };
@@ -1930,6 +1976,14 @@ export interface GroupMessage {
     tower?: string;
     floor?: number;
     bhk?: string;
+    // Plot side of the same snapshot. tower/floor/bhk are absent for a plot and
+    // block/plotNumber/areaSqFt are absent for a flat, so all of them stay
+    // optional; `label` is already plotLabel() output for a plot, which is why
+    // the pill wording ("B-37 · Booked · by Ramesh") needed no new branch.
+    kind?: 'flat' | 'plot';
+    block?: string;
+    plotNumber?: string;
+    areaSqFt?: number;
     fromStatus?: UnitStatus;
     toStatus: UnitStatus;
     updatedByName?: string;
