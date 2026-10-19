@@ -45,6 +45,30 @@ export default function LoginScreen() {
 
   const formatPhone = (p: string) => (p.startsWith('+') ? p : `+91${p}`);
   const validatePhone = (p: string) => /^(?:\+91)?[6-9]\d{9}$/.test(p);
+
+  /**
+   * Keep the phone field to bare digits as the user types.
+   *
+   * PREVIOUS BEHAVIOUR / WHY it was wrong: all three phone inputs were
+   * `onChangeText={setPhone}`, so the field held the raw text. `validatePhone`'s
+   * /^(?:\+91)?[6-9]\d{9}$/ allows no separators at all, so a single space —
+   * which Android's phone-pad and autofill insert freely, and which any pasted
+   * "+91 93708 46599" carries — failed validation and the user got
+   * "Enter a valid phone number" with nothing telling them whitespace was the
+   * problem. A real signup was blocked by an invisible character. The OTP input
+   * further down this screen already stripped non-digits; the phone fields never
+   * did.
+   *
+   * The two length guards matter: a genuine Indian mobile can itself start with
+   * 91 (e.g. 9170846599), so a leading "91" is only a country code when removing
+   * it leaves exactly 10 digits. Same reasoning for a pasted trunk "0".
+   */
+  const sanitizePhone = (t: string) => {
+    let d = t.replace(/\D/g, '');
+    if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+    else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+    return d.slice(0, 10);
+  };
   const validateMpin = (m: string) => /^\d{4,6}$/.test(m);
 
   const resetFields = () => {
@@ -196,7 +220,7 @@ export default function LoginScreen() {
               </View>
 
               <Field icon={<Phone size={20} color={MUTED} />}>
-                <TextInput placeholder="Mobile Number" placeholderTextColor={MUTED} keyboardType="phone-pad" value={phone} onChangeText={setPhone} style={[s.input, { fontSize: 17, fontFamily: 'monospace' }]} />
+                <TextInput placeholder="Mobile Number" placeholderTextColor={MUTED} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(sanitizePhone(t))} style={[s.input, { fontSize: 17, fontFamily: 'monospace' }]} />
               </Field>
 
               <Field icon={<Lock size={20} color={MUTED} />}>
@@ -228,7 +252,7 @@ export default function LoginScreen() {
                 <TextInput placeholder="Full Name" placeholderTextColor={MUTED} value={name} onChangeText={setName} style={s.input} />
               </Field>
               <Field icon={<Phone size={20} color={MUTED} />}>
-                <TextInput placeholder="Mobile Number" placeholderTextColor={MUTED} keyboardType="phone-pad" value={phone} onChangeText={setPhone} style={[s.input, { fontFamily: 'monospace' }]} />
+                <TextInput placeholder="Mobile Number" placeholderTextColor={MUTED} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(sanitizePhone(t))} style={[s.input, { fontFamily: 'monospace' }]} />
               </Field>
               <Field icon={<Mail size={20} color={MUTED} />}>
                 <TextInput placeholder="Email (Optional)" placeholderTextColor={MUTED} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} style={s.input} />
@@ -281,7 +305,7 @@ export default function LoginScreen() {
                 <Text style={s.subtext}>Enter your registered phone number</Text>
               </View>
               <Field icon={<Phone size={20} color={MUTED} />}>
-                <TextInput placeholder="Mobile Number" placeholderTextColor={MUTED} keyboardType="phone-pad" value={forgotPhone} onChangeText={setForgotPhone} style={[s.input, { fontSize: 17, fontFamily: 'monospace' }]} />
+                <TextInput placeholder="Mobile Number" placeholderTextColor={MUTED} keyboardType="phone-pad" maxLength={10} value={forgotPhone} onChangeText={(t) => setForgotPhone(sanitizePhone(t))} style={[s.input, { fontSize: 17, fontFamily: 'monospace' }]} />
               </Field>
               <PrimaryButton loading={loading} onPress={onForgot} label="Send OTP" icon={<ArrowRight size={20} color="#fff" />} />
               <Pressable onPress={() => setScreen('login')} style={{ alignItems: 'center' }}>
