@@ -12,6 +12,10 @@ expo-env.d.ts
 *.jks
 *.p8
 *.p12
+# Release keystore was tracked until chore/api36-play-release-2; signing keys
+# now live outside the repo. android/app/debug.keystore stays tracked (it is
+# the public RN debug key).
+*.keystore
 *.key
 *.mobileprovision
 
