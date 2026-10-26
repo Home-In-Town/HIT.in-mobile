@@ -158,3 +158,25 @@ export function roleChangeConsequence(from: string, to: string): { title: string
 
   return { title, message: lines.join('\n\n') };
 }
+
+// The Verify toggle's state. GET /users never sends `isVerified` (it sends
+// `verificationStatus || {}`), so the screen used to read `u.isVerified`, which
+// was always false: every row showed "Verify" whatever the server held. The
+// route writes verificationStatus.builder, so that is the field to read.
+export function isBuilderVerified(u: Pick<AdminUser, 'verificationStatus'>): boolean {
+  return u.verificationStatus?.builder === 'verified';
+}
+
+// Row state after a successful toggle. Prefer the server's verificationStatus
+// from the PUT response (it is the saved truth); fall back to a local flip of
+// `builder` only, keeping `agent` untouched.
+export function verificationAfterToggle(
+  u: AdminUser,
+  verified: boolean,
+  server?: AdminUser['verificationStatus'],
+): AdminUser {
+  const verificationStatus = server && typeof server === 'object'
+    ? server
+    : { ...(u.verificationStatus || {}), builder: verified ? 'verified' as const : 'unverified' as const };
+  return { ...u, verificationStatus };
+}

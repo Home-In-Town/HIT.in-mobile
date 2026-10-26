@@ -6,7 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   MessageSquare, Send, ChevronLeft, Users, Zap, Wifi, Globe,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import { chatApi, ChatSession, ChatMessage } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useSocket } from '../../src/hooks/useSocket';
@@ -94,18 +94,24 @@ export default function ChatScreen() {
 
   const loadSessions = useCallback(async () => {
     try {
-      const data = await chatApi.getSessions();
+      // user?.id: picks this user's entry out of the server's unreadCount map
+      // (previously Number(object) → NaN, so no badge).
+      const data = await chatApi.getSessions(user?.id);
       setSessions(data);
     } catch (e: any) {
       toast.show(e?.message || 'Failed to load chats', 'error');
     } finally {
       setLoadingSessions(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
 
-  // Socket: incoming messages
+  // Socket: incoming messages.
+  // socket.ready is in the deps (here and on the typing effect): on a cold start
+  // these effects ran before getSocket() resolved, the subscription was a silent
+  // no-op, and the open chat got no live messages until it was remounted.
+  // GroupChatEmbedded already does this.
   useEffect(() => {
     const unsub = socket.onMessage((msg: any) => {
       const msgSessionId = msg.session || msg.sessionId;
@@ -127,7 +133,7 @@ export default function ChatScreen() {
       ));
     });
     return unsub;
-  }, [activeSession?.id, socket.onMessage]);
+  }, [activeSession?.id, socket.onMessage, socket.ready]);
 
   // Socket: typing
   useEffect(() => {
@@ -142,25 +148,35 @@ export default function ChatScreen() {
       });
     });
     return unsub;
-  }, [activeSession?.id, user?.id, socket.onTyping]);
+  }, [activeSession?.id, user?.id, socket.onTyping, socket.ready]);
+
+  // Latest session the user asked to open. A slow getMessages for a chat they
+  // had already switched away from used to land last and replace the newer
+  // thread with the old one.
+  const openingSessionRef = useRef<string | null>(null);
 
   const openSession = async (session: ChatSession) => {
     if (activeSession?.id === session.id) return;
     if (activeSession) socket.leaveChat(activeSession.id);
+    openingSessionRef.current = session.id;
     setActiveSession(session);
     setMessages([]);
     setLoadingMessages(true);
     socket.joinChat(session.id);
     try {
       const msgs = await chatApi.getMessages(session.id);
+      if (openingSessionRef.current !== session.id) return; // stale response
       setMessages(msgs);
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: false }), 150);
     } catch (e: any) {
+      if (openingSessionRef.current !== session.id) return;
       toast.show(e?.message || 'Failed to load messages', 'error');
     } finally {
-      setLoadingMessages(false);
+      if (openingSessionRef.current === session.id) setLoadingMessages(false);
     }
-    chatApi.markRead(session.id).catch(() => {});
+    // chatApi.markRead removed (PUT /chat/sessions/:id/read never existed on the
+    // backend; it 404'd silently). GET .../messages above already resets this
+    // user's unread count server-side.
   };
 
   const handleSend = async () => {
@@ -273,7 +289,7 @@ export default function ChatScreen() {
     >
       {/* Thread header */}
       <View style={s.threadHeader}>
-        <Pressable onPress={() => { socket.leaveChat(activeSession.id); setActiveSession(null); setMessages([]); }} style={s.backBtn}>
+        <Pressable onPress={() => { openingSessionRef.current = null; socket.leaveChat(activeSession.id); setActiveSession(null); setMessages([]); }} style={s.backBtn}>
           <ChevronLeft size={22} color={colors.ink} />
         </Pressable>
         <View style={sl.avatar}>

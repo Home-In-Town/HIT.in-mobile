@@ -9,9 +9,10 @@ import type { GroupMessage } from '../api';
 // so the old test — `msg.content?.startsWith('📋 Project:')` — could NEVER match
 // and the whole multi-line property dump rendered as a grey system bubble at the
 // top of every project thread. The flag is the real test; the `^📋` content check
-// is NOT just legacy support: refreshProjectSubGroupPin is a live second writer
-// that `create()`s UNFLAGGED `📋` system messages on every project edit, because
-// its own lookup regex ('^📋 Project:') can never match what it writes either.
+// covers the UNFLAGGED `📋` system messages that refreshProjectSubGroupPin
+// `create()`d on every project edit (its lookup regex '^📋 Project:' never
+// matched what it wrote). The backend now writes through the single flagged pin,
+// but those historical duplicates are still in the DB, so keep this fallback.
 //
 // What still renders: join / exit notices, '<subject> deleted by X', and
 // '<agent> joined — requirement matched …' are plain text and none start with 📋.
@@ -41,7 +42,8 @@ export function matchReason(req: any): string {
   return need ? `Teri need "${need}" se match` : '';
 }
 
-// Normalize a posted message from REST/socket into our GroupMessage shape.
+// Normalize a message from REST history, a post echo or a socket arrival into
+// our GroupMessage shape. The single mapper for all three.
 let _msgSeq = 0;
 export function normalizeMsg(m: any, roomId: string): GroupMessage {
   return {
@@ -72,10 +74,10 @@ export function normalizeMsg(m: any, roomId: string): GroupMessage {
     unitUpdate: m.unitUpdate
       ? { ...m.unitUpdate, project: String(m.unitUpdate.project?._id || m.unitUpdate.project || '') }
       : undefined,
-    // Must stay in sync with groupChatApi.getMessages — mapping a typed message
-    // in only ONE of the two mappers is how history-loaded unit_update messages
-    // once fell through to a plain text bubble (live arrival drew a card, the
-    // same message after a reload did not).
+    // groupChatApi.getMessages now maps through this function too. It used to
+    // have its own copy, and mapping a typed message in only ONE of the two is
+    // how history-loaded unit_update messages once fell through to a plain text
+    // bubble (live arrival drew a card, the same message after a reload did not).
     siteVisit: m.siteVisit
       ? {
         ...m.siteVisit,
@@ -83,8 +85,8 @@ export function normalizeMsg(m: any, roomId: string): GroupMessage {
         visit: String(m.siteVisit.visit?._id || m.siteVisit.visit || ''),
       }
       : undefined,
-    // Same two-mapper rule as siteVisit above. This one was never mapped at all,
-    // which is why project announcements rendered as grey text bubbles.
+    // This one was never mapped at all, which is why project announcements
+    // rendered as grey text bubbles.
     projectAnnouncement: m.projectAnnouncement
       ? { ...m.projectAnnouncement, project: String(m.projectAnnouncement.project?._id || m.projectAnnouncement.project || '') }
       : undefined,

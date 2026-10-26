@@ -8,15 +8,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator,
-  TextInput, KeyboardAvoidingView, Platform, Modal, FlatList, Image, Linking,
+  TextInput, KeyboardAvoidingView, Platform, FlatList, Image, Linking,
 } from 'react-native';
 import {
   Send, Building2, MapPin, Check, Pencil, Plus, List as ListIcon,
-  ArrowRight, CheckCircle2, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon, X as XIcon,
+  ArrowRight, CheckCircle2, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon,
   Eye, MessageCircle,
-} from 'lucide-react-native';
-import { leadChatApi, groupChatApi, placesApi, GroupRoom, PlacePrediction } from '../lib/api';
+} from '../icons';
+import { leadChatApi, placesApi, PlacePrediction } from '../lib/api';
 import { postDraftStorage, chatClearedBeforeIdStorage } from '../lib/storage';
+import { waUrl } from '../lib/phone';
 import { useAuth } from '../lib/authContext';
 import { useToast } from './Toast';
 import { colors } from '../theme';
@@ -182,8 +183,6 @@ export type AiPostDraft = {
 export default function AiAssistant({
   onViewLeads,
   onActiveChange,
-  groupContext,
-  onMatchShared,
   hideOwnChrome = false,
   onReady,
   onTemplateChange,
@@ -194,9 +193,9 @@ export default function AiAssistant({
 }: {
   onViewLeads?: () => void;
   onActiveChange?: (active: boolean) => void;
-  // When the assistant runs inside a group, matches can be shared directly to
-  // that room (one-tap) instead of opening the room picker. The private AI
-  // conversation still lives in the user's own assistant thread.
+  // Currently unused: the only reader was the dead "Add to Group" share path
+  // (removed). Kept in the prop type so GroupChatEmbedded's call site stays
+  // valid without touching it.
   groupContext?: { roomId: string; roomName: string };
   onMatchShared?: () => void;
   // When true (used inside the group), hide the assistant's own control bar and
@@ -258,9 +257,16 @@ export default function AiAssistant({
   // effect from re-saving (and re-showing as "Ready to post") a draft the user
   // already posted — until a genuinely different draft is collected.
   const clearedSigRef = useRef<string | null>(null);
+  // P6-03b (defence in depth behind the dashboard gate): keyed on the user id,
+  // not run once on mount, so the draft is only read for a resolved user and a
+  // late read can never land in a different user's session. Previously `[]`.
   useEffect(() => {
-    postDraftStorage.get().then((d) => { if (d) savedDraftRef.current = d; });
-  }, []);
+    savedDraftRef.current = null;
+    if (!user?.id) return;
+    let live = true;
+    postDraftStorage.get().then((d) => { if (live && d) savedDraftRef.current = d; });
+    return () => { live = false; };
+  }, [user?.id]);
 
   // A stable signature for a draft (its field values), used to detect whether
   // the current draft is the same one the user already posted.
@@ -587,79 +593,16 @@ export default function AiAssistant({
     submit('intent', intentValue, INTENT_LABEL[intentValue] || intentValue);
   }, [open, resetConversation, submit]);
 
-  // ── Add matched project to a group ──
-  const [addTarget, setAddTarget] = useState<MatchCard | null>(null);
-  const [rooms, setRooms] = useState<GroupRoom[]>([]);
-  const [roomsLoading, setRoomsLoading] = useState(false);
-  const [addingRoomId, setAddingRoomId] = useState<string | null>(null);
-
-  // Shared helper: post a match card into a given room as an "AI Match Found" card.
-  const shareMatchToRoom = useCallback(async (roomId: string, m: MatchCard) => {
-    await groupChatApi.postMessage(roomId, {
-      messageType: 'inventory_card',
-      inventoryCard: {
-        aiMatch: true,
-        // Store the real Project ObjectId in the schema-backed `project` field.
-        // The previous `projectId` key was not in GroupMessage.inventoryCard, so
-        // Mongoose discarded it and every card action received an empty id.
-        project: m.projectId,
-        projectName: m.projectName,
-        area: m.location || '',
-        city: m.city || '',
-        score: m.score,
-        description: `🎯 AI Match Found — ${m.projectName}`,
-      },
-    });
-  }, []);
-
-  const openAddToGroup = useCallback(async (m: MatchCard) => {
-    // Inside a group → post straight to that room (no picker).
-    if (groupContext?.roomId) {
-      setAddingRoomId(m.projectId);
-      try {
-        await shareMatchToRoom(groupContext.roomId, m);
-        toast.show(`Shared to ${groupContext.roomName} 🎯`, 'success');
-        onMatchShared?.();
-      } catch (e: any) {
-        toast.show(e?.message || 'Could not share to group', 'error');
-      } finally {
-        setAddingRoomId(null);
-      }
-      return;
-    }
-    // Otherwise open the room picker.
-    setAddTarget(m);
-    setRoomsLoading(true);
-    try {
-      const { myRooms } = await groupChatApi.getRooms();
-      setRooms(myRooms || []);
-    } catch (e: any) {
-      toast.show(e?.message || 'Could not load your groups', 'error');
-      setRooms([]);
-    } finally {
-      setRoomsLoading(false);
-    }
-  }, [toast, groupContext, shareMatchToRoom, onMatchShared]);
-
-  const addToRoom = useCallback(async (room: GroupRoom) => {
-    if (!addTarget) return;
-    setAddingRoomId(room.id);
-    try {
-      await shareMatchToRoom(room.id, addTarget);
-      toast.show(`Added to ${room.name} ✅`, 'success');
-      setAddTarget(null);
-    } catch (e: any) {
-      toast.show(e?.message || 'Could not add to group', 'error');
-    } finally {
-      setAddingRoomId(null);
-    }
-  }, [addTarget, toast, shareMatchToRoom]);
+  // The "Add to Group" picker (openAddToGroup / addToRoom / shareMatchToRoom,
+  // its state and modal) lived here. Nothing ever called openAddToGroup, so
+  // addTarget was always null, the modal never opened and addToRoom could not
+  // run; it was removed as dead code (no user-visible change).
 
   // ── Matching (finding properties) ──
   // Runs the existing matching on the collected requirement (confirm → persists
   // lead + runs MatchEngine over real Projects/Marketplace data) and reveals ALL
   // matching properties with their score in the private AI panel. It does NOT
-  // post anything to the group — the user can share any card via "Add to Group".
+  // post anything to the group.
   const runMatching = useCallback(async () => {
     const sid = sessionIdRef.current;
     if (!sid || sending) return;
@@ -1120,44 +1063,6 @@ export default function AiAssistant({
         </>
       )}
 
-      {/* ── Add to Group picker modal ── */}
-      <Modal visible={!!addTarget} transparent animationType="slide" onRequestClose={() => setAddTarget(null)}>
-        <Pressable style={atg.overlay} onPress={() => setAddTarget(null)}>
-          <Pressable style={atg.sheet} onPress={() => {}}>
-            <View style={atg.head}>
-              <View style={{ flex: 1 }}>
-                <Text style={atg.title}>Add to Group</Text>
-                <Text style={atg.sub} numberOfLines={1}>{addTarget?.projectName}</Text>
-              </View>
-              <Pressable onPress={() => setAddTarget(null)} style={atg.closeBtn}>
-                <XIcon size={18} color={colors.ink} />
-              </Pressable>
-            </View>
-
-            {roomsLoading ? (
-              <View style={{ padding: 30, alignItems: 'center' }}><ActivityIndicator color={colors.brand} /></View>
-            ) : rooms.length === 0 ? (
-              <Text style={atg.empty}>Aap kisi group me nahi hain. Pehle Groups tab se join karein.</Text>
-            ) : (
-              <FlatList
-                data={rooms}
-                keyExtractor={r => r.id}
-                style={{ maxHeight: 320 }}
-                contentContainerStyle={{ paddingBottom: 8 }}
-                renderItem={({ item: room }) => (
-                  <Pressable onPress={() => addToRoom(room)} disabled={!!addingRoomId} style={atg.roomRow}>
-                    <View style={atg.roomIcon}><UsersIcon size={16} color={colors.brand} /></View>
-                    <Text style={atg.roomName} numberOfLines={1}>{room.name}</Text>
-                    {addingRoomId === room.id
-                      ? <ActivityIndicator size="small" color={colors.brand} />
-                      : <ArrowRight size={16} color={colors.muted2} />}
-                  </Pressable>
-                )}
-              />
-            )}
-          </Pressable>
-        </Pressable>
-      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -1958,7 +1863,7 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
             a WhatsApp button that opens nothing is worse than no button. */}
         {!!phone && (
           <Pressable
-            onPress={() => Linking.openURL(`https://wa.me/${phone.length === 10 ? `91${phone}` : phone}`).catch(() => {})}
+            onPress={() => Linking.openURL(waUrl(phone)).catch(() => {})}
             style={[rs.actionBtn, rs.actionBtnWhatsapp]}
           >
             <MessageCircle size={13} color="#fff" />
@@ -2257,19 +2162,6 @@ const rs = StyleSheet.create({
   actionBtnSecondary: { borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.white },
   actionBtnWhatsapp: { backgroundColor: '#25D366' },
   actionText: { fontSize: 11.5, fontWeight: '800' },
-});
-
-const atg = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 28 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  title: { fontSize: 15, fontWeight: '800', color: colors.ink },
-  sub: { fontSize: 11, color: colors.muted2, marginTop: 1 },
-  closeBtn: { padding: 6, borderRadius: 10, backgroundColor: colors.slateBg },
-  empty: { fontSize: 12, color: colors.muted2, textAlign: 'center', paddingVertical: 24, paddingHorizontal: 16, lineHeight: 18 },
-  roomRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: colors.line },
-  roomIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
-  roomName: { flex: 1, fontSize: 13, fontWeight: '700', color: colors.ink },
 });
 
 const ab = StyleSheet.create({

@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, Modal, Linking, ActivityIndicator, StyleSheet,
 } from 'react-native';
-import { Plus, Search, X, ChevronRight, AlertTriangle, Clock, Calendar, MapPin, CheckCircle2 } from 'lucide-react-native';
+import { Plus, Search, X, ChevronRight, AlertTriangle, Clock, Calendar, MapPin, CheckCircle2 } from '../../icons';
 import {
   projectsApi, ProjectLite, ProjectAsset, humanLeadsApi,
   HumanLead, LeadPerson, LeadStage, QUALIFIED_STAGE, LeadRequirementsInput,
@@ -106,6 +106,9 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedLead, setSelectedLead] = useState<DemoLead | null>(null);
+  // Sequence for stage changes. Lives at the top level because the handler is
+  // defined inside the `if (selectedLead)` branch, where a hook cannot go.
+  const stageSeqRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStage, setFilterStage] = useState('All');
 
@@ -359,6 +362,11 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
      */
     const handleStageChange = async (newStage: LeadStage) => {
       const previous = selectedLead;
+      // Only the latest tap may write back. Previously two quick taps (A then
+      // B) raced: if A's request settled after B's, A's result — or A's
+      // rollback to the pre-A lead — overwrote B, so the pill showed a stage
+      // the server no longer had.
+      const seq = ++stageSeqRef.current;
 
       // Optimistic, so the pills feel instant.
       setLeads((prev) => prev.map((l) => (l.id === previous.id ? { ...l, stage: newStage } : l)));
@@ -366,8 +374,11 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
 
       try {
         const { lead: updated, matching } = await humanLeadsApi.updateStage(previous.id, newStage);
+        if (seq !== stageSeqRef.current) return;
         setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
-        setSelectedLead(updated);
+        // Functional + id check: if the user pressed Back while the request
+        // was in flight, the old unconditional set re-opened the lead.
+        setSelectedLead((cur) => (cur && cur.id === updated.id ? updated : cur));
 
         if (newStage === QUALIFIED_STAGE && matching) {
           if (matching.skippedReason === 'rent_not_supported') {
@@ -383,9 +394,10 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
           toast.success(`Moved to ${newStage}`);
         }
       } catch (e: any) {
+        if (seq !== stageSeqRef.current) return;
         // Roll the optimistic change back to exactly what it was.
         setLeads((prev) => prev.map((l) => (l.id === previous.id ? previous : l)));
-        setSelectedLead(previous);
+        setSelectedLead((cur) => (cur && cur.id === previous.id ? previous : cur));
 
         const missing: string[] | undefined = e?.data?.missing;
         if (e?.code === 'INCOMPLETE_REQUIREMENTS' && Array.isArray(missing) && missing.length) {

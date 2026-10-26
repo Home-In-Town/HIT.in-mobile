@@ -78,7 +78,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {toast && (
+        // Live region + alert role so TalkBack announces the toast; before, a
+        // screen-reader user never heard success/error feedback. Visual unchanged.
         <Animated.View
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
           pointerEvents="none"
           style={{
             position: 'absolute',

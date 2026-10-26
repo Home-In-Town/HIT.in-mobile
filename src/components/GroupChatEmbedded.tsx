@@ -11,7 +11,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   View, Text, FlatList, SectionList, Pressable, StyleSheet, ActivityIndicator,
   TextInput, KeyboardAvoidingView, Platform, Modal, ScrollView, Switch, Alert, Share,
+  BackHandler,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { registerHardwareBack } from '../lib/backGate';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
@@ -25,11 +28,13 @@ import {
   Link as LinkIcon, FileText, QrCode, Image as ImageIcon, LogOut, Trash2,
   Search, MapPin, Check, Camera, Paperclip, Sparkles, Clock,
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
-} from 'lucide-react-native';
+} from '../icons';
 import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
 import { postedListStorage, disappearStorage } from '../lib/storage';
+import { waUrl } from '../lib/phone';
+import { isSafeHttpUrl } from '../lib/safeUrl';
 import { useAuth } from '../lib/authContext';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
@@ -77,6 +82,8 @@ import { PROPERTY_ICONS, PROFILE_STORAGE_KEY, AVATAR_DIR, roomProfileKey, discar
 import type { RoomProfile, CacheWriteResult } from '../lib/groupChat/avatars';
 import { BHK_TYPES, POSSESSION_NEEDED, URGENCY, POSSESSION_STATUS, POST_COOLDOWN_MS, leadToDisplay, DISAPPEAR_OPTIONS, disappearLabel, projectToDisplay, buildProjectFromDraft, portfolioFallback } from '../lib/groupChat/postDraft';
 import type { PostMode } from '../lib/groupChat/postDraft';
+import { restoreDraftAfterFailedSend, sendFailureMessage } from '../lib/sendFailure';
+import { mergeFetchedMessages } from '../lib/messageMerge';
 
 /**
  * Caches one room's avatar locally and reports what it replaced, so the caller
@@ -647,7 +654,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   }, [groupFilter, publishedCountByOwner]);
 
   // Load the saved disappearing-messages setting once.
-  useEffect(() => { disappearStorage.get().then(setDisappearMs); }, []);
+  // P6-03b: keyed on the user id (was `[]`), so it only reads for a resolved
+  // user and a late read cannot land after the user changed.
+  useEffect(() => {
+    if (!user?.id) return;
+    let live = true;
+    disappearStorage.get().then(ms => { if (live) setDisappearMs(ms); });
+    return () => { live = false; };
+  }, [user?.id]);
 
   // Append a message only if it isn't already present (dedup by id). Prevents
   // duplicates from optimistic append + socket echo, and stray double-renders.
@@ -926,9 +940,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const aiRoomRef = useRef<GroupRoom | null>(null);
   useEffect(() => { aiRoomRef.current = aiRoom; }, [aiRoom]);
 
+  // Room most recently requested by openRoom, set synchronously (activeRoomIdRef
+  // only follows after a render). Used to drop stale responses.
+  const openingRoomIdRef = useRef<string | null>(null);
+
   const openRoom = useCallback(async (room: GroupRoom) => {
     const previousId = activeRoomIdRef.current;
     if (previousId) socket.leaveGroup(previousId);
+    // Switching rooms directly (Open Group from a card) skips closeRoom, so
+    // stamp the room being left as read here too — same reason as closeRoom.
+    if (previousId && previousId !== room.id) groupChatApi.markRoomRead(previousId).catch(() => {});
     setActiveRoom(room);
     setMessages([]);
     setLoadingMsgs(true);
@@ -965,21 +986,46 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     }
     setAutoScrollPaused(false);
     const builderId = room.roomType === 'builder' ? room.builder?.id : '';
+    // Both loads below are guarded against a newer openRoom. Without this, a
+    // slow response for the room the user just LEFT landed last: its messages
+    // replaced the new room's thread, and its builder's property cards showed
+    // under the new builder's header.
+    const isCurrent = () => openingRoomIdRef.current === room.id;
+    openingRoomIdRef.current = room.id;
     if (builderId) {
       setLoadingBuilderProjects(true);
       projectsApiExtended.getOwnerPortfolio(builderId)
-        .then(res => setBuilderProjects(res.projects))
-        .catch(() => setBuilderProjects([]))
-        .finally(() => setLoadingBuilderProjects(false));
+        .then(res => { if (isCurrent()) setBuilderProjects(res.projects); })
+        .catch(() => { if (isCurrent()) setBuilderProjects([]); })
+        .finally(() => { if (isCurrent()) setLoadingBuilderProjects(false); });
     }
 
     try {
-      setMessages(await groupChatApi.getMessages(room.id));
+      const msgs = await groupChatApi.getMessages(room.id);
+      if (!isCurrent()) return;
+      setMessages(msgs);
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: false }), 150);
     } catch { /* silent */ }
-    finally { setLoadingMsgs(false); }
+    finally { if (isCurrent()) setLoadingMsgs(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket.joinGroup, socket.leaveGroup]);
+
+  // D12: after a socket reconnect (network blip, AppState resume) refetch the
+  // open room and merge. PREVIOUS BEHAVIOUR: rejoinAll restored live delivery
+  // but anything sent while offline never appeared until the room was reopened.
+  // Same stale guard as openRoom (openingRoomIdRef) plus activeRoomIdRef, since
+  // closeRoom does not clear openingRoomIdRef. The merge never clears, reorders
+  // or duplicates what is on screen (appendMessage semantics).
+  useEffect(() => socket.onReconnect(() => {
+    const roomId = openingRoomIdRef.current;
+    if (!roomId || activeRoomIdRef.current !== roomId) return;
+    groupChatApi.getMessages(roomId)
+      .then(fetched => {
+        if (openingRoomIdRef.current !== roomId || activeRoomIdRef.current !== roomId) return;
+        setMessages(prev => mergeFetchedMessages(prev, fetched));
+      })
+      .catch(() => { /* next reconnect or reopen tries again */ });
+  }), [socket.onReconnect]);
 
   // Pause / resume helpers for the property strip. Declared above the effect so
   // the ScrollView's four touch handlers share ONE resume timer. Previously each
@@ -1084,7 +1130,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   }, [builderProjects.length, autoScrollPaused, stripMetrics.viewport, stripMetrics.content]);
 
   const closeRoom = () => {
-    if (activeRoom) socket.leaveGroup(activeRoom.id);
+    if (activeRoom) {
+      socket.leaveGroup(activeRoom.id);
+      // Mark read again on the way out. The server counts unread as messages
+      // after lastReadAt, which was only stamped on OPEN — so everything that
+      // arrived while the user sat in the room came back as an unread badge
+      // on the next room-list refresh. Silent, like the open-time call.
+      groupChatApi.markRoomRead(activeRoom.id).catch(() => {});
+      setMyRooms(prev => prev.map(r => (r.id === activeRoom.id ? { ...r, unreadCount: 0 } : r)));
+    }
     setActiveRoom(null);
     // Group info describes the room being left — leaving it open over the room
     // list would show a sheet whose Exit/Delete actions no longer have a target.
@@ -1116,6 +1170,22 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     }
     closeRoom();
   };
+
+  // Android hardware back = the header back control. Previously there was no
+  // BackHandler at all, so back with a room open popped/exited the whole screen
+  // instead of returning to the list (or to the AI room). Enabled exactly when
+  // the header back is shown (same expression as `showThreadBack` below, which
+  // can't be used here because it is computed after this hook). PropertyMap's
+  // Join Group modal passes hideThreadBack with no aiRoom → nothing registered,
+  // and that modal's own onRequestClose keeps owning back. Focus-gated because
+  // Sidebar's router.push leaves this screen mounted underneath.
+  const threadBackRef = useRef(handleThreadBack);
+  threadBackRef.current = handleThreadBack;
+  const hardwareBackEnabled = !!activeRoom && (!hideThreadBack || (!isAiRoom && !!aiRoom));
+  useFocusEffect(useCallback(
+    () => registerHardwareBack(BackHandler, hardwareBackEnabled, threadBackRef),
+    [activeRoom?.id, hardwareBackEnabled],
+  ));
 
   /**
    * Media & Links for the group-info sheet, loaded only when that sheet is
@@ -1194,10 +1264,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       const res = await groupChatApi.postMessage(roomId, { messageType: 'text', content });
       postedMessageId = res?.message?._id || res?.message?.id;
       if (res?.message) appendMessage(normalizeMsg(res.message, roomId));
-    } catch {
-      // Fallback: try the socket, and still show the message locally.
-      socket.sendGroupMessage({ roomId, content, messageType: 'text' });
-      appendMessage(normalizeMsg({ _id: `local_${Date.now()}`, sender: { _id: user?.id, name: user?.name, role: user?.role }, messageType: 'text', content, createdAt: new Date().toISOString() }, roomId));
+    } catch (e) {
+      // D4: PREVIOUS BEHAVIOUR: re-sent over the socket and appended a
+      // `local_<timestamp>` bubble. That id never matched the server echo, so a
+      // socket delivery showed the message twice, and a send that reached
+      // neither path still looked sent. Now the text goes back into the box
+      // (only if the user is still in this room) and the failure is said out
+      // loud. Lead extraction is skipped: nothing was sent.
+      if (activeRoomIdRef.current === roomId) setText(prev => restoreDraftAfterFailedSend(prev, content));
+      toast.show(sendFailureMessage(e), 'error');
+      return;
     }
 
     // Free-text lead detection (same as the website): after sending, run NLP
@@ -2632,7 +2708,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // Same normalisation as the AI match card: a bare 10-digit Indian number gets
     // the 91 country code, anything longer is assumed to already carry one.
     try {
-      await Linking.openURL(`https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`);
+      await Linking.openURL(waUrl(digits));
     } catch {
       toast.show('WhatsApp is not available on this device', 'error');
     }
@@ -3727,7 +3803,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       {showThreadHeader && (
       <View style={s.threadHeader}>
         {showThreadBack && (
-          <Pressable onPress={handleThreadBack} style={{ padding: 4 }}><ChevronLeft size={22} color={colors.ink} /></Pressable>
+          <Pressable onPress={handleThreadBack} style={{ padding: 4 }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back"><ChevronLeft size={22} color={colors.ink} /></Pressable>
         )}
         {/* Avatar + title are one tap target that opens group info, the way
             WhatsApp does it. They used to be inert Views, so there was no way to
@@ -4476,7 +4552,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 {viewProperty?.brochureUrl && (
                   <Pressable
                     style={pd.actionRow}
-                    onPress={() => Linking.openURL(viewProperty.brochureUrl).catch(() => toast.show('Could not open brochure', 'error'))}
+                    // P6-04: project media/links are owner-entered data, so only
+                    // web links are opened (previously any scheme reached
+                    // openURL). A rejected URL gets the same toast as a failed open.
+                    onPress={() => isSafeHttpUrl(viewProperty.brochureUrl)
+                      ? Linking.openURL(viewProperty.brochureUrl.trim()).catch(() => toast.show('Could not open brochure', 'error'))
+                      : toast.show('Could not open brochure', 'error')}
                   >
                     <FileText size={18} color={colors.brand} />
                     <Text style={pd.actionLabel}>Download Brochure</Text>
@@ -4487,7 +4568,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 {viewProperty?.layoutImage && (
                   <Pressable
                     style={pd.actionRow}
-                    onPress={() => Linking.openURL(viewProperty.layoutImage).catch(() => toast.show('Could not open layout', 'error'))}
+                    onPress={() => isSafeHttpUrl(viewProperty.layoutImage)
+                      ? Linking.openURL(viewProperty.layoutImage.trim()).catch(() => toast.show('Could not open layout', 'error'))
+                      : toast.show('Could not open layout', 'error')}
                   >
                     <ImageIcon size={18} color={colors.brand} />
                     <Text style={pd.actionLabel}>View Layout Plan</Text>
@@ -4499,7 +4582,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   <Pressable
                     key={`${url}-${i}`}
                     style={pd.actionRow}
-                    onPress={() => Linking.openURL(url).catch(() => toast.show('Could not open video', 'error'))}
+                    onPress={() => isSafeHttpUrl(url)
+                      ? Linking.openURL(url.trim()).catch(() => toast.show('Could not open video', 'error'))
+                      : toast.show('Could not open video', 'error')}
                   >
                     <FileText size={18} color={colors.brand} />
                     <Text style={pd.actionLabel}>Watch Video {i + 1}</Text>
@@ -4541,7 +4626,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     onPress={() => {
                       const url = viewProperty.googleMapLink || 
                         `https://www.google.com/maps/search/?api=1&query=${viewProperty.latitude},${viewProperty.longitude}`;
-                      Linking.openURL(url).catch(() => toast.show('Could not open maps', 'error'));
+                      // P6-04: googleMapLink is free text from the web form.
+                      if (!isSafeHttpUrl(url)) { toast.show('Could not open maps', 'error'); return; }
+                      Linking.openURL(url.trim()).catch(() => toast.show('Could not open maps', 'error'));
                     }}
                   >
                     <MapPin size={18} color={colors.brand} />
@@ -4697,11 +4784,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                             {groupMedia.media.map(item => (
                               item.messageType === 'image' ? (
-                                <Pressable key={item.id} onPress={() => Linking.openURL(item.url).catch(() => {})}>
+                                // P6-04: media url is message content from any member; web links only, same as MessageBubble.
+                                <Pressable key={item.id} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
                                   <Image source={{ uri: item.url }} style={pd.mediaThumb} resizeMode="cover" />
                                 </Pressable>
                               ) : (
-                                <Pressable key={item.id} style={pd.mediaBtn} onPress={() => Linking.openURL(item.url).catch(() => {})}>
+                                <Pressable key={item.id} style={pd.mediaBtn} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
                                   <FileText size={13} color={colors.brand} />
                                   <Text style={pd.mediaBtnText} numberOfLines={1}>{item.name || 'Document'}</Text>
                                 </Pressable>

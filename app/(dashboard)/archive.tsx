@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Clock, MapPin, MessageSquare } from 'lucide-react-native';
+import { Clock, MapPin, MessageSquare } from '../../src/icons';
 import { employeeApiExtended } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';

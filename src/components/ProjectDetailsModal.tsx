@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   X, MapPin, IndianRupee, BedDouble, Ruler, CheckCircle,
   Building2, Layers, Compass, Landmark,
-} from 'lucide-react-native';
+} from '../icons';
 import { Project } from '../lib/api';
 import { colors } from '../theme';
 

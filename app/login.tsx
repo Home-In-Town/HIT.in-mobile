@@ -13,8 +13,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
-import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck } from 'lucide-react-native';
+import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck } from '../src/icons';
 import { authApi, employeeApi } from '../src/lib/api';
+import { tokenStorage } from '../src/lib/storage';
 import { useAuth } from '../src/lib/authContext';
 import { useToast } from '../src/components/Toast';
 import { colors } from '../src/theme';
@@ -83,18 +84,35 @@ export default function LoginScreen() {
       const formatted = formatPhone(phone);
       const { user } = await authApi.login(formatted, mpin);
       if (user.role === 'employee') {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') {
-          toast.error('Location permission is mandatory for field workforce.');
+        // P6-07: authApi.login has ALREADY stored the token by this point. The
+        // gate used to just return (deny) or fall into the outer catch (GPS /
+        // submitLocation failure) with the token still in SecureStore, so the
+        // next cold start's session check logged the employee straight in
+        // without the mandatory location check. Any gate failure now drops the
+        // token first. This is a UX gate only — the backend's own restrictTo
+        // on /employee/* is the authorization boundary.
+        try {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (status !== 'granted') {
+            await tokenStorage.clear();
+            toast.error('Location permission is mandatory for field workforce.');
+            setLoading(false);
+            return;
+          }
+          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+          await employeeApi.submitLocation(pos.coords.latitude, pos.coords.longitude);
+        } catch (gateErr: any) {
+          await tokenStorage.clear();
+          toast.error(gateErr?.message || 'Location is required for field workforce.');
           setLoading(false);
           return;
         }
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-        await employeeApi.submitLocation(pos.coords.latitude, pos.coords.longitude);
       }
       toast.success('Welcome back!');
       await checkAuth();
-      router.replace('/(dashboard)/crm');
+      // '/' (app/index.tsx) owns role routing: employee → Field, others →
+      // Overview. Hard-coding /(dashboard)/crm here sent employees to Overview.
+      router.replace('/');
     } catch (e: any) {
       toast.error(e?.message || 'Invalid phone or MPIN');
       setLoading(false);
@@ -118,7 +136,7 @@ export default function LoginScreen() {
       if ((res as any).bypassed) {
         toast.success('Registered successfully!');
         await checkAuth();
-        router.replace('/(dashboard)/crm');
+        router.replace('/'); // role routing in app/index.tsx (see onLogin)
         return;
       }
       toast.success('OTP sent successfully');
@@ -158,7 +176,7 @@ export default function LoginScreen() {
         await authApi.verifyOtp(phone, otpCode);
         toast.success('Verification successful!');
         await checkAuth();
-        router.replace('/(dashboard)/crm');
+        router.replace('/'); // role routing in app/index.tsx (see onLogin)
       }
     } catch (e: any) {
       toast.error(e?.message || 'Invalid OTP');

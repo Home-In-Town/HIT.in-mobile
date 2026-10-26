@@ -5,6 +5,8 @@
 
 import Constants from 'expo-constants';
 import { tokenStorage } from './storage';
+import { normalizeMsg } from './groupChat/messages';
+import { classifySessionStatus } from './sessionRetry';
 
 const API_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
@@ -78,7 +80,30 @@ function describeWait(seconds: number): string {
   return minutes <= 1 ? 'in about a minute' : `in about ${minutes} minutes`;
 }
 
-async function handleResponse<T>(response: Response): Promise<T> {
+// D10: central "session expired" hook. authContext registers it (api.ts never
+// imports authContext, so there is no cycle). PREVIOUS BEHAVIOUR: a 401 on a
+// protected call was just another thrown ApiError, so a dead/expired token
+// left the user inside a dashboard where every screen failed one by one and
+// nothing sent them back to login.
+let sessionExpiredHandler: (() => void) | null = null;
+export function setSessionExpiredHandler(fn: (() => void) | null): () => void {
+  sessionExpiredHandler = fn;
+  return () => {
+    if (sessionExpiredHandler === fn) sessionExpiredHandler = null;
+  };
+}
+
+// `authFlow` marks login/register/verify-otp/forgot/reset calls: there a 401
+// means "wrong MPIN/OTP", not "your session died", so it must never log out.
+// `noSessionExpiry` (review F1) marks /crm-bridge/* calls: the backend passes
+// LeadGen's own 4xx through as-is (crmBridgeController `err.status || 500`), so
+// a 401 there can arrive with a perfectly valid HIT token. PREVIOUS BEHAVIOUR
+// (D10 first cut): Overview's getAnalytics 401 logged the user out on every
+// open, a login -> Overview -> logout loop.
+async function handleResponse<T>(
+  response: Response,
+  opts?: { authFlow?: boolean; noSessionExpiry?: boolean },
+): Promise<T> {
   let body: any = null;
   try {
     body = await response.json();
@@ -106,6 +131,13 @@ async function handleResponse<T>(response: Response): Promise<T> {
       err.code = 'RATE_LIMITED';
       err.retryAfterSeconds = retryAfterSeconds;
       throw err;
+    }
+
+    // Only 401 (middleware/auth.js: no/expired/invalid token, user gone). 403 is
+    // a role/deactivation refusal and 429 returned above; neither logs out. The
+    // ApiError is still thrown so every caller keeps its existing error path.
+    if (response.status === 401 && !opts?.authFlow && !opts?.noSessionExpiry) {
+      try { sessionExpiredHandler?.(); } catch { /* never mask the ApiError */ }
     }
 
     const message =
@@ -138,6 +170,19 @@ function transformUser(backendUser: any): AuthUser {
   return { ...backendUser, id: String(backendUser?.id || backendUser?._id || '') };
 }
 
+// D3: the session check gates the splash, and a fetch on a dead network can
+// hang for a long time before failing, so each request gets a hard timeout.
+const SESSION_TIMEOUT_MS = 15000;
+async function fetchSessionWithTimeout(url: string, headers: Record<string, string>): Promise<Response> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), SESSION_TIMEOUT_MS) : null;
+  try {
+    return await fetch(url, { headers, ...(controller ? { signal: controller.signal } : {}) });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 // ── Auth API ────────────────────────────────────────────────
 export const authApi = {
   async login(phone: string, mpin: string): Promise<{ user: AuthUser; token?: string }> {
@@ -146,7 +191,7 @@ export const authApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone, mpin }),
     });
-    const data = await handleResponse<{ user: AuthUser; token?: string }>(response);
+    const data = await handleResponse<{ user: AuthUser; token?: string }>(response, { authFlow: true });
     if (data.token) await tokenStorage.set(data.token);
     return { ...data, user: transformUser(data.user) };
   },
@@ -169,7 +214,7 @@ export const authApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    const result = await handleResponse<{ message: string; bypassed?: boolean; token?: string }>(response);
+    const result = await handleResponse<{ message: string; bypassed?: boolean; token?: string }>(response, { authFlow: true });
     if (result.token) await tokenStorage.set(result.token);
     return result;
   },
@@ -180,7 +225,7 @@ export const authApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone, code }),
     });
-    const data = await handleResponse<{ user: AuthUser; token?: string }>(response);
+    const data = await handleResponse<{ user: AuthUser; token?: string }>(response, { authFlow: true });
     if (data.token) await tokenStorage.set(data.token);
     return { ...data, user: transformUser(data.user) };
   },
@@ -191,7 +236,7 @@ export const authApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone }),
     });
-    return handleResponse(response);
+    return handleResponse(response, { authFlow: true });
   },
 
   async resetMpin(phone: string, code: string, newMpin: string): Promise<{ message: string }> {
@@ -200,7 +245,7 @@ export const authApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone, code, newMpin }),
     });
-    return handleResponse(response);
+    return handleResponse(response, { authFlow: true });
   },
 
   async logout(): Promise<void> {
@@ -215,6 +260,22 @@ export const authApi = {
     await tokenStorage.clear();
   },
 
+  // D10 confirm step (review F1/F2): does HIT's own auth middleware reject the
+  // token stored RIGHT NOW? /users/me sits behind `protect`, so only a 401 here
+  // means dead. Network/timeout/5xx/429 answer false: like D3, never log out
+  // when we simply could not ask. Uses fetch directly, not handleResponse, so
+  // the check can never re-trigger the session-expired hook.
+  async isSessionRejected(): Promise<boolean> {
+    const token = await tokenStorage.get();
+    if (!token) return false;
+    try {
+      const res = await fetchSessionWithTimeout(`${API_URL}/users/me`, await authHeaders());
+      return res.status === 401;
+    } catch {
+      return false;
+    }
+  },
+
   // Session check — sends token, falls back to /users/me.
   // `rateLimited` means "we could not ask, try again later" — NOT "logged out".
   async getSession(): Promise<{
@@ -222,11 +283,16 @@ export const authApi = {
     user: AuthUser | null;
     rateLimited?: boolean;
     retryAfterSeconds?: number;
+    // D3: "could not reach the server" (network error, timeout, 5xx). NOT
+    // "logged out": the token is kept and authContext retries, then shows the
+    // offline screen. PREVIOUS BEHAVIOUR: these returned authenticated: false
+    // and the user was sent to /login with a perfectly valid stored token.
+    transient?: boolean;
   }> {
     const token = await tokenStorage.get();
     if (!token) return { authenticated: false, user: null };
     try {
-      const response = await fetch(`${API_URL}/auth/session`, { headers: await authHeaders() });
+      const response = await fetchSessionWithTimeout(`${API_URL}/auth/session`, await authHeaders());
       if (!response.ok) {
         // A 429 means "ask again later", not "you are logged out". The old code
         // treated ANY !response.ok as a dead session: it fired a SECOND request
@@ -244,8 +310,17 @@ export const authApi = {
           };
         }
         // Fallback: try /users/me
-        const meRes = await fetch(`${API_URL}/users/me`, { headers: await authHeaders() });
-        if (!meRes.ok) return { authenticated: false, user: null };
+        const meRes = await fetchSessionWithTimeout(`${API_URL}/users/me`, await authHeaders());
+        if (!meRes.ok) {
+          // /auth/session answers an invalid/expired token with 200
+          // { authenticated: false }, so only a 4xx here is a real "logged out".
+          const kind = classifySessionStatus(meRes.status);
+          if (kind === 'rate_limited') {
+            return { authenticated: false, user: null, rateLimited: true, retryAfterSeconds: parseRetryAfterSeconds(meRes) };
+          }
+          if (kind === 'transient') return { authenticated: false, user: null, transient: true };
+          return { authenticated: false, user: null };
+        }
         const me = await meRes.json();
         return { authenticated: true, user: transformUser(me) };
       }
@@ -255,7 +330,9 @@ export const authApi = {
         user: data.user ? transformUser(data.user) : null,
       };
     } catch {
-      return { authenticated: false, user: null };
+      // Network failure, timeout abort or an unparsable body: we never got an
+      // answer, so this is transient. tokenStorage is deliberately not touched.
+      return { authenticated: false, user: null, transient: true };
     }
   },
 };
@@ -267,6 +344,28 @@ export const employeeApi = {
       method: 'POST',
       headers: await authHeaders(),
       body: JSON.stringify({ latitude, longitude, placeName }),
+    });
+    return handleResponse(response);
+  },
+
+  // POST /employee/meeting (employee.routes.js, employeeController.logMeeting).
+  // Field names are the controller's destructuring, verbatim. The Field screen's
+  // "Log Meeting" used to call only submitLocation, so the form text was thrown
+  // away and no MeetingLog was ever written.
+  async logMeeting(body: {
+    withWhom: string;
+    description: string;
+    latitude: number;
+    longitude: number;
+    placeName?: string | null;
+    projectName?: string;
+    projectLocation?: string;
+    projectPrice?: string;
+  }): Promise<any> {
+    const response = await fetch(`${API_URL}/employee/meeting`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
     });
     return handleResponse(response);
   },
@@ -326,6 +425,8 @@ function collectProjectAssets(p: any, name: string): ProjectAsset[] {
 // HumanLeadManager) through TWO wrappers that shape it differently. Opening the
 // dashboard fired four identical requests inside 700ms, each returning the whole
 // project list.
+// (PropertyReels, named above and in matchCounts below, has since been deleted
+// as unused dead code; the remaining screens still share this cache.)
 //
 // Caching the RAW response — rather than either wrapper's output — is what lets
 // both shapes share one network call. Every consumer maps the raw array into its
@@ -333,6 +434,11 @@ function collectProjectAssets(p: any, name: string): ProjectAsset[] {
 const PUBLIC_PROJECTS_TTL_MS = 60_000;
 let publicProjectsCache: { at: number; data: any[] } | null = null;
 let publicProjectsInFlight: Promise<any[]> | null = null;
+// Bumped by invalidatePublicProjects(). A request started before an
+// invalidation (project write, logout) must not refill the cache when it
+// lands: previously it did, so the list fetched just before a save — or under
+// the previous account — was served as fresh for another 60 s.
+let publicProjectsGen = 0;
 
 export async function fetchPublicProjectsRaw(force = false): Promise<any[]> {
   if (!force) {
@@ -344,10 +450,11 @@ export async function fetchPublicProjectsRaw(force = false): Promise<any[]> {
     if (publicProjectsInFlight) return publicProjectsInFlight;
   }
 
+  const gen = publicProjectsGen;
   const request = (async () => {
     const response = await fetch(`${API_URL}/public/projects`, { headers: await authHeaders() });
     const data = await handleResponse<any[]>(response);
-    publicProjectsCache = { at: Date.now(), data };
+    if (gen === publicProjectsGen) publicProjectsCache = { at: Date.now(), data };
     return data;
   })();
 
@@ -356,11 +463,14 @@ export async function fetchPublicProjectsRaw(force = false): Promise<any[]> {
     return await request;
   } finally {
     // Cleared even on failure, so one error doesn't wedge every later caller.
-    publicProjectsInFlight = null;
+    // Only our own: a force call finishing used to null out a different,
+    // still-running request, so the next caller started a duplicate fetch.
+    if (publicProjectsInFlight === request) publicProjectsInFlight = null;
   }
 }
 
-function invalidatePublicProjects() {
+export function invalidatePublicProjects() {
+  publicProjectsGen++;
   publicProjectsCache = null;
   publicProjectsInFlight = null;
 }
@@ -427,7 +537,7 @@ export interface CrmStatus {
 export const crmBridgeApi = {
   async getStatus(): Promise<CrmStatus> {
     const response = await fetch(`${API_URL}/crm-bridge/status`, { headers: await authHeaders() });
-    return handleResponse<CrmStatus>(response);
+    return handleResponse<CrmStatus>(response, { noSessionExpiry: true });
   },
 
   async autoLink(): Promise<{ linked: boolean }> {
@@ -435,12 +545,12 @@ export const crmBridgeApi = {
       method: 'POST',
       headers: await authHeaders(),
     });
-    return handleResponse(response);
+    return handleResponse(response, { noSessionExpiry: true });
   },
 
   async getAnalytics(): Promise<CrmAnalytics> {
     const response = await fetch(`${API_URL}/crm-bridge/analytics`, { headers: await authHeaders() });
-    return handleResponse<CrmAnalytics>(response);
+    return handleResponse<CrmAnalytics>(response, { noSessionExpiry: true });
   },
 
   async getLeads(params?: CrmLeadsParams): Promise<CrmLeadsResponse> {
@@ -451,21 +561,21 @@ export const crmBridgeApi = {
     if (params?.search) query.set('search', params.search);
     const qs = query.toString() ? `?${query.toString()}` : '';
     const response = await fetch(`${API_URL}/crm-bridge/leads${qs}`, { headers: await authHeaders() });
-    return handleResponse<CrmLeadsResponse>(response);
+    return handleResponse<CrmLeadsResponse>(response, { noSessionExpiry: true });
   },
 
   async getLeadById(leadId: string): Promise<CrmLead> {
     const response = await fetch(`${API_URL}/crm-bridge/leads/${encodeURIComponent(leadId)}`, {
       headers: await authHeaders(),
     });
-    return handleResponse<CrmLead>(response);
+    return handleResponse<CrmLead>(response, { noSessionExpiry: true });
   },
 
   async getJourney(leadId: string): Promise<any> {
     const response = await fetch(`${API_URL}/crm-bridge/journey/${encodeURIComponent(leadId)}`, {
       headers: await authHeaders(),
     });
-    return handleResponse<any>(response);
+    return handleResponse<any>(response, { noSessionExpiry: true });
   },
 
   async advanceStage(leadId: string, data: { stage: string; notes?: string }): Promise<any> {
@@ -474,7 +584,7 @@ export const crmBridgeApi = {
       headers: await authHeaders(),
       body: JSON.stringify(data),
     });
-    return handleResponse<any>(response);
+    return handleResponse<any>(response, { noSessionExpiry: true });
   },
 };
 
@@ -1287,6 +1397,11 @@ const projectInFlight = new Map<string, Promise<Project>>();
 const MATCH_COUNTS_TTL_MS = 60_000;
 const matchCountsCache = new Map<string, { at: number; counts: Record<string, number> }>();
 const matchCountsInFlight = new Map<string, Promise<Record<string, number>>>();
+// Same generation guard as publicProjectsGen. invalidateProject() (project
+// write, logout via clearSessionCaches) cleared the map, but a request already
+// in flight still wrote its counts back when it landed — after logout that was
+// the previous account's counts, served as fresh for 60 s.
+let matchCountsGen = 0;
 
 function invalidateProject(id?: string) {
   if (id) {
@@ -1299,6 +1414,7 @@ function invalidateProject(id?: string) {
   // A project write also changes the public list and can change who matches it,
   // so those caches go too rather than serving a stale list for up to a minute.
   invalidatePublicProjects();
+  matchCountsGen++;
   matchCountsCache.clear();
   matchCountsInFlight.clear();
 }
@@ -1500,11 +1616,12 @@ export const projectsApiExtended = {
     const pending = matchCountsInFlight.get(key);
     if (pending) return pending;
 
+    const gen = matchCountsGen;
     const request = (async () => {
       const r = await fetch(`${API_URL}/lead-matching/match-counts`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ projectIds: ids }) });
       const data = await handleResponse<{ counts: Record<string, number> }>(r);
       const counts = data.counts || {};
-      matchCountsCache.set(key, { at: Date.now(), counts });
+      if (gen === matchCountsGen) matchCountsCache.set(key, { at: Date.now(), counts });
       return counts;
     })();
 
@@ -1514,7 +1631,8 @@ export const projectsApiExtended = {
     } catch {
       return {};
     } finally {
-      matchCountsInFlight.delete(key);
+      // Only our own entry: after an invalidation a newer request may own the key.
+      if (matchCountsInFlight.get(key) === request) matchCountsInFlight.delete(key);
     }
   },
 };
@@ -1615,7 +1733,21 @@ export interface ChatMessage {
   createdAt: string;
 }
 
-function transformChatSession(s: any): ChatSession {
+/**
+ * `myId` is needed because the backend's ChatSession.unreadCount is a Mongoose
+ * Map keyed by participant id, which serialises to `{ "<userId>": n }`.
+ * PREVIOUS BEHAVIOUR: `Number(s.unreadCount || 0)` turned that object into NaN,
+ * so the session-list badge (`unreadCount > 0`) never rendered. A plain number
+ * is still accepted in case a shaped response ever sends one.
+ */
+export function transformChatSession(s: any, myId?: string): ChatSession {
+  const raw = s?.unreadCount;
+  const unreadCount =
+    typeof raw === 'number'
+      ? raw
+      : raw && typeof raw === 'object' && myId
+        ? Number(raw[myId] ?? 0) || 0
+        : 0;
   return {
     id: String(s?._id || s?.id || ''),
     participants: (s?.participants || []).map((p: any) => ({
@@ -1629,7 +1761,7 @@ function transformChatSession(s: any): ChatSession {
       typeof s?.lastMessage === 'string'
         ? s.lastMessage
         : (s?.lastMessage?.content ?? ''),
-    unreadCount: Number(s?.unreadCount || 0),
+    unreadCount,
     updatedAt: s?.updatedAt || '',
   };
 }
@@ -1640,10 +1772,12 @@ export const chatApi = {
     const data = await handleResponse<{ contacts: any[] }>(r);
     return (data.contacts || []).map((c: any) => ({ id: String(c._id || c.id || ''), name: c.name || '', role: c.role || '', phone: c.phone || '' }));
   },
-  async getSessions(): Promise<ChatSession[]> {
+  // Explicit arrow, not `.map(transformChatSession)`: map's index argument would
+  // land in `myId` and read the wrong unread key.
+  async getSessions(myId?: string): Promise<ChatSession[]> {
     const r = await fetch(`${API_URL}/chat/sessions`, { headers: await authHeaders() });
     const data = await handleResponse<{ sessions: any[] }>(r);
-    return (data.sessions || []).map(transformChatSession);
+    return (data.sessions || []).map((s: any) => transformChatSession(s, myId));
   },
   async getMessages(sessionId: string, page = 1): Promise<ChatMessage[]> {
     const r = await fetch(`${API_URL}/chat/sessions/${encodeURIComponent(sessionId)}/messages?page=${page}`, { headers: await authHeaders() });
@@ -1656,15 +1790,13 @@ export const chatApi = {
       createdAt: m.createdAt || '',
     }));
   },
-  async qualify(data: { partnerId: string; projectId?: string; qualificationData: Record<string, string> }): Promise<ChatSession> {
-    const r = await fetch(`${API_URL}/chat/qualify`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify(data) });
-    const res = await handleResponse<{ session: any }>(r);
-    return transformChatSession(res.session);
-  },
-  async markRead(sessionId: string): Promise<void> {
-    const r = await fetch(`${API_URL}/chat/sessions/${encodeURIComponent(sessionId)}/read`, { method: 'PUT', headers: await authHeaders() });
-    await handleResponse(r);
-  },
+  // qualify removed: zero callers, and it sent `qualificationData` while
+  // chatController.qualifyAndConnect reads `answers`, so it could never have
+  // worked. A future qualify flow must use the backend's key.
+  // markRead removed: it called PUT /chat/sessions/:id/read, a route the backend
+  // never had (chat.routes.js), so every call 404'd and was swallowed by the
+  // callers' .catch. Read state is reset by GET .../messages and by the socket
+  // `mark_read` event (useSocket().markRead), which is what callers use now.
   async getBuildersNetwork(params?: { search?: string; limit?: number }): Promise<any> {
     const q = new URLSearchParams();
     if (params?.search) q.set('search', params.search);
@@ -2183,57 +2315,13 @@ export const groupChatApi = {
   async getMessages(roomId: string): Promise<GroupMessage[]> {
     const r = await fetch(`${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/messages`, { headers: await authHeaders() });
     const data = await handleResponse<{ messages: any[] }>(r);
-    return (data.messages || []).map((m: any) => ({
-      id: String(m._id || m.id || ''),
-      room: String(m.room || roomId),
-      sender: {
-        id: String(m.sender?._id || m.sender?.id || ''),
-        name: m.sender?.name || '',
-        role: m.sender?.role || '',
-        companyName: m.sender?.companyName,
-        isVerified: m.sender?.isVerified === true,
-        verificationStatus: m.sender?.verificationStatus,
-        phone: m.sender?.phone,
-      },
-      messageType: m.messageType || 'text',
-      content: m.content || '',
-      attachment: m.attachment,
-      requirementCard: m.requirementCard,
-      inventoryCard: m.inventoryCard,
-      matchResults: m.matchResults,
-      // Also missing: without it the client could only guess at the project
-      // summary from its text, and the guess it made never matched (see
-      // isProjectSummaryMessage in GroupChatEmbedded).
-      isProjectDetails: m.isProjectDetails === true,
-      // Was missing, so history-loaded unit_update messages had no unitUpdate,
-      // missed the pill branch and rendered as the actor's own text bubble.
-      unitUpdate: m.unitUpdate
-        ? { ...m.unitUpdate, project: String(m.unitUpdate.project?._id || m.unitUpdate.project || '') }
-        : undefined,
-      // Mapped here AND in normalizeMsg (GroupChatEmbedded) in the same change,
-      // because mapping a typed message in only one of the two places is exactly
-      // how history-loaded unit_update messages once fell through to a plain
-      // text bubble: the live socket arrival rendered as a card and the same
-      // message after a reload did not. `project` and `visit` get the same
-      // String(x?._id || x || '') idiom unitUpdate uses, since either can arrive
-      // populated or as a bare ObjectId depending on the path.
-      siteVisit: m.siteVisit
-        ? {
-          ...m.siteVisit,
-          project: String(m.siteVisit.project?._id || m.siteVisit.project || ''),
-          visit: String(m.siteVisit.visit?._id || m.siteVisit.visit || ''),
-        }
-        : undefined,
-      // Same two-mapper rule as siteVisit above. This one was never mapped at
-      // all, which is why project announcements rendered as grey text bubbles.
-      projectAnnouncement: m.projectAnnouncement
-        ? {
-          ...m.projectAnnouncement,
-          project: String(m.projectAnnouncement.project?._id || m.projectAnnouncement.project || ''),
-        }
-        : undefined,
-      createdAt: m.createdAt || '',
-    }));
+    // One mapper for history, socket arrivals and post echoes. This used to be a
+    // hand-copied twin of normalizeMsg, and every typed message (unitUpdate,
+    // siteVisit, projectAnnouncement) had to be added to both — the copy that
+    // was missed is how history-loaded cards fell back to plain text bubbles.
+    // Only difference absorbed: an id-less/date-less message now gets a unique
+    // tmp_ id and 'now' instead of '' (the server always sends both).
+    return (data.messages || []).map((m: any) => normalizeMsg(m, roomId));
   },
   /**
    * Photos / documents / links shared in a room, for the group-info sheet.
@@ -2401,6 +2489,11 @@ export const groupChatApi = {
 const LEADS_CACHE_TTL_MS = 60_000;
 const leadsCache = new Map<string, { at: number; data: { leads: any[]; pagination: any } }>();
 const leadsInFlight = new Map<string, Promise<{ leads: any[]; pagination: any }>>();
+// Generation guard (same as publicProjectsGen). Clearing the maps alone let a
+// request started BEFORE the invalidation write its list back when it landed:
+// after posting a lead that hid the new post from My Posts for 60 s, and after
+// logout it served the previous account's mineOnly list to the next one.
+let leadsGen = 0;
 
 /**
  * Drop cached lead lists. Must be called by anything that CREATES a lead, or the
@@ -2408,8 +2501,25 @@ const leadsInFlight = new Map<string, Promise<{ leads: any[]; pagination: any }>
  * minute — a worse bug than the duplicate request this cache removes.
  */
 export function invalidateLeadsCache() {
+  leadsGen++;
   leadsCache.clear();
   leadsInFlight.clear();
+}
+
+/**
+ * Drop every module-level response cache. Called by authContext on logout.
+ *
+ * P6 (logout cleanup). These caches live for the whole JS process, and logout
+ * used to clear only the token and the socket. A second account signing in on
+ * the same phone within the 60 s TTL was served the FIRST account's responses:
+ * the `mineOnly=true` leads list (My Posts) and match counts are per-user, and
+ * the /public/projects list was fetched with the previous user's Bearer (owner
+ * phones are only sent to signed-in callers). Clearing them all on logout is
+ * cheap: the next screen simply refetches.
+ */
+export function clearSessionCaches() {
+  invalidateProject();   // project detail + /public/projects + match counts
+  invalidateLeadsCache();
 }
 
 export const leadMatchingApi = {
@@ -2431,10 +2541,11 @@ export const leadMatchingApi = {
     const pending = leadsInFlight.get(query);
     if (pending) return pending;
 
+    const gen = leadsGen;
     const request = (async () => {
       const r = await fetch(`${API_URL}/lead-matching/leads${query ? '?' + query : ''}`, { headers: await authHeaders() });
       const data = await handleResponse<{ leads: any[]; pagination: any }>(r);
-      leadsCache.set(query, { at: Date.now(), data });
+      if (gen === leadsGen) leadsCache.set(query, { at: Date.now(), data });
       return data;
     })();
 
@@ -2442,7 +2553,8 @@ export const leadMatchingApi = {
     try {
       return await request;
     } finally {
-      leadsInFlight.delete(query);
+      // Only our own entry: after an invalidation a newer request may own the key.
+      if (leadsInFlight.get(query) === request) leadsInFlight.delete(query);
     }
   },
   async getStats(): Promise<any> {
@@ -2647,6 +2759,27 @@ export interface EmployeeListItem {
   isEmployerConfirmed: boolean;
 }
 
+// employeeController.getMyEmployees answers `res.json(employees)`, a BARE
+// array. PREVIOUS BEHAVIOUR: getMyEmployees read `data.employees || []`, which
+// is undefined on an array, so the Employees screen was always empty. Accept
+// the bare array plus the `{ employees }` / `{ data }` envelopes so a future
+// envelope change does not silently blank the list again.
+export function toEmployeeList(data: unknown): EmployeeListItem[] {
+  const d: any = data;
+  const rows: unknown = Array.isArray(d)
+    ? d
+    : Array.isArray(d?.employees)
+      ? d.employees
+      : Array.isArray(d?.data)
+        ? d.data
+        : Array.isArray(d?.data?.employees)
+          ? d.data.employees
+          : [];
+  return (rows as any[])
+    .filter((e) => e && typeof e === 'object')
+    .map((e: any) => ({ id: String(e._id || e.id || ''), name: e.name || '', phone: e.phone || '', role: e.role || '', isEmployerConfirmed: !!e.isEmployerConfirmed }));
+}
+
 export const employeeApiExtended = {
   async searchByPhone(phone: string): Promise<any> {
     const r = await fetch(`${API_URL}/employee/search?phone=${encodeURIComponent(phone)}`, { headers: await authHeaders() });
@@ -2662,8 +2795,7 @@ export const employeeApiExtended = {
   },
   async getMyEmployees(): Promise<EmployeeListItem[]> {
     const r = await fetch(`${API_URL}/employee/my-employees`, { headers: await authHeaders() });
-    const data = await handleResponse<{ employees: any[] }>(r);
-    return (data.employees || []).map((e: any) => ({ id: String(e._id || e.id || ''), name: e.name || '', phone: e.phone || '', role: e.role || '', isEmployerConfirmed: !!e.isEmployerConfirmed }));
+    return toEmployeeList(await handleResponse<unknown>(r));
   },
   async getHistory(employeeId: string): Promise<{ locations: any[]; meetings: any[] }> {
     const r = await fetch(`${API_URL}/employee/history/${encodeURIComponent(employeeId)}`, { headers: await authHeaders() });
@@ -2747,8 +2879,13 @@ export const adminApi = {
     const r = await fetch(`${API_URL}/users/${encodeURIComponent(userId)}/role`, { method: 'PUT', headers: await authHeaders(), body: JSON.stringify({ role }) });
     return handleResponse<AdminUser>(r);
   },
-  async setVerified(userId: string, verified: boolean): Promise<any> {
-    const r = await fetch(`${API_URL}/users/${encodeURIComponent(userId)}/verify`, { method: 'PUT', headers: await authHeaders(), body: JSON.stringify({ verified }) });
+  // PUT /users/:id/verify (user.routes.js) only accepts `{ status }` from the
+  // VerificationState enum and writes it to verificationStatus.builder.
+  // PREVIOUS BEHAVIOUR: the body was `{ verified }`, so every Verify tap was a
+  // 400 "Status must be 'verified', 'pending', or 'unverified'". A non
+  // captain/builder target still gets the server's own 400 text.
+  async setVerified(userId: string, verified: boolean): Promise<{ message?: string; user?: { id?: string; name?: string; verificationStatus?: AdminUser['verificationStatus'] } }> {
+    const r = await fetch(`${API_URL}/users/${encodeURIComponent(userId)}/verify`, { method: 'PUT', headers: await authHeaders(), body: JSON.stringify({ status: verified ? 'verified' : 'unverified' }) });
     return handleResponse<any>(r);
   },
 };

@@ -8,7 +8,7 @@ import {
   Building2, Plus, Search,
   Pencil, LayoutTemplate, BarChart3, Link as LinkIcon, ExternalLink, Trash2, X, UserPlus,
   Users, UserMinus,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import { useRouter } from 'expo-router';
 import { projectsApiExtended, Project, MarketplaceListing } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
@@ -20,6 +20,7 @@ import ProjectDetailsModal from '../../src/components/ProjectDetailsModal';
 import ListingCard from '../../src/components/ListingCard';
 import { ShareModal } from '../../src/components/ShareActions';
 import { colors, radius, spacing } from '../../src/theme';
+import { matchesStatusFilter } from '../../src/lib/projectStatus';
 
 const SITE_ORIGIN = 'https://homeintown.in';
 // Web dashboard host (the "Advanced" web app). Edit Details / Layout Editor /
@@ -753,7 +754,9 @@ export default function ProjectsScreen() {
 
   const filtered = projects.filter(p => {
     const matchS = !search || p.name.toLowerCase().includes(search.toLowerCase()) || p.city?.toLowerCase().includes(search.toLowerCase());
-    const matchSt = statusFilter === 'All' || p.projectStatus === statusFilter;
+    // Was an exact `p.projectStatus === statusFilter`, so the Ready chip never
+    // matched app-created projects (add-project writes 'ready-to-move').
+    const matchSt = matchesStatusFilter(p.projectStatus, statusFilter);
     return matchS && matchSt;
   });
 
@@ -830,16 +833,34 @@ export default function ProjectsScreen() {
               title="No projects found"
               subtitle="Try adjusting your search or filters."
               actionLabel={canCreate ? 'Create Project' : undefined}
+              // EmptyState renders its button only when BOTH actionLabel and
+              // onAction are set; onAction was missing, so "Create Project"
+              // never appeared. Same route as the header "New" button.
+              onAction={canCreate ? () => router.push('/(dashboard)/add-project' as any) : undefined}
             />
           }
+          extraData={deleting}
           renderItem={({ item: p }) => (
-            <ListingCard
-              l={projectToListing(p)}
-              matchCount={matchCounts[p.id] || 0}
-              onView={() => setDetailProject(p)}
-              onShare={() => setShareProject(p)}
-              onMenu={() => setMenuProject(p)}
-            />
+            // `deleting` was set by handleDelete but never rendered, so during the
+            // DELETE the card looked idle and could be re-opened / deleted again.
+            // Dim + block touches on that one card until the request settles.
+            <View
+              style={deleting === p.id ? s.cardDeleting : undefined}
+              pointerEvents={deleting === p.id ? 'none' : 'auto'}
+            >
+              <ListingCard
+                l={projectToListing(p)}
+                matchCount={matchCounts[p.id] || 0}
+                onView={() => setDetailProject(p)}
+                onShare={() => setShareProject(p)}
+                onMenu={() => setMenuProject(p)}
+              />
+              {deleting === p.id ? (
+                <View style={s.deletingOverlay}>
+                  <ActivityIndicator size="small" color={colors.redText} />
+                </View>
+              ) : null}
+            </View>
           )}
         />
       )}
@@ -911,6 +932,8 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   title: { fontSize: 21, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 11, color: colors.muted, marginTop: 1 },
+  cardDeleting: { opacity: 0.5 },
+  deletingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { padding: 9, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.brand, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   addBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },

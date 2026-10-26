@@ -93,6 +93,14 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
+        // D6: ship ARM only. reactNativeArchitectures (gradle.properties) filters
+        // just the CMake-built libs, so the APK still carried x86/x86_64 folders
+        // with the prebuilt .so but WITHOUT libexpo-modules-core/librnscreens:
+        // an x86 device installed it and crashed on launch. abiFilters drops those
+        // folders, so x86 now gets a clean INSTALL_FAILED_NO_MATCHING_ABIS instead.
+        ndk {
+            abiFilters "armeabi-v7a", "arm64-v8a"
+        }
     }
     signingConfigs {
         debug {

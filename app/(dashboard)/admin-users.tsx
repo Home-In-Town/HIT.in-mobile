@@ -15,12 +15,12 @@ import {
   RefreshControl, TextInput, FlatList, Modal, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Shield, CheckCircle, Search, AlertTriangle } from 'lucide-react-native';
+import { Shield, CheckCircle, Search, AlertTriangle } from '../../src/icons';
 import { adminApi, AdminUser, AdminUserRole } from '../../src/lib/api';
 import {
   ROLE_ORDER, matchesUserSearch, roleDistribution, phoneKey,
   duplicatePhoneKeys, roleChangeBlock, roleChangeConsequence,
-  normaliseRole, matchesRoleFilter,
+  normaliseRole, matchesRoleFilter, isBuilderVerified, verificationAfterToggle,
 } from '../../src/lib/adminUsers';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
@@ -125,8 +125,10 @@ export default function AdminUsersScreen() {
   const toggleVerify = async (userId: string, current: boolean) => {
     setActing(userId);
     try {
-      await adminApi.setVerified(userId, !current);
-      setUsers(prev => prev.map(u => ((u._id === userId || u.id === userId) ? { ...u, isVerified: !current } : u)));
+      // PREVIOUS BEHAVIOUR: flipped a local `isVerified` the server never sends,
+      // so a refresh reset it. Apply the saved verificationStatus instead.
+      const res = await adminApi.setVerified(userId, !current);
+      setUsers(prev => prev.map(u => ((u._id === userId || u.id === userId) ? verificationAfterToggle(u, !current, res?.user?.verificationStatus) : u)));
       toast.show(!current ? 'Verified ✓' : 'Unverified', 'success');
     } catch (e: any) {
       toast.show(e?.message || 'Failed', 'error');
@@ -174,13 +176,13 @@ export default function AdminUsersScreen() {
 
         <View style={s.actionRow}>
           <Pressable
-            onPress={() => toggleVerify(uid, !!u.isVerified)}
+            onPress={() => toggleVerify(uid, isBuilderVerified(u))}
             disabled={acting === uid}
-            style={[s.actionBtn, u.isVerified ? s.btnGreen : s.btnSlate]}
+            style={[s.actionBtn, isBuilderVerified(u) ? s.btnGreen : s.btnSlate]}
           >
-            <CheckCircle size={13} color={u.isVerified ? colors.greenText : colors.slateText} />
-            <Text style={[s.actionBtnText, { color: u.isVerified ? colors.greenText : colors.slateText }]}>
-              {u.isVerified ? 'Verified' : 'Verify'}
+            <CheckCircle size={13} color={isBuilderVerified(u) ? colors.greenText : colors.slateText} />
+            <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.greenText : colors.slateText }]}>
+              {isBuilderVerified(u) ? 'Verified' : 'Verify'}
             </Text>
           </Pressable>
 

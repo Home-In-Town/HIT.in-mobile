@@ -3,9 +3,11 @@
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+  <!-- D8: RECORD_AUDIO removed. No code records audio (launchCameraAsync is images-only), and tools:node="remove" also strips it if a library or a future expo-image-picker plugin run merges it back. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+  <!-- D8: SYSTEM_ALERT_WINDOW removed from main: only React Native's debug dev-menu overlay uses it, and src/debug/AndroidManifest.xml still declares it for debug builds. -->
   <uses-permission android:name="android.permission.VIBRATE"/>
+  <!-- D8: kept. expo-image-picker requests WRITE_EXTERNAL_STORAGE with READ for the media library below Android 13 (and for the camera below Android 10); without it photo/video picking is denied on Android 7-12. -->
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
   <queries>
     <intent>

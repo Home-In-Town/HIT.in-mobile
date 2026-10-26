@@ -2,13 +2,14 @@ import React, { useEffect, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated, Image, Linking } from 'react-native';
 import {
   Building2, MapPin, BadgeCheck, CheckCircle2, ChevronDown, ChevronUp, FileText,
-} from 'lucide-react-native';
+} from '../../icons';
 import type { GroupMessage, InventoryCard } from '../../lib/api';
 import { colors } from '../../theme';
 import { useToast } from '../Toast';
 import { messageClock, fmtPrice } from '../../lib/groupChat/formatting';
 import { isProjectSummaryMessage } from '../../lib/groupChat/messages';
 import { unitStatusMeta } from '../../lib/groupChat/unitSummaries';
+import { isSafeHttpUrl } from '../../lib/safeUrl';
 import type { UnitDayGroup } from '../../lib/groupChat/unitSummaries';
 import Tag from './Tag';
 import CardActions from './CardActions';
@@ -491,7 +492,11 @@ const MessageBubble = React.memo(function MessageBubble({
         <View style={[mbs.textBubble, isMe ? mbs.textMe : mbs.textThem, { padding: 4 }]}>
           {!isMe && <Text style={[mbs.textSender, { marginHorizontal: 6, marginTop: 4 }]}>{msg.sender.name} · {msg.sender.role}</Text>}
           <Pressable
-            onPress={() => Linking.openURL(msg.content)}
+            // P6-04: content is whatever the sender wrote (the socket path does
+            // not validate it as a URL) and used to go straight to openURL, so a
+            // tap could launch any app's custom scheme. Web links only; anything
+            // else is a no-op, and a failed open no longer rejects unhandled.
+            onPress={() => { if (isSafeHttpUrl(msg.content)) Linking.openURL(msg.content.trim()).catch(() => {}); }}
             onLongPress={canDelete ? () => onDeleteMessage(msg) : undefined}
             delayLongPress={400}
             accessibilityHint={canDelete ? 'Long press to delete' : undefined}
@@ -513,7 +518,8 @@ const MessageBubble = React.memo(function MessageBubble({
         <View style={[mbs.textBubble, isMe ? mbs.textMe : mbs.textThem]}>
           {!isMe && <Text style={mbs.textSender}>{msg.sender.name} · {msg.sender.role}</Text>}
           <Pressable
-            onPress={() => Linking.openURL(msg.content)}
+            // P6-04: same scheme allow-list as the image bubble above.
+            onPress={() => { if (isSafeHttpUrl(msg.content)) Linking.openURL(msg.content.trim()).catch(() => {}); }}
             onLongPress={canDelete ? () => onDeleteMessage(msg) : undefined}
             delayLongPress={400}
             style={mbs.fileRow}

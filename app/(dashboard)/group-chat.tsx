@@ -4,7 +4,7 @@ import {
   ActivityIndicator, KeyboardAvoidingView, Platform, Modal, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Users, ChevronLeft, Send, Plus, Hash, Globe, X } from 'lucide-react-native';
+import { Users, ChevronLeft, Send, Plus, Hash, Globe, X } from '../../src/icons';
 import { groupChatApi, GroupRoom, GroupMessage } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useSocket } from '../../src/hooks/useSocket';
@@ -59,7 +59,8 @@ export default function GroupChatScreen() {
 
   useEffect(() => { loadRooms(); }, [loadRooms]);
 
-  // Real-time incoming messages
+  // Real-time incoming messages. socket.ready in the deps: same cold-start
+  // silent no-op GroupChatEmbedded documents.
   useEffect(() => {
     const unsub = socket.onGroupMessage((msg: any) => {
       const roomId = msg.room || msg.roomId;
@@ -79,22 +80,29 @@ export default function GroupChatScreen() {
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 100);
     });
     return unsub;
-  }, [activeRoom?.id, socket.onGroupMessage]);
+  }, [activeRoom?.id, socket.onGroupMessage, socket.ready]);
+
+  // Latest room the user asked to open. A slow getMessages for a room they have
+  // already left used to land after the newer one and overwrite its thread.
+  const openingRoomRef = useRef<string | null>(null);
 
   const openRoom = async (room: GroupRoom) => {
     if (activeRoom) socket.leaveGroup(activeRoom.id);
+    openingRoomRef.current = room.id;
     setActiveRoom(room);
     setMessages([]);
     setLoadingMsgs(true);
     socket.joinGroup(room.id);
     try {
       const msgs = await groupChatApi.getMessages(room.id);
+      if (openingRoomRef.current !== room.id) return; // stale response
       setMessages(msgs);
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: false }), 150);
     } catch (e: any) {
+      if (openingRoomRef.current !== room.id) return;
       toast.show(e?.message || 'Failed to load messages', 'error');
     } finally {
-      setLoadingMsgs(false);
+      if (openingRoomRef.current === room.id) setLoadingMsgs(false);
     }
   };
 
@@ -269,7 +277,7 @@ export default function GroupChatScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={s.threadHeader}>
-        <Pressable onPress={() => { socket.leaveGroup(activeRoom.id); setActiveRoom(null); setMessages([]); }} style={s.backBtn}>
+        <Pressable onPress={() => { openingRoomRef.current = null; socket.leaveGroup(activeRoom.id); setActiveRoom(null); setMessages([]); }} style={s.backBtn}>
           <ChevronLeft size={22} color={colors.ink} />
         </Pressable>
         <Text style={s.roomIcon}>{ROOM_ICON[activeRoom.roomType] || '💬'}</Text>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, Pressable, Linking, ActivityIndicator, Share, StyleSheet } from 'react-native';
-import { CreditCard, Users, Check, ChevronDown, BookOpen, Sparkles, RefreshCw } from 'lucide-react-native';
+import { CreditCard, Users, Check, ChevronDown, BookOpen, Sparkles, RefreshCw } from '../../icons';
 import { useToast } from '../Toast';
 import { referralsApi, ReferralInfo } from '../../lib/api';
 import { colors } from '../../theme';

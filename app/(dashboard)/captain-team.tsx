@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator, TextInput, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Users, UserPlus, UserMinus, Check, X as XIcon, Search } from 'lucide-react-native';
+import { Users, UserPlus, UserMinus, Check, X as XIcon, Search } from '../../src/icons';
 import { captainTeamApi, CaptainPartner } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import MenuButton from '../../src/components/MenuButton';

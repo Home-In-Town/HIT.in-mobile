@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable, TextInput, RefreshControl, Modal } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable, TextInput, RefreshControl, Modal, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Building, Plus, Trash2, X } from 'lucide-react-native';
+import { Building, Plus, Trash2, X } from '../../src/icons';
 import { organizationsApi, Organization } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import MenuButton from '../../src/components/MenuButton';
@@ -95,7 +95,22 @@ export default function OrganizationsScreen() {
                   <Text style={s.cardName}>{org.name}</Text>
                   {org.description ? <Text style={s.cardDesc} numberOfLines={1}>{org.description}</Text> : null}
                 </View>
-                <Pressable onPress={() => handleDelete(org.id)} disabled={deleting === org.id} style={s.deleteBtn}>
+                {/* Previously the trash icon deleted on a single tap with no
+                    confirmation — a destructive, irreversible action one stray
+                    touch away. Now it confirms first, same Alert pattern as
+                    Delete Project in projects.tsx. Icon-only, so it also carries
+                    a label/role for TalkBack, and hitSlop for the 14 px icon. */}
+                <Pressable
+                  onPress={() => Alert.alert('Delete organization?', org.name, [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Delete', style: 'destructive', onPress: () => handleDelete(org.id) },
+                  ])}
+                  disabled={deleting === org.id}
+                  style={s.deleteBtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete organization"
+                >
                   {deleting === org.id ? <ActivityIndicator size="small" color={colors.redText} /> : <Trash2 size={14} color={colors.redText} />}
                 </Pressable>
               </View>
@@ -139,7 +154,7 @@ export default function OrganizationsScreen() {
         <View style={s.modal}>
           <View style={s.modalHeader}>
             <Text style={s.modalTitle}>New Organization</Text>
-            <Pressable onPress={() => setShowCreate(false)}><X size={22} color={colors.ink} /></Pressable>
+            <Pressable onPress={() => setShowCreate(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X size={22} color={colors.ink} /></Pressable>
           </View>
           <View style={{ padding: 16, gap: 14 }}>
             <View style={{ gap: 6 }}>

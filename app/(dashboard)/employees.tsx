@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable, TextInput, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Users, Search, UserPlus, MapPin, Clock } from 'lucide-react-native';
+import { Users, Search, UserPlus, MapPin, Clock } from '../../src/icons';
 import { employeeApiExtended, EmployeeListItem } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import MenuButton from '../../src/components/MenuButton';

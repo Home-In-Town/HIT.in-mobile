@@ -9,10 +9,10 @@
 //   4) if publishing: projectsApiExtended.publish(id)
 // Backend nested shape: pricing{}, configuration{}, media{}, cta{}, amenities[] top-level.
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TextInput, Pressable,
-  StyleSheet, ActivityIndicator, Image, Switch, KeyboardAvoidingView, Platform,
+  StyleSheet, ActivityIndicator, Image, Switch, KeyboardAvoidingView, Platform, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -22,13 +22,15 @@ import {
   ChevronLeft, Check, ImagePlus, Building2, ScrollText,
   Sparkles, SlidersHorizontal, IndianRupee, Phone, Plus, X,
   Film, FileText, Save,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import { projectsApiExtended, mediaApi } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import { colors } from '../../src/theme';
 import UnitSetupForm, { UnitSetupDraft, draftToSetup, emptyUnitDraft } from '../../src/components/units/UnitSetupForm';
 import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftToSetup } from '../../src/components/units/PlotSetupForm';
 import { previewUnitSetup, unitModeFor } from '../../src/lib/units';
+import { createSubmitGuard } from '../../src/lib/submitGuard';
+import { planSubmit, UploadKey } from '../../src/lib/projectSubmit';
 
 // ── Options (mirror HIT_Frontend propertyConfig + project.ts) ──
 const CATEGORIES = ['Residential', 'Commercial', 'Mixed Use'];
@@ -162,6 +164,20 @@ export default function AddProjectScreen() {
 
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState('');
+
+  // Resumable submit (P7-06). Once POST /projects has succeeded the id is kept,
+  // and each media item that uploaded is remembered, so Retry continues where
+  // the failure happened. Previously a retry re-ran the whole flow and created
+  // a second project, leaving the first as an orphaned draft.
+  const createdIdRef = useRef<string | null>(null);
+  const uploadedRef = useRef(new Set<string>());
+  // Synchronous double-tap guard: `disabled={submitting}` only takes effect a
+  // render later, so two fast taps both used to start a create.
+  const guardRef = useRef(createSubmitGuard());
+  // After the create, the form is frozen: a retry does not resend the fields,
+  // so edits made then would be silently dropped. Media indices also have to
+  // stay stable for the uploaded-set to mean anything.
+  const [locked, setLocked] = useState(false);
 
   // Effective property type (custom overrides dropdown when "Other")
   const effectiveType = propertyType === 'Other' ? customType.trim() : propertyType;
@@ -381,50 +397,68 @@ export default function AddProjectScreen() {
     const err = validate();
     if (err) { toast.show(err, 'error'); return; }
     setSubmitting(true);
+    // Names the step that failed in the error toast (R28). Previously every
+    // failure read the same, so the user could not tell which file to fix.
+    let failingLabel = 'Create project';
     try {
-      // 1) Create project (no media yet) → id
-      setProgress('Creating project…');
-      const created = await projectsApiExtended.create(buildPayload());
-      const id = created.id;
-      if (!id) throw new Error('Project created but no id returned');
+      const plan = planSubmit({
+        createdId: createdIdRef.current,
+        done: uploadedRef.current,
+        publish,
+        state: { cover: !!coverImage, gallery: galleryImages.length, videos: videos.length, brochure: !!brochure },
+      });
+
+      // 1) Create project (no media yet) → id. Skipped on a retry.
+      if (plan.create) {
+        setProgress('Creating project…');
+        const created = await projectsApiExtended.create(buildPayload());
+        if (!created.id) throw new Error('Project created but no id returned');
+        createdIdRef.current = created.id;
+        setLocked(true);
+        Keyboard.dismiss();
+      }
+      const id = createdIdRef.current!;
 
       // 2) Upload media. The backend /files/proxy-upload persists each item to the
       // project doc itself ($set cover/brochure, $push gallery/videos), so no extra
-      // linking update is needed afterwards.
-      if (coverImage) {
-        setProgress('Uploading cover…');
-        await mediaApi.uploadAndSave({ ...coverImage, projectId: id, type: 'cover' });
-      }
-
-      if (galleryImages.length) {
-        for (let i = 0; i < galleryImages.length; i++) {
+      // linking update is needed afterwards. Only items not yet uploaded are sent:
+      // a gallery/video item re-sent on retry would be $pushed twice.
+      for (const key of plan.uploads) {
+        const [kind, idxStr] = key.split(':');
+        const i = Number(idxStr);
+        let item: Media | null = null;
+        let type: 'cover' | 'gallery' | 'video' | 'brochure' = 'cover';
+        if (kind === 'cover') {
+          item = coverImage; type = 'cover'; failingLabel = 'Cover';
+          setProgress('Uploading cover…');
+        } else if (kind === 'gallery') {
+          item = galleryImages[i]; type = 'gallery'; failingLabel = `Photo ${i + 1}/${galleryImages.length}`;
           setProgress(`Uploading photo ${i + 1}/${galleryImages.length}…`);
-          await mediaApi.uploadAndSave({ ...galleryImages[i], projectId: id, type: 'gallery' });
-        }
-      }
-
-      if (videos.length) {
-        for (let i = 0; i < videos.length; i++) {
+        } else if (kind === 'video') {
+          item = videos[i]; type = 'video'; failingLabel = `Video ${i + 1}/${videos.length}`;
           setProgress(`Uploading video ${i + 1}/${videos.length}…`);
-          await mediaApi.uploadAndSave({ ...videos[i], projectId: id, type: 'video' });
+        } else {
+          item = brochure; type = 'brochure'; failingLabel = 'Brochure';
+          setProgress('Uploading brochure…');
         }
-      }
-
-      if (brochure) {
-        setProgress('Uploading brochure…');
-        await mediaApi.uploadAndSave({ ...brochure, projectId: id, type: 'brochure' });
+        if (!item) continue;
+        await mediaApi.uploadAndSave({ ...item, projectId: id, type });
+        uploadedRef.current.add(key as UploadKey);
       }
 
       // 3) Publish if requested
-      if (publish) {
+      if (plan.publish) {
+        failingLabel = 'Publish';
         setProgress('Publishing…');
         await projectsApiExtended.publish(id);
       }
 
+      createdIdRef.current = null;
+      uploadedRef.current = new Set<string>();
       toast.show(publish ? 'Project published' : 'Draft saved', 'success');
       router.replace('/(dashboard)/projects' as any);
     } catch (e: any) {
-      toast.show(e?.message || 'Failed to create project', 'error');
+      toast.show(`${failingLabel}: ${e?.message || 'Failed to create project'}`, 'error');
     } finally {
       setSubmitting(false);
       setProgress('');
@@ -450,6 +484,11 @@ export default function AddProjectScreen() {
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 120 }}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Frozen once the project exists on the server (see `locked`).
+            pointerEvents on a wrapper rather than editable={false} on every
+            input, chip, switch, picker and unit form; the ScrollView itself
+            still scrolls, and the visual design is unchanged. */}
+        <View pointerEvents={locked ? 'none' : 'auto'}>
         {/* Section 1 — Basic Details */}
         <Section icon={<Building2 size={16} color={colors.brand} />} title="Basic Details" n={1}>
           <Field label="Project Name" required>
@@ -757,16 +796,17 @@ export default function AddProjectScreen() {
             <TextInput style={s.input} value={callNumber} onChangeText={setCallNumber} placeholder="10-digit number" placeholderTextColor={colors.muted} keyboardType="phone-pad" />
           </Field>
         </Section>
+        </View>
 
         {progress ? <Text style={s.progress}>{progress}</Text> : null}
 
         {/* Save Draft + Publish (matches website's two actions) */}
         <View style={s.actionRow}>
-          <Pressable style={[s.draftBtn, submitting && { opacity: 0.6 }]} onPress={() => submit(false)} disabled={submitting}>
-            {submitting ? <ActivityIndicator color={colors.brand} /> : <><Save size={18} color={colors.brand} /><Text style={s.draftText}>Save Draft</Text></>}
+          <Pressable style={[s.draftBtn, submitting && { opacity: 0.6 }]} onPress={() => guardRef.current.run(() => submit(false))} disabled={submitting}>
+            {submitting ? <ActivityIndicator color={colors.brand} /> : <><Save size={18} color={colors.brand} /><Text style={s.draftText}>{locked ? 'Retry · Save Draft' : 'Save Draft'}</Text></>}
           </Pressable>
-          <Pressable style={[s.publishBtn, submitting && { opacity: 0.6 }]} onPress={() => submit(true)} disabled={submitting}>
-            {submitting ? <ActivityIndicator color="#fff" /> : <><Check size={18} color="#fff" strokeWidth={2.5} /><Text style={s.publishText}>Publish</Text></>}
+          <Pressable style={[s.publishBtn, submitting && { opacity: 0.6 }]} onPress={() => guardRef.current.run(() => submit(true))} disabled={submitting}>
+            {submitting ? <ActivityIndicator color="#fff" /> : <><Check size={18} color="#fff" strokeWidth={2.5} /><Text style={s.publishText}>{locked ? 'Retry · Publish' : 'Publish'}</Text></>}
           </Pressable>
         </View>
       </ScrollView>

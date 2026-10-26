@@ -7,8 +7,9 @@ import {
   ActivityIndicator, Linking, Share, ScrollView,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { X, Link2, QrCode, FileText, Download, ExternalLink, Users } from 'lucide-react-native';
+import { X, Link2, QrCode, FileText, Download, ExternalLink, Users } from '../icons';
 import { shareApi, Project } from '../lib/api';
+import { isSafeHttpUrl } from '../lib/safeUrl';
 import { useToast } from './Toast';
 import { colors } from '../theme';
 
@@ -83,8 +84,11 @@ export default function ShareActions({ project, onClose, onJoinGroup, showJoinGr
         brochureUrl = res.shareUrl || null;
       }
 
-      if (brochureUrl) {
-        await Linking.openURL(brochureUrl);
+      // P6-04: the brochure field is project data, so only a web link is
+      // opened; any other scheme used to go straight to openURL and is now
+      // treated like a missing brochure.
+      if (isSafeHttpUrl(brochureUrl)) {
+        await Linking.openURL(brochureUrl.trim());
         toast.show('Opening brochure…', 'success');
       } else {
         toast.show('No brochure available for this project', 'error');

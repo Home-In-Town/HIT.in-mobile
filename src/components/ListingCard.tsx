@@ -10,7 +10,7 @@ import React from 'react';
 import { View, Text, Pressable, StyleSheet, Image } from 'react-native';
 import {
   MapPin, Building2, Eye, Share2, CheckCircle, Sparkles, Tag, MoreVertical,
-} from 'lucide-react-native';
+} from '../icons';
 import { MarketplaceListing } from '../lib/api';
 import { colors } from '../theme';
 

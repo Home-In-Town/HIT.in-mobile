@@ -17,9 +17,10 @@ import {
   LayoutDashboard, Building2, BarChart3, ShoppingBag,
   Users, Briefcase, Bell, User, Building, LogOut,
   X, Shield, Settings,
-} from 'lucide-react-native';
+} from '../icons';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
+import { OVERVIEW_ROLES } from '../lib/roleRouting';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const DRAWER_W = Math.min(300, SCREEN_W * 0.8);
@@ -51,7 +52,9 @@ interface NavItem {
 // a DIFFERENT screen from Field Team's /(dashboard)/employees, and app/index.tsx
 // redirects employee accounts to it.
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Overview',      route: '/(dashboard)/crm',           icon: LayoutDashboard, roles: ['admin', 'builder', 'captain', 'agent'] },
+  // D9: user/unassigned added (OVERVIEW_ROLES). They already land on Overview
+  // from app/index.tsx but had no drawer entry to get back to it.
+  { label: 'Overview',      route: '/(dashboard)/crm',           icon: LayoutDashboard, roles: [...OVERVIEW_ROLES] },
   { label: 'Projects',       route: '/(dashboard)/projects',      icon: Building2,       roles: ['admin', 'builder', 'captain', 'agent'] },
   { label: 'Marketplace',    route: '/(dashboard)/marketplace',   icon: ShoppingBag,     roles: ['admin', 'builder', 'captain'] },
   { label: 'Analytics',      route: '/(dashboard)/analytics',     icon: BarChart3,       roles: ['admin', 'builder'] },
@@ -156,7 +159,8 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
               <Text style={st.brandSub}>Sales Intelligence</Text>
             </View>
           </View>
-          <Pressable onPress={onClose} style={st.closeBtn}>
+          {/* Icon-only close: label/role so TalkBack does not read "button, unlabeled". */}
+          <Pressable onPress={onClose} style={st.closeBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close menu">
             <X size={18} color={colors.muted2} />
           </Pressable>
         </View>

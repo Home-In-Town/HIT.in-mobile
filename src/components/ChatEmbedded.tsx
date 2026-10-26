@@ -3,14 +3,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, FlatList, Pressable, StyleSheet, TextInput,
-  ActivityIndicator, KeyboardAvoidingView, Platform,
+  ActivityIndicator, KeyboardAvoidingView, Platform, BackHandler,
 } from 'react-native';
-import { ChevronLeft, Send, MessageSquare } from 'lucide-react-native';
+import { useFocusEffect } from 'expo-router';
+import { registerHardwareBack } from '../lib/backGate';
+import { bumpSessionUnread } from '../lib/chatUnread';
+import { ChevronLeft, Send, MessageSquare } from '../icons';
 import { chatApi, ChatSession, ChatMessage } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
 import { colors } from '../theme';
+import { chatsErrorMessage, isChatsForbidden } from '../lib/roleRouting';
+import { mergeFetchedMessages } from '../lib/messageMerge';
 
 function timeStr(iso: string) {
   if (!iso) return '';
@@ -90,17 +95,28 @@ export default function ChatEmbedded() {
   const [text, setText] = useState('');
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
+  // D9: why the session list is empty, when it is because the load failed.
+  const [sessionsError, setSessionsError] = useState<{ message: string; forbidden: boolean } | null>(null);
   const flatRef = useRef<FlatList>(null);
 
+  // user?.id is passed so the per-user unread entry can be read out of the
+  // server's unreadCount map (it used to become NaN and no badge rendered).
   const loadSessions = useCallback(async () => {
+    setSessionsError(null);
     try {
-      setSessions(await chatApi.getSessions());
-    } catch { /* silent */ }
+      setSessions(await chatApi.getSessions(user?.id));
+    } catch (e) {
+      // D9: was `catch { /* silent */ }`, so a 403 (user/unassigned role) and a
+      // network failure both read as "No conversations yet".
+      setSessionsError({ message: chatsErrorMessage(e), forbidden: isChatsForbidden(e) });
+    }
     finally { setLoadingSessions(false); }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
 
+  // socket.ready in the deps: re-subscribe once the socket exists. On a cold
+  // start the first run was a silent no-op and live messages never arrived.
   useEffect(() => {
     const unsub = socket.onMessage((msg: any) => {
       const sid = msg.session || msg.sessionId;
@@ -112,10 +128,14 @@ export default function ChatEmbedded() {
         messageType: msg.messageType || 'text',
         createdAt: msg.createdAt || new Date().toISOString(),
       }]);
+      // The send path $incs our unread count server-side even while this
+      // thread is open, so a message read live would come back as unread on the
+      // next session load. Reset it now via the socket `mark_read` event.
+      socket.markRead(sid);
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 100);
     });
     return unsub;
-  }, [active?.id, socket.onMessage]);
+  }, [active?.id, socket.onMessage, socket.markRead, socket.ready]);
 
   // useCallback matters here: this is the onPress handed to every memoised
   // SessionRow. As a plain function it was rebuilt on each render, changing the
@@ -124,24 +144,88 @@ export default function ChatEmbedded() {
   const activeIdRef = useRef<string | null>(null);
   useEffect(() => { activeIdRef.current = active?.id ?? null; }, [active?.id]);
 
+  // Set synchronously on open (activeIdRef only follows after a render). A slow
+  // getMessages for a chat the user already left used to land last and put the
+  // old thread under the new header.
+  const openingIdRef = useRef<string | null>(null);
+
   const openSession = useCallback(async (session: ChatSession) => {
     const previousId = activeIdRef.current;
     if (previousId) socket.leaveChat(previousId);
+    openingIdRef.current = session.id;
     setActive(session);
+    // Opening a thread reads it: clear the row's badge locally so going back to
+    // the list does not show the old count until the next refetch.
+    setSessions(prev => prev.map(x => (x.id === session.id ? { ...x, unreadCount: 0 } : x)));
     setMessages([]);
     setLoadingMsgs(true);
     socket.joinChat(session.id);
     try {
-      setMessages(await chatApi.getMessages(session.id));
+      const msgs = await chatApi.getMessages(session.id);
+      if (openingIdRef.current !== session.id) return; // stale response
+      setMessages(msgs);
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: false }), 150);
     } catch { /* silent */ }
-    finally { setLoadingMsgs(false); }
-    chatApi.markRead(session.id).catch(() => {});
+    finally { if (openingIdRef.current === session.id) setLoadingMsgs(false); }
+    // Was chatApi.markRead → PUT /chat/sessions/:id/read, which does not exist
+    // (404, swallowed). The socket `mark_read` event is the real reset path.
+    socket.markRead(session.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [socket.joinChat, socket.leaveChat]);
+  }, [socket.joinChat, socket.leaveChat, socket.markRead]);
+
+  // D12: after a socket reconnect refetch the open thread and merge by id.
+  // PREVIOUS BEHAVIOUR: messages sent while the socket was down never showed
+  // until the thread was reopened. openingIdRef (cleared by closeThread) and
+  // activeIdRef both guard against a thread the user already left.
+  useEffect(() => socket.onReconnect(() => {
+    const sid = openingIdRef.current;
+    if (!sid || activeIdRef.current !== sid) return;
+    chatApi.getMessages(sid)
+      .then(fetched => {
+        if (openingIdRef.current !== sid || activeIdRef.current !== sid) return;
+        setMessages(prev => mergeFetchedMessages(prev, fetched));
+        socket.markRead(sid);
+      })
+      .catch(() => { /* next reconnect or reopen tries again */ });
+  }), [socket.onReconnect, socket.markRead]);
+
+  // Live unread badge for rows other than the open thread (R27: the server
+  // emits `notification` new_chat_message + sessionId to our personal room).
+  useEffect(() => socket.onNotification((n: any) => {
+    if (n?.type !== 'new_chat_message') return;
+    setSessions(prev => bumpSessionUnread(prev, n.sessionId ? String(n.sessionId) : undefined, activeIdRef.current));
+  }), [socket.onNotification, socket.ready]);
+
+  // Header back and Android hardware back share one close path. Before, the
+  // logic was inline on the header Pressable only, and hardware back with a
+  // thread open left the screen instead of returning to the session list.
+  // Focus-gated (useFocusEffect) so this screen, left mounted under a route
+  // pushed from the Sidebar, does not swallow that route's back presses.
+  const closeThread = () => {
+    if (!active) return;
+    openingIdRef.current = null;
+    socket.leaveChat(active.id);
+    setActive(null);
+    setMessages([]);
+  };
+  const closeRef = useRef(closeThread);
+  closeRef.current = closeThread;
+  useFocusEffect(useCallback(
+    () => registerHardwareBack(BackHandler, !!active, closeRef),
+    [active?.id],
+  ));
 
   const send = () => {
     if (!text.trim() || !active) return;
+    // 1:1 send is socket-only. Previously, with no socket (offline cold start)
+    // the emit was a no-op, and while disconnected it sat in socket.io's
+    // buffer that is dropped once reconnect attempts run out — either way the
+    // box was cleared and the message silently vanished. Keep the text and
+    // say so instead.
+    if (!socket.socket.current?.connected) {
+      toast.show('Not connected. Message not sent.', 'error');
+      return;
+    }
     socket.sendMessage({ sessionId: active.id, content: text.trim() });
     setText('');
   };
@@ -173,7 +257,22 @@ export default function ChatEmbedded() {
   if (!active) {
     return (
       <View style={{ flex: 1 }}>
-        {loadingSessions ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : sessions.length === 0 ? (
+        {loadingSessions ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : sessionsError && sessions.length === 0 ? (
+          <View style={s.empty}>
+            <MessageSquare size={28} color={colors.muted} />
+            <Text style={s.errorText} accessibilityRole="text">{sessionsError.message}</Text>
+            {!sessionsError.forbidden && (
+              <Pressable
+                onPress={() => { setLoadingSessions(true); loadSessions(); }}
+                style={s.retryBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading conversations"
+              >
+                <Text style={s.retryText}>Retry</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : sessions.length === 0 ? (
           <View style={s.empty}>
             <MessageSquare size={28} color={colors.muted} />
             <Text style={s.emptyText}>No conversations yet</Text>
@@ -194,7 +293,7 @@ export default function ChatEmbedded() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={s.threadHeader}>
-        <Pressable onPress={() => { socket.leaveChat(active.id); setActive(null); setMessages([]); }} style={{ padding: 4 }}>
+        <Pressable onPress={closeThread} style={{ padding: 4 }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
           <ChevronLeft size={20} color={colors.ink} />
         </Pressable>
         <View style={s.avatar}><Text style={s.avatarText}>{initial(partner?.name || '')}</Text></View>
@@ -214,7 +313,7 @@ export default function ChatEmbedded() {
         <TextInput value={text} onChangeText={setText} placeholder="Message..." placeholderTextColor={colors.muted}
           style={{ flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 13, color: colors.ink, backgroundColor: colors.cream }}
           multiline onSubmitEditing={send} />
-        <Pressable onPress={send} disabled={!text.trim()} style={[{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-end' }, !text.trim() && { opacity: 0.4 }]}>
+        <Pressable onPress={send} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel="Send message" style={[{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-end' }, !text.trim() && { opacity: 0.4 }]}>
           <Send size={16} color="#fff" />
         </Pressable>
       </View>
@@ -225,6 +324,9 @@ export default function ChatEmbedded() {
 const s = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   emptyText: { fontSize: 13, color: colors.muted },
+  errorText: { fontSize: 13, color: colors.muted2, textAlign: 'center', paddingHorizontal: 24 },
+  retryBtn: { minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.brand, marginTop: 4 },
+  retryText: { fontSize: 13, fontWeight: '700', color: colors.brand },
   sessionRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10, backgroundColor: colors.white },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   avatarSmall: { width: 26, height: 26, marginRight: 6 },

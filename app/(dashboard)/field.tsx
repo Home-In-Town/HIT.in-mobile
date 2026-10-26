@@ -5,12 +5,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
-import { MapPin, Radio, ClipboardList } from 'lucide-react-native';
+import { MapPin, Radio, ClipboardList } from '../../src/icons';
 import { employeeApi } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
 import MenuButton from '../../src/components/MenuButton';
 import { colors } from '../../src/theme';
+import { reverseGeocodePlaceName } from '../../src/lib/geocode';
 
 export default function FieldScreen() {
   const insets = useSafeAreaInsets();
@@ -36,9 +37,8 @@ export default function FieldScreen() {
       // Reverse geocode via OSM
       let placeName: string | null = null;
       try {
-        const geo = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
-        const geoData = await geo.json();
-        placeName = geoData?.display_name?.split(',')?.slice(0, 3)?.join(', ') || null;
+        // D7: shared helper sends Nominatim's required User-Agent.
+        placeName = await reverseGeocodePlaceName(latitude, longitude);
       } catch { /* ignore geocode errors */ }
 
       await employeeApi.submitLocation(latitude, longitude, placeName);
@@ -62,12 +62,25 @@ export default function FieldScreen() {
 
       let placeName: string | null = null;
       try {
-        const geo = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}&format=json`);
-        const geoData = await geo.json();
-        placeName = geoData?.display_name?.split(',')?.slice(0, 3)?.join(', ') || null;
+        placeName = await reverseGeocodePlaceName(pos.coords.latitude, pos.coords.longitude);
       } catch { /* ignore */ }
 
       await employeeApi.submitLocation(pos.coords.latitude, pos.coords.longitude, placeName);
+      // The meeting itself. Previously only the location ping above was sent and
+      // the form was cleared, so the notes never reached the server. The form is
+      // cleared only after this succeeds; on failure (e.g. 403 "Employer
+      // assignment not confirmed") the catch toast shows the server's message
+      // and the typed text stays.
+      await employeeApi.logMeeting({
+        withWhom: form.withWhom.trim(),
+        description: form.description.trim(),
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        placeName,
+        projectName: form.projectName.trim() || undefined,
+        projectLocation: form.projectLocation.trim() || undefined,
+        projectPrice: form.projectPrice.trim() || undefined,
+      });
       setForm({ withWhom: '', description: '', projectName: '', projectLocation: '', projectPrice: '' });
       toast.show('Meeting logged ✓', 'success');
     } catch (e: any) {

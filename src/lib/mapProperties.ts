@@ -68,7 +68,9 @@ interface RawProject {
   builderName?: string;
   // Populated by the backend (ProjectRepository.getPublished), so it carries _id.
   // Typed as a union because an unpopulated ref arrives as a bare id string.
-  owner?: { _id?: string; id?: string; name: string; phone: string } | string;
+  // phone is optional: /public/projects now returns owner.phone only to
+  // authenticated callers (optionalAuth). Nothing on mobile reads it.
+  owner?: { _id?: string; id?: string; name: string; phone?: string } | string;
   city?: string;
   location?: string;
   latitude?: number;

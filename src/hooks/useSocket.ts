@@ -7,6 +7,7 @@ import {
   getSocket,
   trackJoinGroup, trackLeaveGroup,
   trackJoinChat, trackLeaveChat,
+  onSocketReconnect,
 } from '../lib/socket';
 
 export function useSocket() {
@@ -139,7 +140,13 @@ export function useSocket() {
     return () => { s?.off('project_units_updated', handler); };
   }, []);
 
+  // D12: runs after every socket REconnect (incl. AppState resume). It is a
+  // module-level registry in socket.ts, not a listener on socketRef, so it does
+  // not need `ready` in a consumer's deps: it works before the socket exists.
+  const onReconnect = useCallback((handler: () => void) => onSocketReconnect(handler), []);
+
   return {
+    onReconnect,
     // 1:1
     joinChat, leaveChat, sendMessage, sendTyping, markRead,
     onMessage, onTyping, onNotification,

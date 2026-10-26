@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import {
   ChevronLeft, User, Bell, Shield, HelpCircle, FileText, Info,
   ChevronRight, LogOut,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import { useAuth } from '../../src/lib/authContext';
 import { colors } from '../../src/theme';
 

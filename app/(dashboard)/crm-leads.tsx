@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   Monitor, Users, GraduationCap, Search, ChevronLeft, ChevronRight,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import { crmBridgeApi, CrmLead } from '../../src/lib/api';
 import CrmLeadDrawer from '../../src/components/crm/CrmLeadDrawer';
 import HumanLeadManager from '../../src/components/crm/HumanLeadManager';
@@ -17,6 +17,7 @@ import LeadCourse from '../../src/components/crm/LeadCourse';
 import { SkeletonRow } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';
 import { colors } from '../../src/theme';
+import { leadsErrorKind, LeadsErrorKind } from '../../src/lib/crmLeadsError';
 
 const STATUS_PILLS = ['All', 'HOT', 'WARM', 'COLD', 'CREATED'];
 const STATUS_C: Record<string, { bg: string; text: string; dot: string }> = {
@@ -40,27 +41,56 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Previously `catch { setLeads([]) }` — an offline/5xx or NOT_LINKED failure
+  // rendered "No leads found", indistinguishable from a real empty result and
+  // with no retry. loadError drives an explicit error state instead.
+  const [loadError, setLoadError] = useState<LeadsErrorKind | null>(null);
+
+  // Only the newest request may write state. Previously responses applied in
+  // arrival order, so a slow page-2 / old-search response could land after a
+  // newer one and replace the list with stale rows.
+  const reqSeqRef = useRef(0);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+
   const fetchLeads = useCallback(async (pg: number, q: string, status: string) => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const params: any = { page: pg, limit: 20 };
       if (q) params.search = q;
       if (status !== 'All') params.status = status;
       const res = await crmBridgeApi.getLeads(params);
+      if (seq !== reqSeqRef.current) return;
       setLeads(res.leads || []);
       setTotalPages(res.pages || 1);
-    } catch { setLeads([]); }
-    finally { setLoading(false); }
+      setLoadError(null);
+    } catch (e) {
+      if (seq !== reqSeqRef.current) return;
+      setLeads([]); setLoadError(leadsErrorKind(e));
+    }
+    finally { if (seq === reqSeqRef.current) setLoading(false); }
   }, []);
 
   useEffect(() => {
     if (mode === 'ai') fetchLeads(page, search, statusFilter);
   }, [page, statusFilter, mode]);
 
+  // A pending debounce used to fire after the screen unmounted.
+  useEffect(() => () => { if (searchTimeout.current) clearTimeout(searchTimeout.current); }, []);
+
   const handleSearch = (t: string) => {
-    setSearch(t); setPage(1);
+    // Previously setPage(1) ran on every keystroke: from page 2 that fired the
+    // page effect immediately (with the half-typed term) and then the debounce
+    // fetched again — two requests per search. Now only the debounce acts: it
+    // resets the page (the effect then fetches with the final term) or, when
+    // already on page 1, fetches directly.
+    setSearch(t);
     if (searchTimeout.current) clearTimeout(searchTimeout.current);
-    searchTimeout.current = setTimeout(() => fetchLeads(1, t, statusFilter), 400);
+    searchTimeout.current = setTimeout(() => {
+      if (pageRef.current !== 1) setPage(1);
+      else fetchLeads(1, t, statusFilter);
+    }, 400);
   };
 
   const modes: { key: 'ai' | 'human' | 'course'; label: string; Icon: typeof Monitor }[] = [
@@ -118,7 +148,17 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
             {STATUS_PILLS.map(sp => (
               <Pressable
                 key={sp}
-                onPress={() => { setStatusFilter(sp); setPage(1); fetchLeads(1, search, sp); }}
+                // Previously this called fetchLeads directly AND changed
+                // statusFilter/page, which the [page, statusFilter, mode] effect
+                // also fetches on, so one tap fired two identical
+                // /crm-bridge/leads requests. Now the effect owns the fetch;
+                // only a re-tap of the already-active pill on page 1 (no state
+                // change, so no effect) fetches here, keeping tap-to-refresh.
+                onPress={() => {
+                  const same = sp === statusFilter && page === 1;
+                  setStatusFilter(sp); setPage(1);
+                  if (same) fetchLeads(1, search, sp);
+                }}
                 style={[s.pill, statusFilter === sp && s.pillActive]}
               >
                 {sp !== 'All' && <View style={[s.pillDot, { backgroundColor: STATUS_C[sp]?.dot }]} />}
@@ -137,7 +177,22 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
               data={leads}
               keyExtractor={l => l.id}
               contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
-              ListEmptyComponent={<EmptyState icon={<Monitor size={28} color={colors.muted} />} title="No leads found" subtitle="Try adjusting search or filter." />}
+              ListEmptyComponent={
+                loadError === 'not_linked' ? (
+                  // No Retry: retrying cannot succeed until the account is linked.
+                  <EmptyState icon={<Monitor size={28} color={colors.muted} />} title="CRM account not linked" subtitle="Link your CRM account to see leads here." />
+                ) : loadError === 'generic' ? (
+                  <EmptyState
+                    icon={<Monitor size={28} color={colors.muted} />}
+                    title="Couldn't load leads"
+                    subtitle="Check your connection and try again."
+                    actionLabel="Retry"
+                    onAction={() => fetchLeads(page, search, statusFilter)}
+                  />
+                ) : (
+                  <EmptyState icon={<Monitor size={28} color={colors.muted} />} title="No leads found" subtitle="Try adjusting search or filter." />
+                )
+              }
               ListFooterComponent={totalPages > 1 ? (
                 <View style={s.pagination}>
                   <Pressable disabled={page <= 1} onPress={() => setPage(p => p - 1)} style={[s.pageBtn, page <= 1 && { opacity: 0.3 }]}>

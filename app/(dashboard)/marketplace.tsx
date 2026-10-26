@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ShoppingBag, Plus, Search, Tag, X,
   MapPin, Building2, Filter,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import { marketplaceApi, MarketplaceListing, projectsApi, projectsApiExtended, Project } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
@@ -16,6 +16,7 @@ import EmptyState from '../../src/components/EmptyState';
 import MenuButton from '../../src/components/MenuButton';
 import { ShareModal } from '../../src/components/ShareActions';
 import ListingCard from '../../src/components/ListingCard';
+import { matchCountIds } from '../../src/lib/matchCountIds';
 import { colors } from '../../src/theme';
 
 // Convert a marketplace listing's project into the Project shape ShareModal needs.
@@ -441,11 +442,23 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 
   const load = useCallback(async () => {
     try {
-      const [all, own, published] = await Promise.all([
+      // allSettled, not Promise.all: previously one failing call (e.g. the
+      // my-listings request) rejected the whole load, so a working Browse
+      // feed was thrown away and the user saw only "Failed to load". Now a
+      // partial failure applies whatever did load and says so; only when
+      // both listing calls fail do we fall through to the old error path.
+      const r = await Promise.allSettled([
         marketplaceApi.getListings(),
         marketplaceApi.getMyListings(),
         projectsApiExtended.getAllPublic().catch(() => []),
       ]);
+      if (r[0].status === 'rejected' && r[1].status === 'rejected') throw r[0].reason;
+      const all = r[0].status === 'fulfilled' ? r[0].value : [];
+      const own = r[1].status === 'fulfilled' ? r[1].value : [];
+      const published = r[2].status === 'fulfilled' ? r[2].value : [];
+      if (r[0].status === 'rejected' || r[1].status === 'rejected') {
+        toast.show('Some listings could not be loaded', 'error');
+      }
 
       // Project ids already covered by a selling listing → don't duplicate as STD.
       const listedProjectIds = new Set(
@@ -527,11 +540,17 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 
   const activeFilterCount = [cityFilter, budgetMin, budgetMax].filter(Boolean).length;
 
-  // Fetch "N live buyers match" counts for the visible project listings.
+  // Fetch "N live buyers match" counts for the loaded project listings.
+  // Previously this sent only the visible filtered ids, so each tab or view
+  // switch built a new id list, missed matchCounts' 60 s cache and cost
+  // another slow match-counts call. matchCountIds asks for the whole loaded
+  // set (one stable cache key) while it fits the backend's 100-id slice, and
+  // falls back to the visible set past that.
   useEffect(() => {
-    const ids = Array.from(new Set(
-      filtered.map(l => getProjectId(l)).filter(Boolean)
-    ));
+    const ids = matchCountIds(
+      [...listings, ...mine].map(l => getProjectId(l)).filter(Boolean),
+      filtered.map(l => getProjectId(l)).filter(Boolean),
+    );
     if (ids.length === 0) return;
     let cancelled = false;
     projectsApiExtended.matchCounts(ids)

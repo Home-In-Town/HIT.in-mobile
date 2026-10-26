@@ -6,7 +6,7 @@ import {
   View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Users, MessageSquare, BarChart2, X, Building2, Search, LucideIcon } from 'lucide-react-native';
+import { Users, MessageSquare, BarChart2, X, Building2, Search, LucideIcon } from '../../src/icons';
 import { leadMatchingApi } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
@@ -302,7 +302,6 @@ export default function LeadMatchingHub({
   const groupActionsRef = useRef<GroupActions | null>(null);
   // Stable identity so the child's onActionsReady effect doesn't re-run each render.
   const handleActionsReady = useCallback((a: GroupActions) => {
-    console.log('[MATCHING] handleActionsReady called, actions:', a);
     groupActionsRef.current = a;
   }, []);
   // How many projects this user's requirements currently match, reported by the
@@ -444,10 +443,9 @@ export default function LeadMatchingHub({
                   // Only this pill gets a count — My Post has no equivalent
                   // prefetched total.
                   count={matchCount}
-                  onPress={() => {
-                    console.log('[MATCHING] Button tapped, groupActionsRef.current:', groupActionsRef.current);
-                    groupActionsRef.current?.matching();
-                  }}
+                  // Used to console.log the whole actions object on every tap,
+                  // which landed in release logcat; debug-only, removed.
+                  onPress={() => groupActionsRef.current?.matching()}
                 />
               </View>
             )}

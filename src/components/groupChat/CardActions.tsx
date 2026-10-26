@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Eye, UserPlus, Phone, Check } from 'lucide-react-native';
+import { Eye, UserPlus, Phone, Check } from '../../icons';
 import { colors } from '../../theme';
 
 // ── Shared card action row ──

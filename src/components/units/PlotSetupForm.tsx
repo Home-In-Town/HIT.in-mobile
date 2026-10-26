@@ -15,7 +15,7 @@
  */
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Plus, Trash2 } from 'lucide-react-native';
+import { Plus, Trash2 } from '../../icons';
 import { colors, radius } from '../../theme';
 import type { UnitSetup } from '../../lib/api';
 import { MAX_BLOCKS, previewUnitSetup } from '../../lib/units';

@@ -9,8 +9,9 @@ import {
 import {
   X, Phone, MessageSquare, Star, ChevronRight, TrendingUp,
   Calendar, MapPin, Clock,
-} from 'lucide-react-native';
+} from '../../icons';
 import { crmBridgeApi, CrmLead } from '../../lib/api';
+import { waUrl } from '../../lib/phone';
 import { useToast } from '../Toast';
 import { colors } from '../../theme';
 
@@ -166,10 +167,9 @@ export default function CrmLeadDrawer({ leadId, onClose }: Props) {
                 </Pressable>
                 <Pressable
                   style={[s.ctaBtn, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}
-                  onPress={() => {
-                    const ph = lead.phone_number.replace(/\D/g, '');
-                    Linking.openURL(`https://wa.me/${ph}`);
-                  }}
+                  // waUrl adds the 91 prefix to a bare 10-digit number; this
+                  // used to only strip non-digits, so wa.me got 9876543210.
+                  onPress={() => Linking.openURL(waUrl(lead.phone_number))}
                 >
                   <MessageSquare size={14} color="#15803D" />
                   <Text style={[s.ctaBtnText, { color: '#15803D' }]}>WhatsApp</Text>

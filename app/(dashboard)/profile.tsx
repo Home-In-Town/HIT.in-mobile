@@ -4,7 +4,7 @@ import {
   StyleSheet, ActivityIndicator, Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LogOut, Save, Edit3, Star, Calendar, Shield } from 'lucide-react-native';
+import { LogOut, Save, Edit3, Star, Calendar, Shield } from '../../src/icons';
 import { useAuth } from '../../src/lib/authContext';
 import { usersApi, analyticsApi } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';

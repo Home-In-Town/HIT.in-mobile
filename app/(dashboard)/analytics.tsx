@@ -6,7 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BarChart3, Eye, Users, Phone, MessageSquare, TrendingUp,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import Svg, { Rect, Text as SvgText, G } from 'react-native-svg';
 import { analyticsApi, ProjectAnalyticsOverview } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';

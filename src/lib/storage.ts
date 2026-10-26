@@ -122,6 +122,14 @@ export const disappearStorage = {
       // ignore
     }
   },
+  // Added for storageOwner below; there was no way to drop this key before.
+  async clear(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(DISAPPEAR_KEY);
+    } catch {
+      // ignore
+    }
+  },
 };
 
 
@@ -154,6 +162,53 @@ export const chatClearedBeforeIdStorage = {
   async clear(): Promise<void> {
     try {
       await AsyncStorage.removeItem(CHAT_CLEARED_BEFORE_ID_KEY);
+    } catch {
+      // ignore
+    }
+  },
+};
+
+
+const OWNER_KEY = 'hit_ai_storage_owner';
+
+// P6-03: which user the AI Assist keys above belong to.
+//
+// Previous behaviour: the four keys were global to the device. Logout cleared
+// only the token and the socket, so the next account to sign in on the same
+// phone saw the previous user's "My Post" list and draft, inherited their
+// disappearing-messages setting and chat watermark.
+//
+// Why owner-scoping and not "clear on logout": the same user logging out and
+// back in must keep their posts and the re-post cooldown, which a logout wipe
+// would destroy. So the keys are kept, tagged with the user id, and dropped only
+// when a DIFFERENT user resolves. `room_profile_pictures` is deliberately left
+// alone (it caches public group avatars, not per-user data).
+export const storageOwner = {
+  /** Never throws. Clears the per-user keys only on a real account switch. */
+  async ensure(userId: string): Promise<void> {
+    if (!userId) return;
+    let prev: string | null;
+    try {
+      prev = await AsyncStorage.getItem(OWNER_KEY);
+    } catch {
+      // Cannot tell whose data this is; leave it rather than guess.
+      return;
+    }
+    if (prev === userId) return;
+    if (prev !== null) {
+      // allSettled: one failed remove must not stop the others. Each clear()
+      // already swallows its own error, so this is belt and braces.
+      await Promise.allSettled([
+        postDraftStorage.clear(),
+        postedListStorage.clear(),
+        chatClearedBeforeIdStorage.clear(),
+        disappearStorage.clear(),
+      ]);
+    }
+    // prev === null: first run after this change (or a fresh install) — adopt
+    // whatever is there for the current user instead of wiping it.
+    try {
+      await AsyncStorage.setItem(OWNER_KEY, userId);
     } catch {
       // ignore
     }

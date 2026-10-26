@@ -15,17 +15,22 @@ import {
   View, Text, StyleSheet, TextInput, Pressable, FlatList,
   ActivityIndicator, Dimensions, Platform, Linking, Alert, Modal, Image,
 } from 'react-native';
-import MapView, { Marker, Region, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polyline, Region, PROVIDER_GOOGLE, MapPressEvent } from 'react-native-maps';
 import * as Location from 'expo-location';
 import {
   Search, ArrowRight, Navigation, Locate, X, MapPin, AlertTriangle,
-  CheckCircle, Building2, Users, ChevronLeft,
-} from 'lucide-react-native';
+  CheckCircle, Building2, Users, ChevronLeft, Layers, Undo2,
+} from '../icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapPropertiesApi, MapProperty } from '../lib/mapProperties';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
 import GroupChatEmbedded from './GroupChatEmbedded';
+import MapLayersSheet, { MapTapMode } from './MapLayersSheet';
+import {
+  MapBaseType, DEFAULT_MAP_BASE, LatLng, resolveMapType, LABELS_OFF_STYLE,
+  haversineMeters, formatDistance, streetViewUrl,
+} from '../lib/mapLayers';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH * 0.72;
@@ -86,6 +91,41 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
   }, []);
 
   const incompleteCount = incompleteProperties.length;
+
+  // ── Map details (layers sheet) ──
+  // The MapView used to have no mapType at all, so it was always the plain road
+  // map. It now opens on satellite-with-labels (hybrid) on user instruction;
+  // "Default" in the sheet is still the road map.
+  const [showLayers, setShowLayers] = useState(false);
+  const [mapBase, setMapBase] = useState<MapBaseType>(DEFAULT_MAP_BASE);
+  const [mapLabels, setMapLabels] = useState(true);
+  const [showTraffic, setShowTraffic] = useState(false);
+  // At most one map-tap mode at a time, so a tap is never both a measure point
+  // and a Street View request.
+  const [tapMode, setTapMode] = useState<MapTapMode>(null);
+  const [measurePoints, setMeasurePoints] = useState<LatLng[]>([]);
+  const measureDistance = useMemo(() => haversineMeters(measurePoints), [measurePoints]);
+
+  const changeTapMode = useCallback((m: MapTapMode) => {
+    setTapMode(m);
+    // Leaving (or re-entering) measure starts from a clean line.
+    setMeasurePoints([]);
+  }, []);
+
+  const openStreetView = useCallback((c: LatLng) => {
+    const { native, web } = streetViewUrl(c.latitude, c.longitude);
+    Linking.openURL(native).catch(() => {
+      Linking.openURL(web).catch(() => Alert.alert('Street View', 'Could not open Google Maps.'));
+    });
+    // One-shot: after opening, a normal map tap should be a normal tap again.
+    setTapMode(null);
+  }, []);
+
+  const handleMapPress = useCallback((e: MapPressEvent) => {
+    const c = e.nativeEvent.coordinate;
+    if (tapMode === 'measure') setMeasurePoints((p) => [...p, c]);
+    else if (tapMode === 'streetview') openStreetView(c);
+  }, [tapMode, openStreetView]);
 
   const fitMapToProperties = (data: MapProperty[]) => {
     if (data.length > 0 && mapRef.current) {
@@ -223,6 +263,12 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
         showsMyLocationButton={false}
         showsCompass={false}
         mapPadding={{ top: 150, right: 0, bottom: 200, left: 0 }}
+        mapType={resolveMapType(mapBase, mapLabels)}
+        showsTraffic={showTraffic}
+        // Satellite hides labels through its type (hybrid vs satellite); the
+        // road / terrain types have no label-less variant, so a style does it.
+        customMapStyle={!mapLabels && mapBase !== 'satellite' ? LABELS_OFF_STYLE : undefined}
+        onPress={handleMapPress}
       >
         {filteredProperties.map((property, index) => (
           <Marker
@@ -233,7 +279,13 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
             // top of the map, so the scroll it had just started was never seen.
             // The user asked for exactly this instead: "pill tap → bas niche wala
             // card us property pe aa jaaye", with no details anywhere on this tab.
+            // In a tap mode the pin counts as a map tap at the property's spot
+            // instead: a marker swallows the MapView onPress, so without this a
+            // measure line could never start or end on a property.
             onPress={() => {
+              const at = { latitude: property.lat, longitude: property.lng };
+              if (tapMode === 'measure') { setMeasurePoints((p) => [...p, at]); return; }
+              if (tapMode === 'streetview') { openStreetView(at); return; }
               setSelectedIndex(index);
               cardListRef.current?.scrollToIndex({ index, animated: true });
             }}
@@ -245,6 +297,16 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
                 {property.price_short}
               </Text>
             </View>
+          </Marker>
+        ))}
+
+        {/* Measure line + its vertices */}
+        {tapMode === 'measure' && measurePoints.length > 1 && (
+          <Polyline coordinates={measurePoints} strokeColor={colors.brand} strokeWidth={3} lineDashPattern={[8, 6]} />
+        )}
+        {tapMode === 'measure' && measurePoints.map((p, i) => (
+          <Marker key={`m-${i}`} coordinate={p} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+            <View style={styles.measureDot} />
           </Marker>
         ))}
       </MapView>
@@ -291,6 +353,16 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
               )}
             </Pressable>
           )}
+
+          {/* Map details (layers) */}
+          <Pressable
+            style={[styles.filterBtn, styles.layersBtn]}
+            onPress={() => setShowLayers(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Map details and layers"
+          >
+            <Layers size={20} color={colors.ink} />
+          </Pressable>
         </View>
 
         {/* Category chips */}
@@ -322,8 +394,43 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
         </Pressable>
       </View>
 
-      {/* Count badge */}
-      {!loading && filteredProperties.length > 0 && (
+      {/* Tap-mode hint */}
+      {tapMode && (
+        <View style={styles.modeBanner}>
+          <Text style={styles.modeBannerText}>
+            {tapMode === 'measure'
+              ? 'Map par tap karein — points jodkar distance naapein'
+              : 'Map par tap karein — wahan ka Street View khulega'}
+          </Text>
+          <Pressable onPress={() => changeTapMode(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel">
+            <X size={16} color={colors.white} />
+          </Pressable>
+        </View>
+      )}
+
+      {/* Measure result */}
+      {tapMode === 'measure' && (
+        <View style={styles.measureBar}>
+          <Text style={styles.measureText}>
+            {measurePoints.length < 2 ? 'Distance: —' : `Distance: ${formatDistance(measureDistance)}`}
+          </Text>
+          <Pressable
+            onPress={() => setMeasurePoints((p) => p.slice(0, -1))}
+            disabled={measurePoints.length === 0}
+            style={[styles.measureBtn, measurePoints.length === 0 && { opacity: 0.4 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Undo last point"
+          >
+            <Undo2 size={16} color={colors.ink} />
+          </Pressable>
+          <Pressable onPress={() => changeTapMode(null)} style={styles.measureBtn} accessibilityRole="button" accessibilityLabel="Close measure">
+            <X size={16} color={colors.ink} />
+          </Pressable>
+        </View>
+      )}
+
+      {/* Count badge — hidden while measuring, the measure bar sits there */}
+      {!loading && filteredProperties.length > 0 && tapMode !== 'measure' && (
         <View style={styles.countBadge}>
           <Text style={styles.countText}>
             {filteredProperties.length} {filteredProperties.length === 1 ? 'property' : 'properties'}
@@ -470,6 +577,19 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
           )}
         </View>
       )}
+
+      <MapLayersSheet
+        visible={showLayers}
+        onClose={() => setShowLayers(false)}
+        base={mapBase}
+        onBaseChange={setMapBase}
+        labels={mapLabels}
+        onLabelsChange={setMapLabels}
+        traffic={showTraffic}
+        onTrafficChange={setShowTraffic}
+        tapMode={tapMode}
+        onTapModeChange={changeTapMode}
+      />
 
       {/* Directions panel */}
       <Modal visible={showDirectionsPanel} animationType="slide" transparent onRequestClose={() => setShowDirectionsPanel(false)}>
@@ -644,6 +764,16 @@ const styles = StyleSheet.create({
   filterBtnWarn: { backgroundColor: colors.amber, borderColor: colors.amberText },
   filterBadge: { position: 'absolute', top: -4, right: -4, backgroundColor: colors.red, width: 18, height: 18, borderRadius: 9, justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: '#fff' },
   filterBadgeText: { fontSize: 9, fontWeight: '800', color: '#fff' },
+  // Pinned to the row's right edge so it does not jump when search expands.
+  layersBtn: { marginLeft: 'auto' },
+
+  // Map details: tap-mode hint + measure bar
+  modeBanner: { position: 'absolute', top: 108, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(28,25,23,0.88)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  modeBannerText: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.white },
+  measureBar: { position: 'absolute', bottom: 132, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, paddingLeft: 14, paddingRight: 6, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, elevation: 5 },
+  measureText: { fontSize: 13, fontWeight: '800', color: colors.ink, marginRight: 4 },
+  measureBtn: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.slateBg },
+  measureDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.white, borderWidth: 3, borderColor: colors.brand },
   chipList: { marginTop: 10, gap: 8, paddingRight: 12 },
   chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, gap: 4, borderWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   chipActive: { backgroundColor: colors.blue, borderColor: colors.blue },

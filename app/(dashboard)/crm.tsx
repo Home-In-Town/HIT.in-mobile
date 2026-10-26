@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   Menu, Plus, Zap, ShoppingBag, BarChart3,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import {
   crmBridgeApi, CrmAnalytics, analyticsApi,
 } from '../../src/lib/api';

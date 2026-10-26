@@ -3,10 +3,12 @@ import { View, ActivityIndicator, Text } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuth } from '../src/lib/authContext';
 import { colors } from '../src/theme';
+import OfflineRetryScreen from '../src/components/OfflineRetryScreen';
+import { homeRouteForRole } from '../src/lib/roleRouting';
 
 // Entry route — redirects to the role-appropriate home tab.
 export default function Index() {
-  const { status, user } = useAuth();
+  const { status, user, checkAuth } = useAuth();
 
   if (status === 'loading') {
     return (
@@ -17,21 +19,16 @@ export default function Index() {
     );
   }
 
+  // D3: server unreachable after bounded retries. Not a logout, so no /login.
+  if (status === 'offline') {
+    return <OfflineRetryScreen onRetry={checkAuth} />;
+  }
+
   if (status === 'unauthenticated') {
     return <Redirect href="/login" />;
   }
 
-  // Role-based home screen
-  const role = user?.role ?? 'user';
-
-  if (role === 'employee') {
-    return <Redirect href={'/(dashboard)/field' as any} />;
-  }
-
-  if (role === 'captain') {
-    return <Redirect href="/(dashboard)/crm" />;
-  }
-
-  // admin, builder, agent, user, unassigned → CRM
-  return <Redirect href="/(dashboard)/crm" />;
+  // Role-based home screen (roleRouting.ts, tested): employee → Field, every
+  // other role including user/unassigned → Overview.
+  return <Redirect href={homeRouteForRole(user?.role) as any} />;
 }

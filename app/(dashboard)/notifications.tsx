@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell, CheckCheck, TrendingUp, MessageSquare, ShoppingBag,
   Zap, Users, Star, Settings, AlertCircle,
-} from 'lucide-react-native';
+} from '../../src/icons';
 import { notificationsApi, AppNotification } from '../../src/lib/api';
 import { SkeletonRow } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';

@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Linking, Image, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import { ChevronLeft, ChevronDown, Trash2, Plus, X, Image as ImageIcon, Video as VideoIcon, FileText, Download, Share2, FolderOpen, RefreshCw, BadgeCheck, Building2 } from 'lucide-react-native';
+import { ChevronLeft, ChevronDown, Trash2, Plus, X, Image as ImageIcon, Video as VideoIcon, FileText, Download, Share2, FolderOpen, RefreshCw, BadgeCheck, Building2 } from '../../icons';
 import { useAuth } from '../../lib/authContext';
+import { waUrl } from '../../lib/phone';
 import { useToast } from '../Toast';
 import { DemoLead, stageColor, leadTypeColor } from './HumanLeadManager';
 import {
@@ -578,7 +579,8 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                     <Pressable onPress={() => Linking.openURL(`tel:${lead.phone.replace(/\s/g, '')}`)} style={s.callBtn}>
                       <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>Call karo</Text>
                     </Pressable>
-                    <Pressable onPress={() => Linking.openURL(`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(fill(stage.scriptMessage, lead))}`)} style={[s.waBtn]}>
+                    {/* waUrl adds 91 to a bare 10-digit number; the inline URL only stripped non-digits. */}
+                    <Pressable onPress={() => Linking.openURL(waUrl(lead.phone, fill(stage.scriptMessage, lead)))} style={[s.waBtn]}>
                       <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>WhatsApp bhejo</Text>
                     </Pressable>
                   </View>

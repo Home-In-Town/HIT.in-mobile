@@ -84,7 +84,6 @@ HIT_Mobile/
 │   └── components/
 │       ├── Toast.tsx             # toast provider
 │       └── crm/
-│           ├── CrmMetricsBar.tsx
 │           ├── HumanLeadManager.tsx
 │           └── LeadDetailView.tsx
 ├── app.json  babel.config.js  metro.config.js

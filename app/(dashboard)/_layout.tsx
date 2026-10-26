@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { View, AppState } from 'react-native';
+import { View, AppState, ActivityIndicator } from 'react-native';
 import { Stack } from 'expo-router';
 import { useAuth } from '../../src/lib/authContext';
+import { isSessionReady } from '../../src/lib/sessionResolve';
 import { notificationsApi } from '../../src/lib/api';
 import { SidebarProvider, useSidebar } from '../../src/lib/sidebarContext';
 import Sidebar from '../../src/components/Sidebar';
 import { colors } from '../../src/theme';
+import OfflineRetryScreen from '../../src/components/OfflineRetryScreen';
 
 function DashboardShell() {
   const { open, closeSidebar } = useSidebar();
@@ -99,8 +101,25 @@ function DashboardShell() {
 }
 
 export default function DashboardLayout() {
-  // useAuth just to ensure provider ready (role used inside Sidebar)
-  useAuth();
+  const { status, user } = useAuth();
+  const { checkAuth } = useAuth();
+  // D3: a deep-link cold start lands here, not in app/index.tsx, so the
+  // offline screen is needed in this gate too (otherwise a spinner forever).
+  if (status === 'offline') return <OfflineRetryScreen onRetry={checkAuth} />;
+  // P6-03b: this layout used to render its screens whatever the auth status.
+  // AI Assist and the group chat read per-user AsyncStorage keys on mount, so a
+  // deep-link cold start (or an account switch) could mount them — and read the
+  // PREVIOUS user's keys — before storageOwner.ensure finished. Nothing below
+  // mounts until the user is resolved; on logout the screens unmount at once.
+  // Status is only 'loading' during checkAuth (cold start / login screen) or an
+  // account switch, never during normal use, so this does not remount screens.
+  if (!isSessionReady(status, user)) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.brand} />
+      </View>
+    );
+  }
   return (
     <SidebarProvider>
       <DashboardShell />

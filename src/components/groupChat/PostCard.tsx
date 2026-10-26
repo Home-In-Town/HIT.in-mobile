@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, Image, ActivityIndicator, StyleSheet } from 'react-native';
-import { Building2 } from 'lucide-react-native';
+import { Building2 } from '../../icons';
 import { colors } from '../../theme';
 import { fmtCooldownLeft } from '../../lib/groupChat/formatting';
 import { propertyCardShared } from './sharedStyles';
