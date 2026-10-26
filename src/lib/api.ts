@@ -1147,10 +1147,36 @@ export interface ProjectAnalyticsDetail {
   recentVisits: Array<{ date: string; visits: number; leads: number }>;
 }
 
+// GET /analytics/overview rows come from HIT_Backend AnalyticsService
+// (`{ id, name, totalVisits, uniqueLeads, totalTimeSpent, ctaClicks, calls,
+// whatsapp, forms }`), the same keys the website's analytics page reads.
+// PREVIOUS BEHAVIOUR: the raw body was cast straight to this interface, whose
+// projectId / projectName / totalCalls / totalWhatsApp keys the backend never
+// sent, so every bar label was "?", every "All Projects" row was nameless,
+// Calls / WA always summed to 0 and every row shared key `undefined`. Map the
+// backend keys here, still accepting the interface's own names as a fallback.
+export function toAnalyticsOverviewRows(data: unknown): ProjectAnalyticsOverview[] {
+  if (!Array.isArray(data)) return [];
+  const num = (...v: unknown[]) => { for (const x of v) if (typeof x === 'number') return x; return 0; };
+  return data
+    .filter((p) => p && typeof p === 'object')
+    .map((p: any) => ({
+      projectId: String(p.id ?? p.projectId ?? p._id ?? ''),
+      projectName: p.name || p.projectName || '',
+      city: p.city,
+      totalVisits: num(p.totalVisits),
+      uniqueLeads: num(p.uniqueLeads),
+      totalTimeSpent: num(p.totalTimeSpent),
+      totalCalls: num(p.calls, p.totalCalls),
+      totalWhatsApp: num(p.whatsapp, p.totalWhatsApp),
+      totalForms: num(p.forms, p.totalForms),
+    }));
+}
+
 export const analyticsApi = {
   async overview(): Promise<ProjectAnalyticsOverview[]> {
     const r = await fetch(`${API_URL}/analytics/overview`, { headers: await authHeaders() });
-    return handleResponse<ProjectAnalyticsOverview[]>(r);
+    return toAnalyticsOverviewRows(await handleResponse<unknown>(r));
   },
   async globalOverview(): Promise<any> {
     const r = await fetch(`${API_URL}/analytics/global-overview`, { headers: await authHeaders() });
