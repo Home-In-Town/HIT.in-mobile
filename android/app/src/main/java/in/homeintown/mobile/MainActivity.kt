@@ -3,6 +3,10 @@ import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -21,6 +25,20 @@ class MainActivity : ReactActivity() {
     SplashScreenManager.registerOnActivity(this)
     // @generated end expo-splashscreen
     super.onCreate(null)
+
+    // Edge-to-edge (forced at targetSdk 36, and enabled on every Android version via
+    // edgeToEdgeEnabled) stops android:windowSoftInputMode="adjustResize" from shrinking
+    // the window, so the keyboard covered every chat composer and form. Previously the
+    // system resized the window and the JS KeyboardAvoidingViews (behavior undefined on
+    // Android) relied on that. Padding the content view by the IME height restores
+    // exactly that resize for the main window. Insets are not consumed, so
+    // safe-area-context still measures the real bars.
+    val content = findViewById<View>(android.R.id.content)
+    ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+      val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      if (view.paddingBottom != imeBottom) view.setPadding(0, 0, 0, imeBottom)
+      insets
+    }
   }
 
   /**

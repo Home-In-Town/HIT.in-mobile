@@ -16,7 +16,8 @@
       <data android:scheme="https"/>
     </intent>
   </queries>
-  <application android:name=".MainApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="true" android:theme="@style/AppTheme" android:supportsRtl="true" android:fullBackupContent="@xml/secure_store_backup_rules" android:dataExtractionRules="@xml/secure_store_data_extraction_rules">
+  <!-- enableOnBackInvokedCallback="false": SDK 54 prebuild writes the same default. Without it, Android 16 at targetSdk 36 runs the predictive-back animation and stops dispatching KEYCODE_BACK, which the app's BackHandler/backGate flow was built around. Opting in to predictive back is a separate product decision. -->
+  <application android:name=".MainApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="true" android:theme="@style/AppTheme" android:supportsRtl="true" android:fullBackupContent="@xml/secure_store_backup_rules" android:dataExtractionRules="@xml/secure_store_data_extraction_rules" android:enableOnBackInvokedCallback="false">
     <!-- Google Maps SDK key (react-native-maps). Value lives in res/values/strings.xml -->
     <meta-data android:name="com.google.android.geo.API_KEY" android:value="@string/google_maps_api_key"/>
     <meta-data android:name="expo.modules.updates.ENABLED" android:value="false"/>
