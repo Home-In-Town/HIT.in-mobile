@@ -11,6 +11,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable, Modal, ScrollView } from 'react-native';
 import { X, Car, PersonStanding, Ruler, MapIcon, Satellite, Mountain, Check } from '../icons';
 import type { LucideIcon } from '../icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import type { MapBaseType } from '../lib/mapLayers';
 
@@ -56,6 +57,8 @@ export default function MapLayersSheet({
   visible, onClose, base, onBaseChange, labels, onLabelsChange,
   traffic, onTrafficChange, tapMode, onTapModeChange,
 }: Props) {
+  // targetSdk 36 draws this transparent Modal under the nav bar; insets.bottom was 0 before edge-to-edge.
+  const insets = useSafeAreaInsets();
   // Street View and Measure both need the user to tap the map, which the sheet
   // covers, so picking either closes the sheet straight away.
   const pickMode = (m: Exclude<MapTapMode, null>) => {
@@ -67,7 +70,7 @@ export default function MapLayersSheet({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close map details" />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
           <View style={styles.handleWrap}><View style={styles.handle} /></View>
           <View style={styles.header}>
             <Text style={styles.title}>Map details</Text>

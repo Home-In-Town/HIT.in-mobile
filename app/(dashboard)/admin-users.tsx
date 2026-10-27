@@ -275,7 +275,8 @@ export default function AdminUsersScreen() {
         onRequestClose={() => setPickerUser(null)}
       >
         <Pressable style={s.overlay} onPress={() => setPickerUser(null)}>
-          <Pressable style={s.sheet} onPress={() => {}}>
+          {/* The sheet now runs under the nav bar (targetSdk 36), so its bottom padding adds insets.bottom. */}
+          <Pressable style={[s.sheet, { paddingBottom: 32 + insets.bottom }]} onPress={() => {}}>
             <Text style={s.sheetTitle}>{pickerUser?.name || 'User'}</Text>
             <Text style={s.sheetSub}>Current role: {pickerUser?.role}</Text>
             {ROLE_ORDER.map(r => {

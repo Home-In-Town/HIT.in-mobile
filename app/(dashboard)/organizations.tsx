@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable, TextInput, RefreshControl, Modal, Alert } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable, TextInput, RefreshControl, Modal, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Building, Plus, Trash2, X } from '../../src/icons';
 import { organizationsApi, Organization } from '../../src/lib/api';
@@ -150,9 +150,12 @@ export default function OrganizationsScreen() {
         </ScrollView>
       )}
 
-      {/* Create Modal */}
+      {/* Create Modal. At targetSdk 36 it draws under both system bars and the
+          keyboard no longer resizes it (adjustResize is off under edge-to-edge),
+          so it pads the insets and wraps a KAV as the Modal's direct child. */}
       <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCreate(false)}>
-        <View style={s.modal}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
+        <View style={[s.modal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={s.modalHeader}>
             <Text style={s.modalTitle}>New Organization</Text>
             <Pressable onPress={() => setShowCreate(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close"><X size={22} color={colors.ink} /></Pressable>
@@ -171,6 +174,7 @@ export default function OrganizationsScreen() {
             </Pressable>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -6,6 +6,7 @@ import {
   View, Text, Modal, ScrollView, Pressable, StyleSheet,
   ActivityIndicator, Linking,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   X, Phone, MessageSquare, Star, ChevronRight, TrendingUp,
   Calendar, MapPin, Clock,
@@ -57,6 +58,7 @@ const sb = StyleSheet.create({
 });
 
 export default function CrmLeadDrawer({ leadId, onClose }: Props) {
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const [lead, setLead] = useState<CrmLead | null>(null);
   const [journey, setJourney] = useState<any>(null);
@@ -123,7 +125,9 @@ export default function CrmLeadDrawer({ leadId, onClose }: Props) {
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={s.root}>
+      {/* Full-screen Modals draw under both system bars at targetSdk 36 (before,
+          a fitsSystemWindows wrapper kept them clear), so the root pads them. */}
+      <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         {/* Header */}
         <View style={s.header}>
           <Text style={s.headerTitle} numberOfLines={1}>

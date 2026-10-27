@@ -13,6 +13,7 @@ import {
   TextInput, KeyboardAvoidingView, Platform, Modal, ScrollView, Switch, Alert, Share,
   BackHandler,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
 // SDK 54 made the new File/Directory API the default export; getInfoAsync/copyAsync/downloadAsync/documentDirectory used here now live in /legacy.
@@ -262,6 +263,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const { user } = useAuth();
   const toast = useToast();
   const socket = useSocket();
+  // targetSdk 36 edge-to-edge: Modals and their bottom sheets now draw under the
+  // nav bar, where insets.bottom was 0 before. Declared here, above the
+  // `if (!activeRoom)` early return, so the hook order never changes.
+  const insets = useSafeAreaInsets();
+  const sheetBottom = 28 + insets.bottom;
 
   const [myRooms, setMyRooms] = useState<GroupRoom[]>([]);
   const [discoverRooms, setDiscoverRooms] = useState<GroupRoom[]>([]);
@@ -3571,8 +3577,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         )}
 
         {/* Create */}
+        {/* Full-screen Modals now draw under both bars, and adjustResize no
+            longer lifts them for the keyboard (the MainActivity IME shim does not
+            reach dialog windows), so: KAV as the Modal's direct child, insets on
+            the inner View. */}
         <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCreate(false)}>
-          <View style={{ flex: 1, backgroundColor: colors.cream }}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
+          <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top, paddingBottom: insets.bottom }}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Create Group</Text>
               <Pressable onPress={() => setShowCreate(false)}><X size={20} color={colors.ink} /></Pressable>
@@ -3589,6 +3600,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               </Pressable>
             </ScrollView>
           </View>
+          </KeyboardAvoidingView>
         </Modal>
       </View>
     );
@@ -4261,7 +4273,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           card is compact with an expand toggle for full details. ── */}
       <Modal visible={showPost} transparent animationType="slide" onRequestClose={() => setShowPost(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowPost(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
+          <Pressable style={[pd.sheet, { paddingBottom: sheetBottom }]} onPress={() => {}}>
             <View style={pd.head}>
               <Building2 size={18} color={colors.greenText} />
               <View style={{ flex: 1 }}>
@@ -4366,8 +4378,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
       {/* ── View Property detail sheet ── */}
       <Modal visible={!!viewProperty} transparent animationType="slide" onRequestClose={handleClosePropertyDetail}>
+        {/* KAV: the plot/unit setup forms inside this sheet have inputs. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
         <Pressable style={pd.overlay} onPress={handleClosePropertyDetail}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
+          <Pressable style={[pd.sheet, { paddingBottom: sheetBottom }]} onPress={() => {}}>
             <View style={pd.head}>
               <View style={propertyCardShared.cardIcon}><Building2 size={22} color={colors.brand} /></View>
               <View style={{ flex: 1 }}>
@@ -4671,6 +4685,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             </ScrollView>
           </Pressable>
         </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── Group info (WhatsApp-style) ──
@@ -4686,7 +4701,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           defeat virtualization outright. ── */}
       <Modal visible={showGroupInfo} transparent animationType="slide" onRequestClose={() => setShowGroupInfo(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowGroupInfo(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
+          <Pressable style={[pd.sheet, { paddingBottom: sheetBottom }]} onPress={() => {}}>
             <View style={pd.head}>
               <Users size={18} color={colors.brand} />
               <View style={{ flex: 1 }}>
@@ -4912,7 +4927,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       {/* ── Disappearing messages options (WhatsApp-style) ── */}
       <Modal visible={showDisappear} transparent animationType="slide" onRequestClose={() => setShowDisappear(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowDisappear(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
+          <Pressable style={[pd.sheet, { paddingBottom: sheetBottom }]} onPress={() => {}}>
             <View style={pd.head}>
               <Clock size={18} color={colors.brand} />
               <View style={{ flex: 1 }}>
@@ -4965,7 +4980,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onRequestClose={() => setPropertyDetailsVisible(false)}
       >
         <Pressable style={pd.drawerOverlay} onPress={() => setPropertyDetailsVisible(false)}>
-          <Pressable style={pd.drawerSheet} onPress={() => {}}>
+          <Pressable style={[pd.drawerSheet, { paddingBottom: insets.bottom }]} onPress={() => {}}>
             <View style={pd.drawerHeader}>
               <Text style={pd.drawerTitle}>Property Details</Text>
               <Pressable onPress={() => setPropertyDetailsVisible(false)} hitSlop={8}>
@@ -5132,7 +5147,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onRequestClose={() => setPropertyDrawerVisible(false)}
       >
         <Pressable style={pd.drawerOverlay} onPress={() => setPropertyDrawerVisible(false)}>
-          <Pressable style={pd.drawerSheet} onPress={() => {}}>
+          <Pressable style={[pd.drawerSheet, { paddingBottom: insets.bottom }]} onPress={() => {}}>
             {/* Header with close button. Retitled from 'Property Details' to
                 'Actions': the details are no longer in here, so the old title
                 promised content this sheet does not have. */}
@@ -5346,7 +5361,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           Shows the parsed requirement; confirming runs matching + saves the lead. */}
       <Modal visible={!!leadDetect} transparent animationType="slide" onRequestClose={() => setLeadDetect(null)}>
         <Pressable style={ld.overlay} onPress={() => setLeadDetect(null)}>
-          <Pressable style={ld.sheet} onPress={() => {}}>
+          <Pressable style={[ld.sheet, { paddingBottom: sheetBottom }]} onPress={() => {}}>
             <View style={ld.head}>
               <Sparkles size={18} color={colors.brand} />
               <View style={{ flex: 1 }}>
@@ -5408,7 +5423,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           KeyboardAvoidingView) and it logged on every single render. */}
       <Modal visible={showMatching} transparent animationType="slide" onRequestClose={() => setShowMatching(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowMatching(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
+          <Pressable style={[pd.sheet, { paddingBottom: sheetBottom }]} onPress={() => {}}>
             <View style={pd.head}>
               <Search size={18} color={colors.brand} />
               <View style={{ flex: 1 }}>
@@ -5512,7 +5527,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       {/* ── Profile Picture Upload Modal ────────────────────────────────────────── */}
       <Modal visible={showProfilePicModal} transparent animationType="slide" onRequestClose={() => setShowProfilePicModal(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowProfilePicModal(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
+          <Pressable style={[pd.sheet, { paddingBottom: sheetBottom }]} onPress={() => {}}>
             <View style={pd.header}>
               <Text style={pd.title}>Update Profile Picture</Text>
               <Pressable onPress={() => setShowProfilePicModal(false)} hitSlop={8}>
@@ -5612,11 +5627,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 function RequirementSheet({ visible, form, setForm, onClose, onSubmit }: {
   visible: boolean; form: any; setForm: (fn: any) => void; onClose: () => void; onSubmit: () => void;
 }) {
+  // targetSdk 36: the sheet runs under the nav bar, and adjustResize no longer
+  // lifts it above the keyboard, so: bottom inset + a KAV as the Modal's child.
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
       <View style={sh.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={sh.sheet}>
+        <View style={[sh.sheet, { paddingBottom: insets.bottom }]}>
           <View style={[sh.head, { backgroundColor: colors.brand }]}>
             <Search size={18} color="#fff" />
             <View style={{ flex: 1 }}>
@@ -5687,6 +5706,7 @@ function RequirementSheet({ visible, form, setForm, onClose, onSubmit }: {
           </View>
         </View>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -5695,11 +5715,15 @@ function RequirementSheet({ visible, form, setForm, onClose, onSubmit }: {
 function InventorySheet({ visible, form, setForm, onClose, onSubmit }: {
   visible: boolean; form: any; setForm: (fn: any) => void; onClose: () => void; onSubmit: () => void;
 }) {
+  // targetSdk 36: the sheet runs under the nav bar, and adjustResize no longer
+  // lifts it above the keyboard, so: bottom inset + a KAV as the Modal's child.
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
       <View style={sh.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={sh.sheet}>
+        <View style={[sh.sheet, { paddingBottom: insets.bottom }]}>
           <View style={[sh.head, { backgroundColor: colors.green }]}>
             <Building2 size={18} color="#fff" />
             <View style={{ flex: 1 }}>
@@ -5764,6 +5788,7 @@ function InventorySheet({ visible, form, setForm, onClose, onSubmit }: {
           </View>
         </View>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

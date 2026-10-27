@@ -7,6 +7,7 @@ import {
   ActivityIndicator, Linking, Share, ScrollView,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X, Link2, QrCode, FileText, Download, ExternalLink, Users } from '../icons';
 import { shareApi, Project } from '../lib/api';
 import { isSafeHttpUrl } from '../lib/safeUrl';
@@ -242,6 +243,10 @@ export default function ShareActions({ project, onClose, onJoinGroup, showJoinGr
 // ── Modal wrapper ──────────────────────────────────────────
 // WHY: Forward all props to ShareActions so Join Group button can render
 export function ShareModal({ project, onClose, onJoinGroup, showJoinGroup }: Props) {
+  // The bottom-anchored container now sits under the nav bar (targetSdk 36
+  // edge-to-edge; insets.bottom was 0 before). Padded here, not inside
+  // ShareActions, because ShareActions can render outside this modal.
+  const insets = useSafeAreaInsets();
   return (
     <Modal
       visible={!!project}
@@ -250,7 +255,7 @@ export function ShareModal({ project, onClose, onJoinGroup, showJoinGroup }: Pro
       onRequestClose={onClose}
     >
       <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={s.container}>
+      <View style={[s.container, { paddingBottom: insets.bottom }]}>
         <ShareActions 
           project={project} 
           onClose={onClose} 

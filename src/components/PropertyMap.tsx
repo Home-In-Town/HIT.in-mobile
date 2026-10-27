@@ -14,6 +14,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   View, Text, StyleSheet, TextInput, Pressable, FlatList,
   ActivityIndicator, Dimensions, Platform, Linking, Alert, Modal, Image,
+  KeyboardAvoidingView,
 } from 'react-native';
 import MapView, { Marker, Polyline, Region, PROVIDER_GOOGLE, MapPressEvent } from 'react-native-maps';
 import * as Location from 'expo-location';
@@ -591,11 +592,12 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
         onTapModeChange={changeTapMode}
       />
 
-      {/* Directions panel */}
+      {/* Directions panel. Both bottom sheets add insets.bottom: at targetSdk 36
+          transparent Modals draw under the nav bar, where insets.bottom was 0 before. */}
       <Modal visible={showDirectionsPanel} animationType="slide" transparent onRequestClose={() => setShowDirectionsPanel(false)}>
         <View style={styles.sheetOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowDirectionsPanel(false)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
             <View style={styles.sheetHandleWrap}><View style={styles.sheetHandle} /></View>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Directions</Text>
@@ -634,7 +636,7 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
       <Modal visible={showIncompletePanel} animationType="slide" transparent onRequestClose={() => setShowIncompletePanel(false)}>
         <View style={styles.sheetOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowIncompletePanel(false)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 24 + insets.bottom }]}>
             <View style={styles.sheetHandleWrap}><View style={styles.sheetHandle} /></View>
             <View style={styles.sheetHeader}>
               <View>
@@ -727,7 +729,13 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
           the chrome, so the thread must not inset a third time.
           ── */}
       <Modal visible={!!joinProjectId} animationType="slide" statusBarTranslucent onRequestClose={() => setJoinProjectId(null)}>
-        <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top }}>
+        {/* Edge-to-edge (targetSdk 36) stopped adjustResize, and the MainActivity
+            IME shim cannot reach a Modal's own dialog window, so the keyboard now
+            covered the thread composer. A KAV as the Modal's direct child measures
+            against the dialog's full-screen frame. Bottom inset goes on the inner
+            View because KAV 'padding' overwrites its own paddingBottom. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
+        <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top, paddingBottom: insets.bottom }}>
           <View style={styles.groupModalHeader}>
             <Pressable onPress={() => setJoinProjectId(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to map">
               <ChevronLeft size={22} color={colors.ink} />
@@ -745,6 +753,7 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
             />
           )}
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

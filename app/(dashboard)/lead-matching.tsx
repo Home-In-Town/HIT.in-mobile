@@ -525,7 +525,8 @@ export default function LeadMatchingHub({
           the many `transparent` bottom sheets never add a top inset at all. So
           there is no third site waiting to be found. */}
       <Modal visible={showLeads} animationType="slide" statusBarTranslucent onRequestClose={() => setShowLeads(false)}>
-        <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top }}>
+        {/* paddingBottom: at targetSdk 36 the modal also draws under the nav bar. */}
+        <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top, paddingBottom: insets.bottom }}>
           <View style={hub.header}>
             <Text style={hub.headerTitle}>Extracted Leads</Text>
             <View style={{ flex: 1 }} />

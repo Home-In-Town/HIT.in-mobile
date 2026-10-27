@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Linking, Image, Modal, StyleSheet, ActivityIndicator } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { ChevronLeft, ChevronDown, Trash2, Plus, X, Image as ImageIcon, Video as VideoIcon, FileText, Download, Share2, FolderOpen, RefreshCw, BadgeCheck, Building2 } from '../../icons';
@@ -121,6 +122,7 @@ const AI_GUIDE: JourneyStage[] = [
 const fill = (t: string, lead: DemoLead) => t.replace(/\{name\}/g, lead.name.split(' ')[0]).replace(/\{project\}/g, lead.project);
 
 export default function LeadDetailView({ lead, onBack, stages, onStageChange, projectAssets = [] }: Props) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const toast = useToast();
   // Anyone can edit the sales journey playbook (was admin/captain only). The
@@ -658,7 +660,8 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
       {/* View Assets modal */}
       <Modal visible={!!assetsModalStageId} transparent animationType="slide" onRequestClose={() => setAssetsModalStageId(null)}>
         <View style={s.modalOverlayBottom}>
-          <View style={[s.sheet, { maxHeight: '88%' }]}>
+          {/* targetSdk 36: the sheet runs under the nav bar; insets.bottom was 0 before edge-to-edge. */}
+          <View style={[s.sheet, { maxHeight: '88%' }, { paddingBottom: insets.bottom }]}>
             <View style={s.sheetHeader}>
               <View>
                 <Text style={{ fontSize: 15, fontWeight: 'bold', color: colors.ink }}>Property Assets</Text>

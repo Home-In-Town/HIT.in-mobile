@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet,
   RefreshControl, TextInput, FlatList, Share, Modal, Linking, Alert, ActivityIndicator,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -885,8 +886,12 @@ export default function ProjectsScreen() {
         // out of the menu dismisses.
         onRequestClose={menuProject ? dismissSheet : closePicker}
       >
+        {/* targetSdk 36: the sheet runs under the nav bar (bottom inset added) and
+            adjustResize no longer lifts it for the picker's search box, so a KAV
+            wraps the overlay as the Modal's direct child. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
         <Pressable style={km.overlay} onPress={dismissSheet}>
-          <Pressable style={[km.sheet, !menuProject && { maxHeight: '70%' }]} onPress={() => {}}>
+          <Pressable style={[km.sheet, !menuProject && { maxHeight: '70%' }, { paddingBottom: 28 + insets.bottom }]} onPress={() => {}}>
             {menuProject ? (
               <ProjectMenuBody
                 project={menuProject}
@@ -923,6 +928,7 @@ export default function ProjectsScreen() {
             ) : null}
           </Pressable>
         </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

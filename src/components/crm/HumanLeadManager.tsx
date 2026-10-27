@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, Modal, Linking, ActivityIndicator, StyleSheet,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus, Search, X, ChevronRight, AlertTriangle, Clock, Calendar, MapPin, CheckCircle2 } from '../../icons';
 import {
   projectsApi, ProjectLite, ProjectAsset, humanLeadsApi,
@@ -96,6 +98,7 @@ export function stageColor(stage: string): { bg: string; text: string; border: s
 }
 
 export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLearn?: () => void } = {}) {
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const { user } = useAuth();
   // Only captains can (re)assign leads to their team agents
@@ -640,8 +643,11 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
         </View>
       </Modal>
 
-      {/* Site Visit Scheduling Modal */}
+      {/* Site Visit Scheduling Modal. Under targetSdk 36 edge-to-edge adjustResize
+          no longer lifts a Modal above the keyboard (the MainActivity IME shim
+          does not reach dialog windows), so a KAV wraps the overlay. */}
       <Modal visible={!!schedulingLead} transparent animationType="fade" onRequestClose={() => setSchedulingLead(null)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
         <View style={s.modalOverlayCenter}>
           <View style={[s.modalCard, { maxWidth: 420 }]}>
             <View style={s.modalHeader}>
@@ -673,12 +679,15 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
-      {/* Add Lead Modal */}
+      {/* Add Lead Modal. Same KAV reason as above; the sheet also runs under
+          the nav bar now, so it pads insets.bottom (0 before edge-to-edge). */}
       <Modal visible={showAddLead} transparent animationType="slide" onRequestClose={() => setShowAddLead(false)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
         <View style={s.modalOverlayBottom}>
-          <View style={s.sheet}>
+          <View style={[s.sheet, { paddingBottom: insets.bottom }]}>
             <View style={s.sheetHeader}>
               <Text style={s.modalTitle}>Add New Lead</Text>
               <Pressable onPress={() => setShowAddLead(false)}><X size={22} color={colors.muted} /></Pressable>
@@ -848,6 +857,7 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
             </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

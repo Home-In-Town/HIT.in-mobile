@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, TextInput,
   RefreshControl, Modal, Image, FlatList, ActivityIndicator,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -126,6 +127,10 @@ const STATUS_C: Record<string, { bg: string; text: string }> = {
 
 /* ── Listing Detail Sheet ── */
 function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing | null; onClose: () => void }) {
+  // Full-screen Modals draw under both system bars at targetSdk 36 (before, a
+  // fitsSystemWindows wrapper kept them clear), so the root pads the insets.
+  // Hook stays above the early return.
+  const insets = useSafeAreaInsets();
   if (!listing) return null;
   const cover = coverUrl(listing);
   const bhk = getBhk(listing);
@@ -134,7 +139,7 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.cream }}>
+      <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         {/* Cover image */}
         {cover ? (
           <Image source={{ uri: cover }} style={ds.cover} resizeMode="cover" />
@@ -261,6 +266,9 @@ const ds = StyleSheet.create({
 /* ── Create Listing Modal ── */
 function CreateModal({ onClose, onCreated, projects }: { onClose: () => void; onCreated: () => void; projects: { id: string; name: string }[] }) {
   const toast = useToast();
+  // targetSdk 36: system-bar insets plus a KAV, because adjustResize no longer
+  // lifts a Modal's content above the keyboard under edge-to-edge.
+  const insets = useSafeAreaInsets();
   const [form, setForm] = useState({ projectId: '', listingType: 'selling' as 'selling' | 'buying', commissionType: 'percentage' as 'percentage' | 'fixed', commissionValue: '', description: '' });
   const [creating, setCreating] = useState(false);
 
@@ -278,7 +286,8 @@ function CreateModal({ onClose, onCreated, projects }: { onClose: () => void; on
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.cream }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
+      <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View style={cm.header}>
           <Text style={cm.title}>New Listing</Text>
           <Pressable onPress={onClose}><X size={22} color={colors.ink} /></Pressable>
@@ -354,6 +363,7 @@ function CreateModal({ onClose, onCreated, projects }: { onClose: () => void; on
           </Pressable>
         </ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

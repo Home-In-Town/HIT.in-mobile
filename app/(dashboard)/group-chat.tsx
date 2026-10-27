@@ -210,9 +210,11 @@ export default function GroupChatScreen() {
           />
         )}
 
-        {/* Discover Modal */}
+        {/* Discover Modal. Full-screen Modals now draw under both system bars at
+            targetSdk 36 (before, a fitsSystemWindows wrapper kept them clear), so
+            both modals pad the insets themselves. */}
         <Modal visible={showDiscover} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowDiscover(false)}>
-          <View style={s.modal}>
+          <View style={[s.modal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Discover Rooms</Text>
               <Pressable onPress={() => setShowDiscover(false)}><X size={22} color={colors.ink} /></Pressable>
@@ -238,9 +240,12 @@ export default function GroupChatScreen() {
           </View>
         </Modal>
 
-        {/* Create Room Modal */}
+        {/* Create Room Modal. The KAV restores keyboard avoidance that
+            adjustResize gave before edge-to-edge (the MainActivity IME shim does
+            not reach a Modal's dialog window). */}
         <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCreate(false)}>
-          <View style={s.modal}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
+          <View style={[s.modal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Create Room</Text>
               <Pressable onPress={() => setShowCreate(false)}><X size={22} color={colors.ink} /></Pressable>
@@ -266,6 +271,7 @@ export default function GroupChatScreen() {
               </Pressable>
             </ScrollView>
           </View>
+          </KeyboardAvoidingView>
         </Modal>
       </View>
     );
