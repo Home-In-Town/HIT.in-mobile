@@ -1,12 +1,18 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
 buildscript {
+    // Explicit API 36 defaults. Previously targetSdk defaulted to 34 (and compileSdk
+    // to 35), which is why Play rejected versionCode 2: since 31 Aug 2026 updates must
+    // target API 36. The SDK 54 template drops this block and lets expo-root-project
+    // fill the values from its version catalog, but that plugin only sets them when
+    // they are not already set (setIfNotExist), so keeping them here pins 36 visibly
+    // and keeps the android.* property overrides working.
     ext {
-        buildToolsVersion = findProperty('android.buildToolsVersion') ?: '35.0.0'
+        buildToolsVersion = findProperty('android.buildToolsVersion') ?: '36.0.0'
         minSdkVersion = Integer.parseInt(findProperty('android.minSdkVersion') ?: '24')
-        compileSdkVersion = Integer.parseInt(findProperty('android.compileSdkVersion') ?: '35')
-        targetSdkVersion = Integer.parseInt(findProperty('android.targetSdkVersion') ?: '34')
-        kotlinVersion = findProperty('android.kotlinVersion') ?: '1.9.25'
+        compileSdkVersion = Integer.parseInt(findProperty('android.compileSdkVersion') ?: '36')
+        targetSdkVersion = Integer.parseInt(findProperty('android.targetSdkVersion') ?: '36')
+        kotlinVersion = findProperty('android.kotlinVersion') ?: '2.1.20'
 
         ndkVersion = "27.1.12297006"
     }
@@ -21,19 +27,15 @@ buildscript {
     }
 }
 
+apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
 
 allprojects {
+    // The local maven repos for node_modules/react-native/android and
+    // jsc-android/dist were removed: RN 0.81 resolves react-android/hermes from
+    // Maven Central, and jsc-android is no longer installed, so its require.resolve
+    // would throw while Gradle configures the project.
     repositories {
-        maven {
-            // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm
-            url(new File(['node', '--print', "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim(), '../android'))
-        }
-        maven {
-            // Android JSC is installed from npm
-            url(new File(['node', '--print', "require.resolve('jsc-android/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim(), '../dist'))
-        }
-
         google()
         mavenCentral()
         maven { url 'https://www.jitpack.io' }

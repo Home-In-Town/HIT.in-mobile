@@ -1,7 +1,8 @@
 // Group-avatar cache keys, types and precedence lifted out of
 // GroupChatEmbedded.tsx. Reaches expo-file-system only; the api import is types
 // only, because src/lib/api.ts pulls expo-constants in at module scope.
-import * as FileSystem from 'expo-file-system';
+// SDK 54 made the new File/Directory API the default export; getInfoAsync/copyAsync/downloadAsync/documentDirectory used here now live in /legacy.
+import * as FileSystem from 'expo-file-system/legacy';
 import type { GroupRoom } from '../api';
 
 // Icon choices offered by the group profile-picture sheet. This used to be

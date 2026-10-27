@@ -46,7 +46,9 @@ export { default as ExternalLink } from 'lucide-react-native/dist/esm/icons/exte
 export { default as Eye } from 'lucide-react-native/dist/esm/icons/eye';
 export { default as FileText } from 'lucide-react-native/dist/esm/icons/file-text';
 export { default as Film } from 'lucide-react-native/dist/esm/icons/film';
-export { default as Filter } from 'lucide-react-native/dist/esm/icons/filter';
+// lucide 0.511 renamed filter.js to funnel.js (same glyph). The wildcard .d.ts
+// typing hid the missing file from tsc, and Metro failed the release bundle.
+export { default as Filter } from 'lucide-react-native/dist/esm/icons/funnel';
 export { default as Flame } from 'lucide-react-native/dist/esm/icons/flame';
 export { default as FolderOpen } from 'lucide-react-native/dist/esm/icons/folder-open';
 export { default as Globe } from 'lucide-react-native/dist/esm/icons/globe';

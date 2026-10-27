@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
-import * as FileSystem from 'expo-file-system';
+// SDK 54 made the new File/Directory API the default export; getInfoAsync/copyAsync/downloadAsync/documentDirectory used here now live in /legacy.
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
