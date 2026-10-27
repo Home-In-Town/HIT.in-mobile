@@ -103,8 +103,9 @@ export default function NotificationsScreen() {
 
   const groups = groupByDate(items);
 
+  // targetSdk 36 draws under the nav bar; insets.bottom was 0 before edge-to-edge and is now the real bar height.
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Header */}
       <View style={s.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>

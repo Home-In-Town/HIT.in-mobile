@@ -222,8 +222,9 @@ export default function ChatScreen() {
 
   // ── Session list ────────────────────────────────────────
   if (!activeSession) {
+    // targetSdk 36 draws under the nav bar; insets.bottom was 0 before edge-to-edge and is now the real bar height.
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
+      <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         {/* Header */}
         <View style={s.header}>
           <Text style={s.title}>Messages</Text>

@@ -98,8 +98,9 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
     { key: 'ai', label: 'Lead Matching', Icon: Monitor },
   ];
 
+  // targetSdk 36 draws under the nav bar; insets.bottom was 0 before edge-to-edge and is now the real bar height. crm.tsx owns it when embedded.
   return (
-    <View style={[s.root, { paddingTop: embedded ? 0 : insets.top }]}>
+    <View style={[s.root, { paddingTop: embedded ? 0 : insets.top, paddingBottom: embedded ? 0 : insets.bottom }]}>
       {/* Header — hidden when embedded inside the Overview tabs */}
       {!embedded && (
         <View style={s.header}>

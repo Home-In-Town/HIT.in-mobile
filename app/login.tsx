@@ -210,7 +210,8 @@ export default function LoginScreen() {
       style={{ flex: 1, backgroundColor: colors.cream }}
     >
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20, paddingTop: insets.top + 20 }}
+        // targetSdk 36 draws under the nav bar; insets.bottom was 0 before edge-to-edge and is now the real bar height.
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }}
         keyboardShouldPersistTaps="handled"
       >
         {/* Logo header */}

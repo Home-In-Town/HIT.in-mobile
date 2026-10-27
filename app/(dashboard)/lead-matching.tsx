@@ -385,8 +385,9 @@ export default function LeadMatchingHub({
   // section). Only hide chrome when a room is opened from the separate Groups tab.
   const chromeHidden = tab === 'groups' && groupOpen;
 
+  // targetSdk 36 draws under the nav bar; insets.bottom was 0 before edge-to-edge and is now the real bar height. crm.tsx owns it when embedded.
   return (
-    <View style={[hub.root, { paddingTop: (chromeHidden || embedded) ? 0 : insets.top }]}>
+    <View style={[hub.root, { paddingTop: (chromeHidden || embedded) ? 0 : insets.top, paddingBottom: embedded ? 0 : insets.bottom }]}>
       {/* Header + tab bar hidden while a group is open */}
       {!chromeHidden && (
         <>

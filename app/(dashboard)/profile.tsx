@@ -80,8 +80,9 @@ export default function ProfileScreen() {
   const joined = user && (user as any).createdAt ? new Date((user as any).createdAt).getFullYear() : null;
   const hasStats = ['admin', 'builder'].includes(role);
 
+  // targetSdk 36 draws under the nav bar; insets.bottom was 0 before edge-to-edge and is now the real bar height.
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Dark hero banner */}
       <View style={s.hero}>
         {/* bg pattern */}

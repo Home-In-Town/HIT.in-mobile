@@ -563,8 +563,9 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
   // Open the full share sheet (Copy link, QR, brochure/PDF) for a listing's project.
   const shareListing = (l: MarketplaceListing) => setShareProject(listingToProject(l));
 
+  // targetSdk 36 draws under the nav bar; insets.bottom was 0 before edge-to-edge and is now the real bar height. crm.tsx owns it when embedded.
   return (
-    <View style={[m.root, { paddingTop: embedded ? 0 : insets.top }]}>
+    <View style={[m.root, { paddingTop: embedded ? 0 : insets.top, paddingBottom: embedded ? 0 : insets.bottom }]}>
       {/* Top bar — hidden when embedded (Overview provides the navbar).
           When embedded we still show a small create action row. */}
       {embedded ? (
