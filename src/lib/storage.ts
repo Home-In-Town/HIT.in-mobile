@@ -30,8 +30,10 @@ export const tokenStorage = {
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const POST_DRAFT_KEY = 'hit_ai_post_draft';   // the current in-progress draft
-const POSTED_LIST_KEY = 'hit_ai_posted_list'; // all properties the user has posted
+// Exported (UGC moderation: account deletion) so ACCOUNT_LOCAL_KEYS is built
+// from these constants and cannot drift from them.
+export const POST_DRAFT_KEY = 'hit_ai_post_draft';   // the current in-progress draft
+export const POSTED_LIST_KEY = 'hit_ai_posted_list'; // all properties the user has posted
 
 // Persists the last property the user described to AI Assist (their "Post"
 // draft), so it survives AI session resets and app restarts. This is UI-only
@@ -101,7 +103,7 @@ export const postedListStorage = {
 };
 
 
-const DISAPPEAR_KEY = 'hit_ai_disappear_ms';
+export const DISAPPEAR_KEY = 'hit_ai_disappear_ms';
 
 // WhatsApp-style disappearing messages setting for the AI Assist chat.
 // Stored as a duration in milliseconds; 0 = Never.
@@ -133,7 +135,7 @@ export const disappearStorage = {
 };
 
 
-const CHAT_CLEARED_BEFORE_ID_KEY = 'hit_ai_chat_cleared_before_id';
+export const CHAT_CLEARED_BEFORE_ID_KEY = 'hit_ai_chat_cleared_before_id';
 
 // Watermark for the AI Assist transcript: the _id of the last message that
 // existed when the user explicitly ended/exited the chat. On open, everything
@@ -169,7 +171,7 @@ export const chatClearedBeforeIdStorage = {
 };
 
 
-const OWNER_KEY = 'hit_ai_storage_owner';
+export const OWNER_KEY = 'hit_ai_storage_owner';
 
 // P6-03: which user the AI Assist keys above belong to.
 //

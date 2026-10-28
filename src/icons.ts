@@ -17,6 +17,7 @@ export { default as AlertTriangle } from 'lucide-react-native/dist/esm/icons/tri
 export { default as ArrowLeft } from 'lucide-react-native/dist/esm/icons/arrow-left';
 export { default as ArrowRight } from 'lucide-react-native/dist/esm/icons/arrow-right';
 export { default as BadgeCheck } from 'lucide-react-native/dist/esm/icons/badge-check';
+export { default as Ban } from 'lucide-react-native/dist/esm/icons/ban';
 export { default as BarChart2 } from 'lucide-react-native/dist/esm/icons/chart-no-axes-column';
 export { default as BarChart3 } from 'lucide-react-native/dist/esm/icons/chart-column';
 export { default as BedDouble } from 'lucide-react-native/dist/esm/icons/bed-double';
@@ -49,6 +50,7 @@ export { default as Film } from 'lucide-react-native/dist/esm/icons/film';
 // lucide 0.511 renamed filter.js to funnel.js (same glyph). The wildcard .d.ts
 // typing hid the missing file from tsc, and Metro failed the release bundle.
 export { default as Filter } from 'lucide-react-native/dist/esm/icons/funnel';
+export { default as Flag } from 'lucide-react-native/dist/esm/icons/flag';
 export { default as Flame } from 'lucide-react-native/dist/esm/icons/flame';
 export { default as FolderOpen } from 'lucide-react-native/dist/esm/icons/folder-open';
 export { default as Globe } from 'lucide-react-native/dist/esm/icons/globe';
@@ -112,6 +114,7 @@ export { default as Undo2 } from 'lucide-react-native/dist/esm/icons/undo-2';
 export { default as User } from 'lucide-react-native/dist/esm/icons/user';
 export { default as UserMinus } from 'lucide-react-native/dist/esm/icons/user-minus';
 export { default as UserPlus } from 'lucide-react-native/dist/esm/icons/user-plus';
+export { default as UserX } from 'lucide-react-native/dist/esm/icons/user-x';
 export { default as Users } from 'lucide-react-native/dist/esm/icons/users';
 export { default as Video } from 'lucide-react-native/dist/esm/icons/video';
 export { default as Wifi } from 'lucide-react-native/dist/esm/icons/wifi';

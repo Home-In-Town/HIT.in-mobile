@@ -40,7 +40,7 @@ export class ApiError extends Error {
   }
 }
 
-async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+export async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const token = await tokenStorage.get();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -100,7 +100,7 @@ export function setSessionExpiredHandler(fn: (() => void) | null): () => void {
 // a 401 there can arrive with a perfectly valid HIT token. PREVIOUS BEHAVIOUR
 // (D10 first cut): Overview's getAnalytics 401 logged the user out on every
 // open, a login -> Overview -> logout loop.
-async function handleResponse<T>(
+export async function handleResponse<T>(
   response: Response,
   opts?: { authFlow?: boolean; noSessionExpiry?: boolean },
 ): Promise<T> {
