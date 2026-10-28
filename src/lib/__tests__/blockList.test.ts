@@ -17,7 +17,7 @@ describe('blockList store', () => {
   beforeEach(() => {
     jest.resetModules();
     fetchMock = jest.fn(async () => response(200, LIST));
-    (global as any).fetch = fetchMock;
+    (global as unknown as { fetch: jest.Mock }).fetch = fetchMock;
     store = require('../blockList');
   });
 

@@ -62,14 +62,14 @@ export default function SettingsScreen() {
             <Row icon={<Bell size={17} color={colors.brand} />} label="Notifications" sub="View your alerts" onPress={() => router.push('/(dashboard)/notifications' as any)} />
             <View style={s.divider} />
             {/* UGC moderation: there was nowhere to see or undo a block. */}
-            <Row icon={<UserMinus size={17} color={colors.brand} />} label="Blocked users" sub="Unblock people you blocked" onPress={() => router.push('/(dashboard)/blocked-users' as any)} />
+            <Row icon={<UserMinus size={17} color={colors.brand} />} label="Blocked users" sub="Unblock people you blocked" onPress={() => router.push('/(dashboard)/blocked-users')} />
           </View>
         </View>
 
         {/* UGC moderation: in-app account deletion (Play policy). A separate
             card so the destructive row never sits next to everyday ones. */}
         <View style={s.card}>
-          <Row icon={<Trash2 size={17} color={colors.red} />} label="Delete account" sub="Permanently delete your account" danger onPress={() => router.push('/(dashboard)/delete-account' as any)} />
+          <Row icon={<Trash2 size={17} color={colors.red} />} label="Delete account" sub="Permanently delete your account" danger onPress={() => router.push('/(dashboard)/delete-account')} />
         </View>
 
         {/* Support & Legal */}

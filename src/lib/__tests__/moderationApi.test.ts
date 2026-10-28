@@ -17,7 +17,7 @@ describe('moderationApi', () => {
   beforeEach(() => {
     jest.resetModules();
     fetchMock = jest.fn(async () => response(201, { report: { id: 'r1', status: 'open' }, duplicate: false }));
-    (global as any).fetch = fetchMock;
+    (global as unknown as { fetch: jest.Mock }).fetch = fetchMock;
     api = require('../api');
     mod = require('../moderationApi');
   });
