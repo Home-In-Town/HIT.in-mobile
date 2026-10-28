@@ -92,6 +92,7 @@ function DashboardShell() {
         <Stack.Screen name="notifications" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="plot-layout" />
       </Stack>
 
       {/* Slide-in sidebar overlays everything */}

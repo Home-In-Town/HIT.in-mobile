@@ -739,6 +739,8 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
               key={joinProjectId}
               autoOpenProjectId={joinProjectId}
               onAutoJoinFailed={() => setJoinProjectId(null)}
+              // View Plot Layout pushes a route; this Modal would cover it.
+              onNavigateAway={() => setJoinProjectId(null)}
               onRoomOpenChange={handleThreadRoomOpenChange}
               hideThreadBack
               topInset={0}

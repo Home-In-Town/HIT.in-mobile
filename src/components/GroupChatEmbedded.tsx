@@ -13,8 +13,9 @@ import {
   TextInput, KeyboardAvoidingView, Platform, Modal, ScrollView, Switch, Alert, Share,
   BackHandler,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, router } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
+import { canShowPlotLayout } from '../lib/plotLayout';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
@@ -212,7 +213,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onNavigateAway }: {
   onRoomOpenChange?: (open: boolean) => void;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
@@ -257,6 +258,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // showing — the error toast has already been raised, and the host should get
   // out of the way rather than fall back to this component's room list.
   onAutoJoinFailed?: () => void;
+  // Called just before this component pushes another route (View Plot Layout).
+  // A host that renders it inside an RN Modal (PropertyMap's group modal) must
+  // close that modal, or the pushed screen opens UNDER it and the tap looks dead.
+  onNavigateAway?: () => void;
 }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -2232,8 +2237,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         propertyType: p.propertyType || '',
         category: p.category || '',
         bhkOptions: p.bhkOptions || [],
+        // Gate for "View Plot Layout" (canShowPlotLayout): the public layout
+        // route 404s on drafts and an empty layout is a dead end.
+        isPublished: !!p.isPublished,
+        layoutPlotCount: p.layoutPlotCount || 0,
         unitPerms: {
           ownerId: p.owner?.id || '',
+          // Project.builder: still allowed after assign-captain moved `owner`.
+          builderId: p.builderId || '',
           coCaptains: p.coCaptains || [],
           assignedAgentId: p.assignedAgent?.id || '',
         },
@@ -4575,6 +4586,31 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     <ImageIcon size={18} color={colors.brand} />
                     <Text style={pd.actionLabel}>View Layout Plan</Text>
                     <Download size={14} color={colors.muted} style={{ marginLeft: 'auto' }} />
+                  </Pressable>
+                )}
+
+                {/* Interactive plot map (app/(dashboard)/plot-layout.tsx). Only when
+                    the public layout route has something to show — published, a
+                    slug and at least one saved plot (canShowPlotLayout) — so the
+                    row is absent rather than a dead end. The card-backed fallback
+                    sheet carries none of those fields and so never shows it.
+                    Sheet closes first, same reason as the group row above: this
+                    full-screen modal would otherwise sit on top of the new screen. */}
+                {!!vpPid && canShowPlotLayout(viewProperty) && (
+                  <Pressable
+                    style={pd.actionRow}
+                    onPress={() => {
+                      const slug = String(viewProperty.slug);
+                      handleClosePropertyDetail();
+                      onNavigateAway?.();
+                      router.push({ pathname: '/(dashboard)/plot-layout', params: { slug, projectId: vpPid } } as any);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="View plot layout"
+                  >
+                    <MapPin size={18} color={colors.brand} />
+                    <Text style={pd.actionLabel}>View Plot Layout</Text>
+                    <Eye size={14} color={colors.muted} style={{ marginLeft: 'auto' }} />
                   </Pressable>
                 )}
 

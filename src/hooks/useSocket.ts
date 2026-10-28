@@ -140,6 +140,22 @@ export function useSocket() {
     return () => { s?.off('project_units_updated', handler); };
   }, []);
 
+  /**
+   * A project's plot layout changed: a plot status (`plot` + `counts`), a
+   * layout save, an overlay edit, or plot↔unit linking (`reason`). Consumers
+   * compare `projectId` and refetch the public layout.
+   *
+   * Same channel caveat as onProjectUnitsUpdated: the server emits only to the
+   * project's and the builder's `group_` rooms, so a viewer that is not in
+   * those rooms gets nothing — the plot-layout screen also refetches on focus
+   * and polls for that reason.
+   */
+  const onProjectLayoutUpdated = useCallback((handler: (data: { projectId: string; reason?: string; plot?: any; counts?: any }) => void) => {
+    const s = socketRef.current;
+    s?.on('project_layout_updated', handler);
+    return () => { s?.off('project_layout_updated', handler); };
+  }, []);
+
   // D12: runs after every socket REconnect (incl. AppState resume). It is a
   // module-level registry in socket.ts, not a listener on socketRef, so it does
   // not need `ready` in a consumer's deps: it works before the socket exists.
@@ -153,7 +169,7 @@ export function useSocket() {
     // Group
     joinGroup, leaveGroup, sendGroupMessage, sendGroupTyping,
     onGroupMessage, onGroupTyping, onMatchResults, onGroupDeleted, onGroupMessageDeleted,
-    onGroupAvatarUpdated, onProjectUnitsUpdated,
+    onGroupAvatarUpdated, onProjectUnitsUpdated, onProjectLayoutUpdated,
     // Increments once the underlying socket is available. Include it in the deps
     // of any effect that subscribes, so the subscription is (re)attached rather
     // than silently no-op'ing when the socket wasn't ready on first run.

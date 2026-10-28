@@ -7,8 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Building2, Plus, Search,
   Pencil, LayoutTemplate, BarChart3, Link as LinkIcon, ExternalLink, Trash2, X, UserPlus,
-  Users, UserMinus,
+  Users, UserMinus, MapPin,
 } from '../../src/icons';
+import { canShowPlotLayout } from '../../src/lib/plotLayout';
 import { useRouter } from 'expo-router';
 import { projectsApiExtended, Project, MarketplaceListing } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
@@ -55,12 +56,13 @@ function projectToListing(p: Project): MarketplaceListing {
 // every other row worked (the others open a native Alert or leave the app, so
 // this was the screen's only modal-from-modal path). Both bodies now live inside
 // one host Modal in ProjectsScreen and simply swap in place.
-function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
+function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlots, onAnalytics, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
   project: Project;
   user: { role?: string } | null;
   onClose: () => void;
   onEdit: (p: Project) => void;
   onLayout: (p: Project) => void;
+  onPlots: (p: Project) => void;
   onAnalytics: (p: Project) => void;
   onCopyLink: (p: Project) => void;
   onVisit: (p: Project) => void;
@@ -118,6 +120,9 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
   const items = [
     { key: 'edit', label: 'Edit Details', icon: <Pencil size={17} color={colors.ink} />, onPress: () => onEdit(project), show: true },
     { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={17} color={colors.ink} />, onPress: () => onLayout(project), show: true },
+    // Only when the public layout route can answer (published + slug + at least
+    // one saved plot) — see canShowPlotLayout; otherwise it would open an empty map.
+    { key: 'plots', label: 'View Plot Layout', icon: <MapPin size={17} color={colors.ink} />, onPress: () => onPlots(project), show: canShowPlotLayout(project) },
     { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={17} color={colors.ink} />, onPress: () => onAnalytics(project), show: !!project.isPublished },
     { key: 'assign-captain', label: captainName ? `Captain: ${captainName} · Change` : 'Assign Captain', icon: <UserPlus size={17} color={colors.ink} />, onPress: () => onAssignCaptain(project), show: isAdmin },
     // Co-captains are a LIST, not a single slot, so this row manages the list
@@ -593,6 +598,12 @@ export default function ProjectsScreen() {
   const handleEdit = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/edit`); };
   const handleLayout = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/layout-editor`); };
   const handleAnalytics = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/analytics/${p.id}`); };
+  // Native screen, not the web dashboard: the read-only plot map with "Status
+  // badlo". Sheet closes first so the host Modal is not left over the new route.
+  const handlePlots = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/plot-layout', params: { slug: p.slug || '', projectId: p.id } } as any);
+  };
   const handleVisit = async (p: Project) => {
     setMenuProject(null);
     const url = visitUrlOf(p);
@@ -893,6 +904,7 @@ export default function ProjectsScreen() {
                 onClose={dismissSheet}
                 onEdit={handleEdit}
                 onLayout={handleLayout}
+                onPlots={handlePlots}
                 onAnalytics={handleAnalytics}
                 onCopyLink={handleCopyLink}
                 onVisit={handleVisit}

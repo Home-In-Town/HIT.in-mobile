@@ -132,8 +132,12 @@ export function groupPlotUnits(units: ProjectUnit[] | undefined): PlotBlockRows[
 }
 
 /**
- * Who may change unit status — mirrors the server's authorizeProjectAccess
- * (admin, owner, co-captain, assigned agent).
+ * Who may change unit / plot status — mirrors the server's
+ * authorizeProjectAccess (admin, owner, builder, co-captain, assigned agent).
+ *
+ * `builderId` is Project.builder, the creator kept even after assign-captain
+ * moves `owner` to the captain. Previously it was not accepted here, so that
+ * builder saw no picker although the server (plot-layout release) lets them in.
  *
  * THIS IS NOT THE SECURITY BOUNDARY: the PATCH/PUT endpoints enforce the same
  * rule and answer 403 otherwise. It only exists so non-editors are not offered
@@ -141,13 +145,14 @@ export function groupPlotUnits(units: ProjectUnit[] | undefined): PlotBlockRows[
  */
 export function canEditUnits(
   user: { id?: string; _id?: string; role?: string } | null | undefined,
-  project: { ownerId?: string; coCaptains?: string[]; assignedAgentId?: string } | null | undefined,
+  project: { ownerId?: string; builderId?: string; coCaptains?: string[]; assignedAgentId?: string } | null | undefined,
 ): boolean {
   if (!user || !project) return false;
   if (user.role === 'admin') return true;
   const uid = String(user.id || user._id || '');
   if (!uid) return false;
   if (project.ownerId && project.ownerId === uid) return true;
+  if (project.builderId && project.builderId === uid) return true;
   if (project.assignedAgentId && project.assignedAgentId === uid) return true;
   return (project.coCaptains || []).includes(uid);
 }
