@@ -30,7 +30,12 @@ import {
   Link as LinkIcon, FileText, QrCode, Image as ImageIcon, LogOut, Trash2,
   Search, MapPin, Check, Camera, Paperclip, Sparkles, Clock,
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
+  Flag,
 } from '../icons';
+// UGC moderation: Report / Block sheet, block list and the live block filter.
+import ModerationSheet, { ModerationTarget } from './moderation/ModerationSheet';
+import { useBlockedIds, loadBlocks } from '../lib/blockList';
+import { isHiddenByBlock } from '../lib/moderation';
 import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
@@ -389,6 +394,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // WhatsApp-style group info, opened by tapping the thread header. Exit / Delete
   // Group live in here now (they used to be in the 3-dot menu).
   const [showGroupInfo, setShowGroupInfo] = useState(false);
+  // UGC moderation: the Report / Block sheet's target (null = closed), plus the
+  // block list. There was no reporting or blocking before. The server already
+  // drops a blocked sender's messages from REST reads, but live socket messages
+  // are not filtered per viewer, so the ref below lets the socket handler drop
+  // them too. All hooks, above the `if (!activeRoom)` early return.
+  const [moderationTarget, setModerationTarget] = useState<ModerationTarget | null>(null);
+  const blockedIds = useBlockedIds();
+  const blockedIdsRef = useRef(blockedIds);
+  useEffect(() => { blockedIdsRef.current = blockedIds; }, [blockedIds]);
+  useEffect(() => { loadBlocks(); }, []);
   const [groupMedia, setGroupMedia] = useState<{ media: GroupMedia[]; links: GroupLink[] } | null>(null);
   const [loadingGroupMedia, setLoadingGroupMedia] = useState(false);
   
@@ -689,6 +704,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       // A message for the room on screen is appended; one for any OTHER room
       // bumps that room's unread badge instead of being dropped. Without this the
       // badge only refreshed on a full room-list reload.
+      // UGC moderation: a blocked sender's live message is dropped before the
+      // append AND before the unread bump below (the REST read is filtered
+      // server-side; the socket broadcast is not).
+      if (isHiddenByBlock({ messageType: msg.messageType, sender: { id: String(msg.sender?._id || msg.sender?.id || '') } }, blockedIdsRef.current)) return;
+
       if (activeRoom?.id && incomingRoom === activeRoom.id) {
         // appendMessage dedups by id, so an echo of our own optimistic message
         // won't create a duplicate.
@@ -915,6 +935,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       // while its visible flag stayed true — and then re-mounted already open
       // over the next room the user entered.
       setShowGroupInfo(false);
+      // UGC moderation: same for the Report / Block sheet — its target belongs
+      // to the deleted room.
+      setModerationTarget(null);
       // Both property drawers need the same treatment, and neither used to get
       // it. Their `visible={… && !!activeRoom}` gate only HID them once the room
       // went away; the flag stayed true, so the drawer re-appeared unasked over
@@ -1010,7 +1033,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     try {
       const msgs = await groupChatApi.getMessages(room.id);
       if (!isCurrent()) return;
-      setMessages(msgs);
+      // UGC moderation: the server filters blocked senders already; this also
+      // covers today's backend (no filter) and a block made seconds ago.
+      setMessages(msgs.filter(m => !isHiddenByBlock(m, blockedIdsRef.current)));
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: false }), 150);
     } catch { /* silent */ }
     finally { if (isCurrent()) setLoadingMsgs(false); }
@@ -1029,7 +1054,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     groupChatApi.getMessages(roomId)
       .then(fetched => {
         if (openingRoomIdRef.current !== roomId || activeRoomIdRef.current !== roomId) return;
-        setMessages(prev => mergeFetchedMessages(prev, fetched));
+        // UGC moderation: same block filter as openRoom.
+        setMessages(prev => mergeFetchedMessages(prev, fetched.filter(m => !isHiddenByBlock(m, blockedIdsRef.current))));
       })
       .catch(() => { /* next reconnect or reopen tries again */ });
   }), [socket.onReconnect]);
@@ -1150,6 +1176,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // Group info describes the room being left — leaving it open over the room
     // list would show a sheet whose Exit/Delete actions no longer have a target.
     setShowGroupInfo(false);
+    // UGC moderation: the Report / Block sheet targets this room's content too.
+    setModerationTarget(null);
     // Same for both property drawers, which previously were cleared NOWHERE.
     // The `visible={… && !!activeRoom}` gate only hid them while no room was
     // open, so the flag survived and the drawer popped straight back up over the
@@ -2617,6 +2645,40 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     );
   }, [activeRoom, toast]);
 
+  // UGC moderation: the bubble's long-press. Own deletable message → the
+  // existing delete confirm, byte-identical to before (delete cannot regress).
+  // Anyone else's → the Report / Block (/ Delete for moderators) menu.
+  // The message being acted on is kept so the menu's Delete reaches the same
+  // handleDeleteMessage.
+  const moderationMsgRef = useRef<GroupMessage | null>(null);
+  const handleMessageActions = useCallback((msg: GroupMessage, canDelete: boolean) => {
+    if (!activeRoom) return;
+    const isMe = !!user?.id && msg.sender.id === user.id;
+    if (isMe) { if (canDelete) handleDeleteMessage(msg); return; }
+    moderationMsgRef.current = msg;
+    setModerationTarget({
+      kind: 'group_message', messageId: msg.id, roomId: activeRoom.id, messageType: msg.messageType,
+      senderId: msg.sender.id, senderName: msg.sender.name, senderRole: msg.sender.role, canDelete, mode: 'menu',
+    });
+  }, [activeRoom, user?.id, handleDeleteMessage]);
+
+  // UGC moderation: after a block, the thread drops that sender at once; after
+  // an unblock, their messages come back from the server (guarded like openRoom
+  // against a room the user has since left).
+  const handleModerationBlocked = useCallback((userId: string) => {
+    setMessages(prev => prev.filter(m => !isHiddenByBlock(m, new Set([userId]))));
+  }, []);
+  const handleModerationUnblocked = useCallback(() => {
+    const roomId = activeRoomIdRef.current;
+    if (!roomId) return;
+    groupChatApi.getMessages(roomId)
+      .then(fetched => {
+        if (activeRoomIdRef.current !== roomId || openingRoomIdRef.current !== roomId) return;
+        setMessages(fetched.filter(m => !isHiddenByBlock(m, blockedIdsRef.current)));
+      })
+      .catch(() => toast.show('Messages refresh nahi ho paye. Group dobara kholein.', 'error'));
+  }, [toast]);
+
   /**
    * "Open Group" on a builder's property card. Declared here, after
    * handleJoinPropertyGroup, because it delegates to it.
@@ -3007,7 +3069,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onPropertyCall={handlePropertyCall}
         onJoinPropertyGroup={handleJoinPropertyGroup}
         onPreviewMatch={handlePreviewMatch}
-        onDeleteMessage={handleDeleteMessage}
+        onMessageActions={handleMessageActions}
         canModerate={canUploadMedia}
         projectId={(activeRoom?.project as any)?.id || (activeRoom?.project as any)?._id || ''}
         highlighted={msg.id === highlightedMessageId}
@@ -3026,7 +3088,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // `expandedUnitDates` stays in the deps — the boolean above would otherwise
     // go stale. That recreates renderMessage on a toggle, but every bubble's own
     // props still compare equal, so the memo keeps blocking their re-renders.
-    [user?.id, handleInterested, handlePropertyViewDetails, handlePropertyCall, handleJoinPropertyGroup, handlePreviewMatch, handleDeleteMessage, canUploadMedia, activeRoom?.project, highlightedMessageId, unitDayGroups, unitDayKeyOf, expandedUnitDates, setExpandedUnitDates]
+    [user?.id, handleInterested, handlePropertyViewDetails, handlePropertyCall, handleJoinPropertyGroup, handlePreviewMatch, handleMessageActions, canUploadMedia, activeRoom?.project, highlightedMessageId, unitDayGroups, unitDayKeyOf, expandedUnitDates, setExpandedUnitDates]
   );
 
   // ── Project media menu ──
@@ -4652,6 +4714,26 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   </Pressable>
                 )}
 
+                {/* UGC moderation: a listing could not be reported before. Only
+                    for a real project that is not the viewer's own (on the
+                    card-fallback sheet unitPerms is absent; the server then
+                    answers CANNOT_REPORT_SELF, shown inside the sheet). The
+                    sheet stacks over this still-open Modal, so its feedback is
+                    inline there, not a toast drawn underneath. */}
+                {!!viewProperty?.shareProjectId && viewProperty?.unitPerms?.ownerId !== user?.id && (
+                  <Pressable
+                    style={pd.actionRow}
+                    onPress={() => setModerationTarget({
+                      kind: 'project', projectId: viewProperty.shareProjectId!, title: viewProperty.title || 'Listing', mode: 'report',
+                    })}
+                    accessibilityRole="button"
+                    accessibilityLabel="Report this listing"
+                  >
+                    <Flag size={18} color={colors.redText} />
+                    <Text style={[pd.actionLabel, { color: colors.redText }]}>Report this listing</Text>
+                  </Pressable>
+                )}
+
                 {/* Edit button — admin only, opens web dashboard edit URL. Previous behavior:
                     no edit access from property detail sheet in group chat. User requirement:
                     "admin edit kr ske" — admin needs ability to edit project from group context.
@@ -4875,6 +4957,22 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                           <MessageCircle size={13} color={colors.greenText} />
                         </Pressable>
                       </>
+                    )}
+                    {/* UGC moderation: Report / Block a member (no entry existed).
+                        The sheet opens over this still-open group info. */}
+                    {!isMe && (
+                      <Pressable
+                        onPress={() => setModerationTarget({
+                          kind: 'user', userId: m.user.id, name: m.user.name || 'Member', role: m.user.role,
+                          companyName: m.user.companyName, mode: 'menu',
+                        })}
+                        style={gi.contactBtn}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`More options for ${m.user.name || 'member'}`}
+                      >
+                        <MoreVertical size={14} color={colors.muted2} />
+                      </Pressable>
                     )}
                   </View>
                 );
@@ -5618,6 +5716,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           </Pressable>
         </Pressable>
       </Modal>
+
+      {/* UGC moderation: the one Report / Block sheet for messages, members and
+          listings. Thread branch only; its target is cleared in closeRoom and
+          on group_deleted. Delete from its menu closes it, then reuses the
+          unchanged handleDeleteMessage confirm. */}
+      <ModerationSheet
+        target={moderationTarget}
+        onClose={() => setModerationTarget(null)}
+        onDelete={() => { const m = moderationMsgRef.current; if (m) handleDeleteMessage(m); }}
+        onBlocked={handleModerationBlocked}
+        onUnblocked={handleModerationUnblocked}
+      />
 
     </KeyboardAvoidingView>
   );

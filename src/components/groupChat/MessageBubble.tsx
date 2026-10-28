@@ -19,7 +19,7 @@ import GroupMatchCard from './GroupMatchCard';
 // Memoised: without this, every keystroke in the composer (whose state lives in
 // GroupChatEmbedded) re-rendered every visible bubble in the thread.
 const MessageBubble = React.memo(function MessageBubble({ 
-  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted,
+  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onMessageActions, canModerate, projectId, highlighted,
   unitDay, unitDayExpanded, setExpandedUnitDates
 }: {
   msg: GroupMessage; 
@@ -29,7 +29,14 @@ const MessageBubble = React.memo(function MessageBubble({
   onPropertyCall: (projectId: string, fallbackNumber?: string, posterPhone?: string) => void;
   onJoinPropertyGroup: (projectId: string) => void;
   onPreviewMatch: (match: any) => void;
-  onDeleteMessage: (msg: GroupMessage) => void;
+  /**
+   * UGC moderation: long-press entry point. Was `onDeleteMessage`, which only
+   * existed when the viewer could delete — so someone else's abusive message
+   * had no long-press at all and could not be reported. The parent now decides:
+   * own deletable message → the unchanged delete confirm; anyone else's → the
+   * Report / Block (/ Delete for moderators) menu.
+   */
+  onMessageActions: (msg: GroupMessage, canDelete: boolean) => void;
   /** True when this user may remove other people's media in this room. */
   canModerate: boolean;
   projectId: string;
@@ -368,9 +375,15 @@ const MessageBubble = React.memo(function MessageBubble({
     return (
       <Pressable
         onPress={openCard}
+        // UGC moderation: someone else's card can be reported / its poster
+        // blocked. canDelete=false keeps card delete scope exactly as before
+        // (cards had no long-press at all, and own cards still have none).
+        onLongPress={!isMe ? () => onMessageActions(msg, false) : undefined}
+        delayLongPress={400}
         style={({ pressed }) => [mbs.cardWrap, { alignSelf: 'flex-start' }, pressed && { opacity: 0.85 }]}
         accessibilityRole="button"
         accessibilityLabel={cardProjectId ? `${title}. Open property group` : `${title}. View details`}
+        accessibilityHint={!isMe ? 'Long press for options' : undefined}
       >
         <Animated.View style={[mbs.propertyCard, { backgroundColor: bgColor }]}>
           {/* Top strip: label + who posted it */}
@@ -448,7 +461,15 @@ const MessageBubble = React.memo(function MessageBubble({
     const matches = msg.matchResults || [];
     return (
       <View style={[mbs.cardWrap, { alignSelf: 'flex-start', gap: 6 }]}>
-        <View style={[mbs.card, { backgroundColor: '#FFF8F0', borderColor: `${colors.brand}44` }]}>
+        {/* UGC moderation: was a plain View with no long-press, so another
+            member's requirement card could not be reported. Long-press only
+            (no onPress) and only for others' cards, canDelete=false. */}
+        <Pressable
+          onLongPress={!isMe ? () => onMessageActions(msg, false) : undefined}
+          delayLongPress={400}
+          style={[mbs.card, { backgroundColor: '#FFF8F0', borderColor: `${colors.brand}44` }]}
+          accessibilityHint={!isMe ? 'Long press for options' : undefined}
+        >
           <Text style={[mbs.cardTag, { color: colors.brand }]}>🔍 Requirement · {msg.sender.name}
             {req.urgency === 'urgent' ? '  ⚡ URGENT' : req.urgency === 'very_urgent' ? '  🔥 VERY URGENT' : ''}
           </Text>
@@ -459,7 +480,7 @@ const MessageBubble = React.memo(function MessageBubble({
             {req.loanRequired && <Tag text="🏦 Loan" />}
           </View>
           {req.clientNotes ? <Text style={mbs.cardNote}>📝 {req.clientNotes}</Text> : null}
-        </View>
+        </Pressable>
 
         {matches.length > 0 && (
           <View style={mbs.matchBox}>
@@ -484,6 +505,10 @@ const MessageBubble = React.memo(function MessageBubble({
   // Own media can always be removed; other people's only by a room owner or an
   // admin/captain. Matches the server, so a long-press never leads to a 403.
   const canDelete = isMe || canModerate;
+  // UGC moderation: long-press used to exist only when canDelete. Others'
+  // messages now always get it (Report / Block); own ones keep the delete.
+  const onLongPressBubble = (canDelete || !isMe) ? () => onMessageActions(msg, canDelete) : undefined;
+  const longPressHint = canDelete ? 'Long press to delete' : 'Long press for options';
 
   // image attachment
   if (msg.messageType === 'image' && msg.content) {
@@ -497,9 +522,9 @@ const MessageBubble = React.memo(function MessageBubble({
             // tap could launch any app's custom scheme. Web links only; anything
             // else is a no-op, and a failed open no longer rejects unhandled.
             onPress={() => { if (isSafeHttpUrl(msg.content)) Linking.openURL(msg.content.trim()).catch(() => {}); }}
-            onLongPress={canDelete ? () => onDeleteMessage(msg) : undefined}
+            onLongPress={onLongPressBubble}
             delayLongPress={400}
-            accessibilityHint={canDelete ? 'Long press to delete' : undefined}
+            accessibilityHint={longPressHint}
           >
             <Image source={{ uri: msg.content }} style={mbs.attachImage} resizeMode="cover" />
           </Pressable>
@@ -520,10 +545,10 @@ const MessageBubble = React.memo(function MessageBubble({
           <Pressable
             // P6-04: same scheme allow-list as the image bubble above.
             onPress={() => { if (isSafeHttpUrl(msg.content)) Linking.openURL(msg.content.trim()).catch(() => {}); }}
-            onLongPress={canDelete ? () => onDeleteMessage(msg) : undefined}
+            onLongPress={onLongPressBubble}
             delayLongPress={400}
             style={mbs.fileRow}
-            accessibilityHint={canDelete ? 'Long press to delete' : undefined}
+            accessibilityHint={longPressHint}
           >
             <FileText size={18} color={isMe ? '#fff' : colors.brand} />
             <Text style={[mbs.fileName, { color: isMe ? '#fff' : colors.ink }]} numberOfLines={1}>{fileName}</Text>
@@ -545,10 +570,10 @@ const MessageBubble = React.memo(function MessageBubble({
   return (
     <View style={[{ flexDirection: 'row' }, isMe ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
       <Pressable
-        onLongPress={canDelete ? () => onDeleteMessage(msg) : undefined}
+        onLongPress={onLongPressBubble}
         delayLongPress={400}
         style={[mbs.textBubble, isMe ? mbs.textMe : mbs.textThem]}
-        accessibilityHint={canDelete ? 'Long press to delete' : undefined}
+        accessibilityHint={longPressHint}
       >
         {!isMe && <Text style={mbs.textSender}>{msg.sender.name} · {msg.sender.role}</Text>}
         <Text style={[mbs.textContent, { color: isMe ? '#fff' : colors.ink }]}>{msg.content}</Text>
