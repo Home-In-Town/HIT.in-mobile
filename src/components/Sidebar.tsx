@@ -16,7 +16,7 @@ import { usePathname, useRouter } from 'expo-router';
 import {
   LayoutDashboard, Building2, BarChart3, ShoppingBag,
   Users, Briefcase, Bell, User, Building, LogOut,
-  X, Shield, Settings,
+  X, Shield, Settings, Flag,
 } from '../icons';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
@@ -66,6 +66,10 @@ const NAV_ITEMS: NavItem[] = [
   // PRESENTATION ONLY: the real boundary is the server's restrictTo('admin') on
   // GET /users and PUT /users/:id/role.
   { label: 'Role Distribution', route: '/(dashboard)/admin-users', icon: Shield,       roles: ['admin'] },
+  // UGC moderation: the admin report queue (new; there was no queue). Same rule
+  // as the entry above: hiding it is PRESENTATION ONLY — the boundary is the
+  // server's protect + restrictTo('admin') on /api/admin/reports.
+  { label: 'Reports',        route: '/(dashboard)/admin-reports', icon: Flag,           roles: ['admin'] },
   { label: 'Field Check-in', route: '/(dashboard)/field',         icon: Briefcase,       roles: ['employee'] },
   { label: 'Notifications',  route: '/(dashboard)/notifications', icon: Bell,            roles: ['*'] },
   { label: 'Profile',        route: '/(dashboard)/profile',       icon: User,            roles: ['*'] },
