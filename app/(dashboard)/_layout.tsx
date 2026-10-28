@@ -95,6 +95,7 @@ function DashboardShell() {
         <Stack.Screen name="quotations" />
         <Stack.Screen name="quotation-new" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="plot-layout" />
       </Stack>
 
       {/* Slide-in sidebar overlays everything */}

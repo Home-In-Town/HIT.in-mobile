@@ -22,6 +22,7 @@ import {
   previewUnitSetup,
   setupFromUnits,
   summarizeUnits,
+  canEditUnits,
 } from '../units';
 import type { ProjectUnit } from '../api';
 
@@ -341,5 +342,27 @@ describe('server contract mirror', () => {
     expect(server.plotLabel('', 7)).toBe(plotLabel('', 7));
     expect(server.unitKindOf({})).toBe(unitKindOf({}));
     expect(server.unitKindOf({ kind: 'plot' })).toBe(unitKindOf({ kind: 'plot' }));
+  });
+});
+
+// T8: the builder (Project.builder) keeps edit rights after assign-captain
+// moved `owner` to the captain — the server's authorizeProjectAccess allows it,
+// and previously this mirror had no builderId at all, so the builder was never
+// offered "Status badlo".
+describe('canEditUnits builder', () => {
+  const project = { ownerId: 'captain', builderId: 'builder', coCaptains: ['co'], assignedAgentId: 'agent' };
+  it('builder (not owner) may edit', () => {
+    expect(canEditUnits({ id: 'builder', role: 'builder' }, project)).toBe(true);
+  });
+  it('a stranger may not, and an empty builderId never matches an id-less user', () => {
+    expect(canEditUnits({ id: 'someone', role: 'builder' }, project)).toBe(false);
+    expect(canEditUnits({ role: 'builder' }, { ...project, builderId: '' })).toBe(false);
+  });
+  it('existing rules unchanged: owner, co-captain, agent, admin', () => {
+    expect(canEditUnits({ id: 'captain' }, project)).toBe(true);
+    expect(canEditUnits({ id: 'co' }, project)).toBe(true);
+    expect(canEditUnits({ id: 'agent' }, project)).toBe(true);
+    expect(canEditUnits({ id: 'x', role: 'admin' }, project)).toBe(true);
+    expect(canEditUnits({ id: 'builder' }, { ownerId: 'captain' })).toBe(false);
   });
 });

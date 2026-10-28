@@ -7,6 +7,8 @@ import Constants from 'expo-constants';
 import { tokenStorage } from './storage';
 import { normalizeMsg } from './groupChat/messages';
 import { classifySessionStatus } from './sessionRetry';
+import { countSavedPlots, normalizePublicLayout } from './plotLayout';
+import type { PublicLayout, LayoutPlot, LayoutCounts, PlotStatus } from './plotLayout';
 
 const API_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
@@ -1575,6 +1577,16 @@ export interface Project {
   // keeps its string[] shape because canEditUnits (src/lib/units.ts) and
   // GroupChatEmbedded.tsx:3315 compare ids against it.
   coCaptainDetails?: { id: string; name: string; role?: string; companyName?: string }[];
+  // Project.builder (server, plot-layout release): the builder at creation,
+  // which assign-captain never overwrites — unlike `owner`, which becomes the
+  // captain. The server's authorizeProjectAccess lets the builder edit, so
+  // canEditUnits needs it too. Previously transformProject dropped the field, so
+  // a builder whose project had been handed to a captain was offered no
+  // "Status badlo" even though the server would accept it. '' when unset.
+  builderId?: string;
+  // Saved, non-deleted layout subplots — exactly what the public layout endpoint
+  // returns. Only used to hide "View Plot Layout" when it would open an empty map.
+  layoutPlotCount?: number;
   // Flat unit inventory (server-generated; see HIT_Backend UnitInventoryService).
   units?: ProjectUnit[];
   createdAt?: string;
@@ -1732,9 +1744,19 @@ function transformProject(p: any): Project {
             companyName: c.companyName,
           }))
       : [],
+    // Bare ObjectId from getAll/getById (not populated), but read _id/id too so
+    // a populated value never stringifies to "[object Object]".
+    builderId: refId(p?.builder),
+    layoutPlotCount: countSavedPlots(p?.layoutEntities),
     units: Array.isArray(p?.units) ? p.units.map(transformUnit) : [],
     createdAt: p?.createdAt,
   };
+}
+
+function refId(v: any): string {
+  if (!v) return '';
+  if (typeof v === 'object') return String(v._id || v.id || '');
+  return String(v);
 }
 
 // ── Project detail cache ────────────────────────────────────
@@ -1757,6 +1779,25 @@ const matchCountsInFlight = new Map<string, Promise<Record<string, number>>>();
 // the previous account's counts, served as fresh for 60 s.
 let matchCountsGen = 0;
 
+// ── Public plot-layout cache (GET /public/projects/:slug/layout) ──
+// The viewer refetches on focus, on two socket events and on a 30 s poll, and
+// a status tap can set off a socket refetch on top of its own response. 15 s
+// is half the server's `max-age=30`, short enough that a refetch after a
+// write never shows a minute-old map, long enough to fold those bursts into
+// one request. Keyed by slug — the only id the public route takes.
+const LAYOUT_CACHE_TTL_MS = 15_000;
+const layoutCache = new Map<string, { at: number; layout: PublicLayout }>();
+const layoutInFlight = new Map<string, Promise<PublicLayout>>();
+// Same generation guard as publicProjectsGen: a fetch that started before a
+// status write must not refill the cache with the pre-write map.
+let layoutGen = 0;
+
+function invalidateLayouts() {
+  layoutGen++;
+  layoutCache.clear();
+  layoutInFlight.clear();
+}
+
 function invalidateProject(id?: string) {
   if (id) {
     projectCache.delete(String(id));
@@ -1765,6 +1806,10 @@ function invalidateProject(id?: string) {
     projectCache.clear();
     projectInFlight.clear();
   }
+  // The layout cache is keyed by slug, not id, so any project write drops all
+  // of it (a handful of entries at most). It also has to go on logout
+  // (clearSessionCaches → invalidateProject()) like every other cache here.
+  invalidateLayouts();
   // A project write also changes the public list and can change who matches it,
   // so those caches go too rather than serving a stale list for up to a minute.
   invalidatePublicProjects();
@@ -1957,6 +2002,61 @@ export const projectsApiExtended = {
     invalidateProject(id);
     const data = await handleResponse<{ unit: any; counts: UnitCounts; changed: boolean }>(r);
     return { unit: transformUnit(data.unit), counts: data.counts, changed: !!data.changed };
+  },
+  /**
+   * Public plot layout for the viewer. Published projects only — a draft is a
+   * 404 (ApiError.status). Does NOT touch the /public/projects list: the
+   * layout route returns everything the screen needs on its own.
+   * `force` skips the cache (pull-to-refresh, socket refetch) but still joins
+   * a request already in flight.
+   */
+  async getLayout(slug: string, opts?: { force?: boolean }): Promise<PublicLayout> {
+    const key = String(slug || '').trim();
+    if (!key) throw new ApiError('Missing project slug', 400);
+    if (!opts?.force) {
+      const cached = layoutCache.get(key);
+      if (cached && Date.now() - cached.at < LAYOUT_CACHE_TTL_MS) return cached.layout;
+    }
+    const pending = layoutInFlight.get(key);
+    if (pending) return pending;
+
+    const gen = layoutGen;
+    const request = (async () => {
+      const r = await fetch(`${API_URL}/public/projects/${encodeURIComponent(key)}/layout`, { headers: await authHeaders() });
+      const layout = normalizePublicLayout(await handleResponse<any>(r));
+      if (gen === layoutGen) layoutCache.set(key, { at: Date.now(), layout });
+      return layout;
+    })();
+    layoutInFlight.set(key, request);
+    try {
+      return await request;
+    } finally {
+      if (layoutInFlight.get(key) === request) layoutInFlight.delete(key);
+    }
+  },
+  /**
+   * Change one layout plot's status (PATCH /projects/:id/plots/:entityId/status).
+   * The server flips the linked unit in the same atomic update, so the project
+   * detail (units) and every layout are invalidated, success or not — a 409
+   * means the plot changed under us and the next read must be fresh.
+   * `changed: false` = it already had that status.
+   */
+  async patchPlotStatus(projectId: string, entityId: string, status: PlotStatus): Promise<{
+    plot: LayoutPlot & { linked: boolean }; unit: ProjectUnit | null; counts: LayoutCounts; changed: boolean;
+  }> {
+    const r = await fetch(
+      `${API_URL}/projects/${encodeURIComponent(projectId)}/plots/${encodeURIComponent(entityId)}/status`,
+      { method: 'PATCH', headers: await authHeaders(), body: JSON.stringify({ status }) },
+    );
+    invalidateProject(projectId);
+    const data = await handleResponse<any>(r);
+    const plot = normalizePublicLayout({ plots: [data?.plot] }).plots[0];
+    return {
+      plot: { ...(plot || { id: String(entityId), plotNumber: '', path: [], status, areaSqm: null, facing: null, label: null }), linked: !!data?.plot?.linked },
+      unit: data?.unit ? transformUnit(data.unit) : null,
+      counts: data?.counts,
+      changed: !!data?.changed,
+    };
   },
   async matchCounts(projectIds: string[]): Promise<Record<string, number>> {
     const ids = (projectIds || []).filter(Boolean).map(String);
