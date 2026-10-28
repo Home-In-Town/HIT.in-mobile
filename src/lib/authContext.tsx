@@ -7,6 +7,7 @@ import { setSessionExpiredHandler } from './api';
 import { createSessionExpiryGate } from './sessionExpiry';
 import { useToast } from '../components/Toast';
 import { nextSessionAction } from './sessionRetry';
+import { clearBlockList } from './blockList';
 
 export type User = AuthUser;
 
@@ -25,6 +26,8 @@ interface AuthContextType {
   status: 'loading' | 'authenticated' | 'unauthenticated' | 'unassigned' | 'offline';
   setUser: (user: User | null) => void;
   logout: () => Promise<void>;
+  /** Logout's in-memory reset only (no server call, no token clear). */
+  resetSession: () => void;
   checkAuth: () => Promise<void>;
 }
 
@@ -180,23 +183,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     commitAuthenticatedUser(next, storageOwner.ensure, commitUser, () => gen === authGenRef.current);
   }, [commitUser]);
 
+  // The in-memory half of logout, extracted (UGC moderation: account deletion)
+  // so the Delete account screen can reset auth state after its own cleanup.
+  // It does NOT clear the SecureStore token — authApi.logout does that — which
+  // is why a dead-token path must still call logout(), not this.
+  const resetSession = useCallback(() => {
+    // A session check / account switch still awaiting its storage owner
+    // check must not commit a user after this logout (P6-03).
+    authGenRef.current++;
+    userIdRef.current = null;
+    // Disconnect the socket so a new login starts a fresh session
+    try { disconnectSocket(); } catch { /* ignore */ }
+    // Logout used to leave the in-memory response caches (leads list, match
+    // counts, public projects, project detail) alive for the next account.
+    try { clearSessionCaches(); } catch { /* ignore */ }
+    // UGC moderation: the block list is per account; the next account on this
+    // phone must not inherit it (it would hide that account's messages).
+    try { clearBlockList(); } catch { /* ignore */ }
+    setUserState(null);
+    setStatus('unauthenticated');
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
     } finally {
-      // A session check / account switch still awaiting its storage owner
-      // check must not commit a user after this logout (P6-03).
-      authGenRef.current++;
-      userIdRef.current = null;
-      // Disconnect the socket so a new login starts a fresh session
-      try { disconnectSocket(); } catch { /* ignore */ }
-      // Logout used to leave the in-memory response caches (leads list, match
-      // counts, public projects, project detail) alive for the next account.
-      try { clearSessionCaches(); } catch { /* ignore */ }
-      setUserState(null);
-      setStatus('unauthenticated');
+      resetSession();
     }
-  }, []);
+  }, [resetSession]);
 
   // D10: a 401 on any protected call means the token is dead. PREVIOUS
   // BEHAVIOUR: nothing reacted to it, so the user stayed in a dashboard where
@@ -235,8 +249,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user?.id]);
 
   const value = useMemo(
-    () => ({ user, status, setUser, logout, checkAuth }),
-    [user, status, setUser, logout, checkAuth],
+    () => ({ user, status, setUser, logout, resetSession, checkAuth }),
+    [user, status, setUser, logout, resetSession, checkAuth],
   );
 
   return (

@@ -3,9 +3,10 @@ import React from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import {
   ChevronLeft, User, Bell, Shield, HelpCircle, FileText, Info,
-  ChevronRight, LogOut,
+  ChevronRight, LogOut, UserMinus, Trash2,
 } from '../../src/icons';
 import { useAuth } from '../../src/lib/authContext';
 import { colors } from '../../src/theme';
@@ -59,7 +60,16 @@ export default function SettingsScreen() {
             <Row icon={<User size={17} color={colors.brand} />} label="Edit Profile" sub="Name, email, company" onPress={() => router.push('/(dashboard)/profile' as any)} />
             <View style={s.divider} />
             <Row icon={<Bell size={17} color={colors.brand} />} label="Notifications" sub="View your alerts" onPress={() => router.push('/(dashboard)/notifications' as any)} />
+            <View style={s.divider} />
+            {/* UGC moderation: there was nowhere to see or undo a block. */}
+            <Row icon={<UserMinus size={17} color={colors.brand} />} label="Blocked users" sub="Unblock people you blocked" onPress={() => router.push('/(dashboard)/blocked-users' as any)} />
           </View>
+        </View>
+
+        {/* UGC moderation: in-app account deletion (Play policy). A separate
+            card so the destructive row never sits next to everyday ones. */}
+        <View style={s.card}>
+          <Row icon={<Trash2 size={17} color={colors.red} />} label="Delete account" sub="Permanently delete your account" danger onPress={() => router.push('/(dashboard)/delete-account' as any)} />
         </View>
 
         {/* Support & Legal */}
@@ -78,7 +88,8 @@ export default function SettingsScreen() {
         <View style={s.section}>
           <Text style={s.sectionLabel}>ABOUT</Text>
           <View style={s.card}>
-            <Row icon={<Info size={17} color={colors.brand} />} label="App Version" sub="1.0.0" />
+            {/* Read from app.json. The literal '1.0.0' here went stale with the 1.0.1 bump. */}
+            <Row icon={<Info size={17} color={colors.brand} />} label="App Version" sub={Constants.expoConfig?.version ?? '1.0.1'} />
           </View>
         </View>
 
