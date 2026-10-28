@@ -8,7 +8,11 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
 import { bumpSessionUnread } from '../lib/chatUnread';
-import { ChevronLeft, Send, MessageSquare } from '../icons';
+import { ChevronLeft, Send, MessageSquare, MoreVertical } from '../icons';
+// UGC moderation: Report / Block in 1:1, and the block list for the composer.
+import ModerationSheet, { ModerationTarget } from './moderation/ModerationSheet';
+import { useBlockedIds, loadBlocks, unblockUser } from '../lib/blockList';
+import { blockErrorMessage } from '../lib/moderation';
 import { chatApi, ChatSession, ChatMessage } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { useSocket } from '../hooks/useSocket';
@@ -61,9 +65,11 @@ const SessionRow = React.memo(function SessionRow({ session, partnerName, onPres
   );
 });
 
-const MessageRow = React.memo(function MessageRow({ msg, isMe }: {
+const MessageRow = React.memo(function MessageRow({ msg, isMe, onLongPress }: {
   msg: ChatMessage;
   isMe: boolean;
+  /** UGC moderation: others' messages only (Report / Block). Stable from the parent. */
+  onLongPress?: (msg: ChatMessage) => void;
 }) {
   return (
     <View style={[{ flexDirection: 'row' }, isMe ? { justifyContent: 'flex-end' } : null]}>
@@ -72,7 +78,14 @@ const MessageRow = React.memo(function MessageRow({ msg, isMe }: {
           <Text style={[s.avatarText, { fontSize: 9 }]}>{initial(msg.sender.name)}</Text>
         </View>
       )}
-      <View style={[s.bubble, isMe ? s.bubbleMe : s.bubbleThem]}>
+      {/* Was a plain View: a received 1:1 message had no long-press, so it
+          could not be reported. */}
+      <Pressable
+        onLongPress={!isMe && onLongPress ? () => onLongPress(msg) : undefined}
+        delayLongPress={400}
+        style={[s.bubble, isMe ? s.bubbleMe : s.bubbleThem]}
+        accessibilityHint={!isMe && onLongPress ? 'Long press for options' : undefined}
+      >
         <Text style={[s.bubbleText, { color: isMe ? '#fff' : colors.ink }]}>{msg.content}</Text>
         <Text style={[
           s.bubbleTime,
@@ -80,7 +93,7 @@ const MessageRow = React.memo(function MessageRow({ msg, isMe }: {
         ]}>
           {timeStr(msg.createdAt)}
         </Text>
-      </View>
+      </Pressable>
     </View>
   );
 });
@@ -98,6 +111,16 @@ export default function ChatEmbedded() {
   // D9: why the session list is empty, when it is because the load failed.
   const [sessionsError, setSessionsError] = useState<{ message: string; forbidden: boolean } | null>(null);
   const flatRef = useRef<FlatList>(null);
+  // UGC moderation (all hooks above the `if (!active)` early return): the
+  // Report / Block sheet target, the block list (a blocked partner gets a
+  // banner instead of the composer), and the last text sent, so a send the
+  // server refuses (the partner blocked us) can put the text back — `send`
+  // clears the box right after the emit, before any answer arrives.
+  const [moderationTarget, setModerationTarget] = useState<ModerationTarget | null>(null);
+  const blockedIds = useBlockedIds();
+  const [unblocking, setUnblocking] = useState(false);
+  const lastSentRef = useRef<{ sessionId: string; text: string } | null>(null);
+  useEffect(() => { loadBlocks(); }, []);
 
   // user?.id is passed so the per-user unread entry can be read out of the
   // server's unreadCount map (it used to become NaN and no badge rendered).
@@ -121,6 +144,11 @@ export default function ChatEmbedded() {
     const unsub = socket.onMessage((msg: any) => {
       const sid = msg.session || msg.sessionId;
       if (sid !== active?.id) return;
+      // UGC moderation: my own message came back, so the send went through and
+      // there is nothing to restore any more.
+      if (lastSentRef.current?.sessionId === sid && String(msg.sender?._id || msg.sender?.id || '') === user?.id) {
+        lastSentRef.current = null;
+      }
       setMessages(prev => [...prev, {
         id: String(msg._id || msg.id || Date.now()),
         sender: { id: String(msg.sender?._id || ''), name: msg.sender?.name || '', role: msg.sender?.role || '' },
@@ -135,7 +163,7 @@ export default function ChatEmbedded() {
       setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 100);
     });
     return unsub;
-  }, [active?.id, socket.onMessage, socket.markRead, socket.ready]);
+  }, [active?.id, socket.onMessage, socket.markRead, socket.ready, user?.id]);
 
   // useCallback matters here: this is the onPress handed to every memoised
   // SessionRow. As a plain function it was rebuilt on each render, changing the
@@ -143,6 +171,43 @@ export default function ChatEmbedded() {
   // previous chat" behaviour without putting `active` in the dependency list.
   const activeIdRef = useRef<string | null>(null);
   useEffect(() => { activeIdRef.current = active?.id ?? null; }, [active?.id]);
+
+  // UGC moderation: two server events with no listener before, on the raw
+  // socket ref so useSocket.ts stays untouched.
+  //  - chat_send_rejected: the server refused the send (block either way, or
+  //    an inactive participant). Previously the only signal was a generic
+  //    `error` nobody listened to, so the message just vanished. A fixed
+  //    Hinglish line (the server's English text is for older clients), and the
+  //    text comes back unless the user already typed something new.
+  //  - chat_message_deleted: an admin removed a message; drop it from the
+  //    open thread.
+  useEffect(() => {
+    const s = socket.socket.current;
+    if (!s) return;
+    const onRejected = (data: { sessionId?: string }) => {
+      const sid = data?.sessionId ? String(data.sessionId) : '';
+      if (!sid || sid !== activeIdRef.current) return;
+      toast.error('Yeh conversation available nahi hai. Message nahi gaya.');
+      const last = lastSentRef.current;
+      if (last && last.sessionId === sid) {
+        setText(prev => (prev ? prev : last.text));
+        lastSentRef.current = null;
+      }
+    };
+    const onDeleted = (data: { sessionId?: string; messageId?: string }) => {
+      const sid = data?.sessionId ? String(data.sessionId) : '';
+      if (!sid || sid !== activeIdRef.current || !data?.messageId) return;
+      const mid = String(data.messageId);
+      setMessages(prev => prev.filter(m => m.id !== mid));
+    };
+    s.on('chat_send_rejected', onRejected);
+    s.on('chat_message_deleted', onDeleted);
+    return () => {
+      s.off('chat_send_rejected', onRejected);
+      s.off('chat_message_deleted', onDeleted);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socket.ready]);
 
   // Set synchronously on open (activeIdRef only follows after a render). A slow
   // getMessages for a chat the user already left used to land last and put the
@@ -207,6 +272,9 @@ export default function ChatEmbedded() {
     socket.leaveChat(active.id);
     setActive(null);
     setMessages([]);
+    // UGC moderation: both belong to the thread being left.
+    lastSentRef.current = null;
+    setModerationTarget(null);
   };
   const closeRef = useRef(closeThread);
   closeRef.current = closeThread;
@@ -227,6 +295,8 @@ export default function ChatEmbedded() {
       return;
     }
     socket.sendMessage({ sessionId: active.id, content: text.trim() });
+    // UGC moderation: remembered so chat_send_rejected can restore it.
+    lastSentRef.current = { sessionId: active.id, text: text.trim() };
     setText('');
   };
 
@@ -247,12 +317,38 @@ export default function ChatEmbedded() {
 
   // The composer's `text` state lives in this component, so before memoisation
   // every keystroke re-rendered every message bubble in the thread.
+  // UGC moderation: long-press on a received message → Report / Block. Stable
+  // so the memoised rows keep bailing out.
+  const handleMessageLongPress = useCallback((msg: ChatMessage) => {
+    const sid = activeIdRef.current;
+    if (!sid) return;
+    setModerationTarget({
+      kind: 'chat_message', messageId: msg.id, sessionId: sid, messageType: msg.messageType,
+      senderId: msg.sender.id, senderName: msg.sender.name, senderRole: msg.sender.role, mode: 'menu',
+    });
+  }, []);
+
   const renderMessage = useCallback(
     ({ item: msg }: { item: ChatMessage }) => (
-      <MessageRow msg={msg} isMe={msg.sender.id === user?.id} />
+      <MessageRow msg={msg} isMe={msg.sender.id === user?.id} onLongPress={handleMessageLongPress} />
     ),
-    [user?.id]
+    [user?.id, handleMessageLongPress]
   );
+
+  // UGC moderation: the composer banner's Unblock. Not inside a Modal, so the
+  // toast is visible; never a silent catch.
+  const handleBannerUnblock = useCallback(async (partnerId: string, partnerName: string) => {
+    if (unblocking) return;
+    setUnblocking(true);
+    try {
+      await unblockUser(partnerId);
+      toast.success(`${partnerName} ko unblock kar diya`);
+    } catch (e) {
+      toast.error(blockErrorMessage(e, 'unblock'));
+    } finally {
+      setUnblocking(false);
+    }
+  }, [unblocking, toast]);
 
   if (!active) {
     return (
@@ -298,6 +394,18 @@ export default function ChatEmbedded() {
         </Pressable>
         <View style={s.avatar}><Text style={s.avatarText}>{initial(partner?.name || '')}</Text></View>
         <Text style={s.name}>{partner?.name || 'Unknown'}</Text>
+        {/* UGC moderation: Report / Block the partner (no entry existed). */}
+        {!!partner?.id && (
+          <Pressable
+            onPress={() => setModerationTarget({ kind: 'user', userId: partner.id, name: partner.name || 'User', role: partner.role, mode: 'menu' })}
+            style={{ padding: 4 }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`More options for ${partner.name || 'user'}`}
+          >
+            <MoreVertical size={18} color={colors.muted2} />
+          </Pressable>
+        )}
       </View>
       {loadingMsgs ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : (
         <FlatList
@@ -309,6 +417,24 @@ export default function ChatEmbedded() {
           renderItem={renderMessage}
         />
       )}
+      {/* UGC moderation: a partner I blocked gets a banner instead of the
+          composer, so the send path (which the server would refuse) is never
+          reached. */}
+      {partner?.id && blockedIds.has(partner.id) ? (
+        <View style={s.blockedBanner}>
+          <Text style={s.blockedText} accessibilityLiveRegion="polite">Aapne {partner.name || 'is user'} ko block kiya hai.</Text>
+          <Pressable
+            onPress={() => handleBannerUnblock(partner.id, partner.name || 'User')}
+            disabled={unblocking}
+            style={[s.retryBtn, { marginTop: 0 }, unblocking && { opacity: 0.5 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Unblock ${partner.name || 'user'}`}
+            accessibilityState={{ disabled: unblocking, busy: unblocking }}
+          >
+            {unblocking ? <ActivityIndicator size="small" color={colors.brand} /> : <Text style={s.retryText}>Unblock</Text>}
+          </Pressable>
+        </View>
+      ) : (
       <View style={{ flexDirection: 'row', gap: 8, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line }}>
         <TextInput value={text} onChangeText={setText} placeholder="Message..." placeholderTextColor={colors.muted}
           style={{ flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 13, color: colors.ink, backgroundColor: colors.cream }}
@@ -317,6 +443,9 @@ export default function ChatEmbedded() {
           <Send size={16} color="#fff" />
         </Pressable>
       </View>
+      )}
+      {/* UGC moderation: one Report / Block sheet for the thread; cleared in closeThread. */}
+      <ModerationSheet target={moderationTarget} onClose={() => setModerationTarget(null)} />
     </KeyboardAvoidingView>
   );
 }
@@ -342,5 +471,7 @@ const s = StyleSheet.create({
   lastMsg: { fontSize: 11, color: colors.muted2, marginTop: 2 },
   badge: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   badgeText: { fontSize: 9, fontWeight: '700', color: '#fff' },
+  blockedBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line },
+  blockedText: { flex: 1, fontSize: 12.5, color: colors.muted2 },
   threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
 });
