@@ -4,7 +4,8 @@ import {
   StyleSheet, ActivityIndicator, Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LogOut, Save, Edit3, Star, Calendar, Shield } from '../../src/icons';
+import { useRouter } from 'expo-router';
+import { LogOut, Save, Edit3, Star, Calendar, Shield, CreditCard, ChevronRight } from '../../src/icons';
 import { useAuth } from '../../src/lib/authContext';
 import { usersApi, analyticsApi } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
@@ -24,6 +25,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, setUser, logout } = useAuth();
   const toast = useToast();
+  const router = useRouter();
 
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
@@ -209,6 +211,20 @@ export default function ProfileScreen() {
             </View>
           ))}
         </View>
+
+        {/* Visiting card entry. Also reachable from the sidebar's My Card item. */}
+        <Pressable
+          onPress={() => router.push('/(dashboard)/my-card' as any)}
+          accessibilityRole="button"
+          style={s.linkCard}
+        >
+          <View style={s.linkIcon}><CreditCard size={18} color={colors.brand} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.linkTitle}>My Visiting Card</Text>
+            <Text style={s.linkSub}>Share karo, QR, vCard</Text>
+          </View>
+          <ChevronRight size={18} color={colors.muted} />
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -258,4 +274,10 @@ const s = StyleSheet.create({
   detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
   detailLabel: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   detailValue: { fontSize: 12, fontWeight: '700', color: colors.ink, maxWidth: '60%' },
+
+  // My Card row
+  linkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 14 },
+  linkIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
+  linkTitle: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  linkSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
 });

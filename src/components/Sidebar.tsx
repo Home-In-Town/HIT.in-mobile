@@ -16,7 +16,7 @@ import { usePathname, useRouter } from 'expo-router';
 import {
   LayoutDashboard, Building2, BarChart3, ShoppingBag,
   Users, Briefcase, Bell, User, Building, LogOut,
-  X, Shield, Settings,
+  X, Shield, Settings, CreditCard,
 } from '../icons';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
@@ -67,6 +67,7 @@ const NAV_ITEMS: NavItem[] = [
   // GET /users and PUT /users/:id/role.
   { label: 'Role Distribution', route: '/(dashboard)/admin-users', icon: Shield,       roles: ['admin'] },
   { label: 'Field Check-in', route: '/(dashboard)/field',         icon: Briefcase,       roles: ['employee'] },
+  { label: 'My Card',        route: '/(dashboard)/my-card',       icon: CreditCard,      roles: ['*'] },
   { label: 'Notifications',  route: '/(dashboard)/notifications', icon: Bell,            roles: ['*'] },
   { label: 'Profile',        route: '/(dashboard)/profile',       icon: User,            roles: ['*'] },
 ];

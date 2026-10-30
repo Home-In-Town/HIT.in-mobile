@@ -91,6 +91,7 @@ function DashboardShell() {
         <Stack.Screen name="archive" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="profile" />
+        <Stack.Screen name="my-card" />
         <Stack.Screen name="settings" />
       </Stack>
 
