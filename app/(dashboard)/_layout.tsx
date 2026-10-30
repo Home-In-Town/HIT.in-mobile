@@ -92,6 +92,8 @@ function DashboardShell() {
         <Stack.Screen name="notifications" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="my-card" />
+        <Stack.Screen name="quotations" />
+        <Stack.Screen name="quotation-new" />
         <Stack.Screen name="settings" />
       </Stack>
 

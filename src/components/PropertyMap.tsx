@@ -740,6 +740,10 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
               autoOpenProjectId={joinProjectId}
               onAutoJoinFailed={() => setJoinProjectId(null)}
               onRoomOpenChange={handleThreadRoomOpenChange}
+              // "Quotation banao" in the thread's property sheet pushes a route.
+              // This Modal is native and full-screen, so the pushed screen would
+              // open underneath it and the tap would look dead; close it first.
+              onBeforeNavigate={() => setJoinProjectId(null)}
               hideThreadBack
               topInset={0}
             />

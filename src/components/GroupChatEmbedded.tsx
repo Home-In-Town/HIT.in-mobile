@@ -13,7 +13,7 @@ import {
   TextInput, KeyboardAvoidingView, Platform, Modal, ScrollView, Switch, Alert, Share,
   BackHandler,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -212,7 +212,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate }: {
   onRoomOpenChange?: (open: boolean) => void;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
@@ -257,10 +257,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // showing — the error toast has already been raised, and the host should get
   // out of the way rather than fall back to this component's room list.
   onAutoJoinFailed?: () => void;
+  // Called right before this component pushes another route (Quotation banao).
+  // A host that renders it inside its own full-screen Modal (PropertyMap) must
+  // close that Modal here, or the pushed screen opens underneath it.
+  onBeforeNavigate?: () => void;
 }) {
   const { user } = useAuth();
   const toast = useToast();
   const socket = useSocket();
+  const router = useRouter();
 
   const [myRooms, setMyRooms] = useState<GroupRoom[]>([]);
   const [discoverRooms, setDiscoverRooms] = useState<GroupRoom[]>([]);
@@ -4546,6 +4551,26 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   >
                     <Users size={18} color={colors.brand} />
                     <Text style={pd.actionLabel}>{vpRoom ? 'View Group' : 'Join Group'}</Text>
+                  </Pressable>
+                )}
+
+                {/* Quotation for this property. Unlike the group row it is also
+                    shown when this property's room is the one on screen. The
+                    sheet and the host's Modal (onBeforeNavigate) are closed first,
+                    for the same reason as above: otherwise the wizard opens
+                    underneath them. */}
+                {!!vpPid && (
+                  <Pressable
+                    style={pd.actionRow}
+                    onPress={() => {
+                      handleClosePropertyDetail();
+                      onBeforeNavigate?.();
+                      router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: vpPid } } as any);
+                    }}
+                    accessibilityRole="button"
+                  >
+                    <FileText size={18} color={colors.brand} />
+                    <Text style={pd.actionLabel}>Quotation banao</Text>
                   </Pressable>
                 )}
 

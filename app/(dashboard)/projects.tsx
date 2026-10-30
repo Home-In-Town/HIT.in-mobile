@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Building2, Plus, Search,
   Pencil, LayoutTemplate, BarChart3, Link as LinkIcon, ExternalLink, Trash2, X, UserPlus,
-  Users, UserMinus,
+  Users, UserMinus, FileText,
 } from '../../src/icons';
 import { useRouter } from 'expo-router';
 import { projectsApiExtended, Project, MarketplaceListing } from '../../src/lib/api';
@@ -55,13 +55,14 @@ function projectToListing(p: Project): MarketplaceListing {
 // every other row worked (the others open a native Alert or leave the app, so
 // this was the screen's only modal-from-modal path). Both bodies now live inside
 // one host Modal in ProjectsScreen and simply swap in place.
-function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
+function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics, onQuotation, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
   project: Project;
   user: { role?: string } | null;
   onClose: () => void;
   onEdit: (p: Project) => void;
   onLayout: (p: Project) => void;
   onAnalytics: (p: Project) => void;
+  onQuotation: (p: Project) => void;
   onCopyLink: (p: Project) => void;
   onVisit: (p: Project) => void;
   onDelete: (p: Project) => void;
@@ -119,6 +120,8 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
     { key: 'edit', label: 'Edit Details', icon: <Pencil size={17} color={colors.ink} />, onPress: () => onEdit(project), show: true },
     { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={17} color={colors.ink} />, onPress: () => onLayout(project), show: true },
     { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={17} color={colors.ink} />, onPress: () => onAnalytics(project), show: !!project.isPublished },
+    // Shown for drafts too: a quotation can be prepared before the project is published.
+    { key: 'quotation', label: 'Create Quotation', icon: <FileText size={17} color={colors.ink} />, onPress: () => onQuotation(project), show: true },
     { key: 'assign-captain', label: captainName ? `Captain: ${captainName} · Change` : 'Assign Captain', icon: <UserPlus size={17} color={colors.ink} />, onPress: () => onAssignCaptain(project), show: isAdmin },
     // Co-captains are a LIST, not a single slot, so this row manages the list
     // (add + remove) instead of picking one person. Icon is `Users` rather than
@@ -593,6 +596,10 @@ export default function ProjectsScreen() {
   const handleEdit = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/edit`); };
   const handleLayout = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/layout-editor`); };
   const handleAnalytics = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/analytics/${p.id}`); };
+  const handleQuotation = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: p.id } } as any);
+  };
   const handleVisit = async (p: Project) => {
     setMenuProject(null);
     const url = visitUrlOf(p);
@@ -894,6 +901,7 @@ export default function ProjectsScreen() {
                 onEdit={handleEdit}
                 onLayout={handleLayout}
                 onAnalytics={handleAnalytics}
+                onQuotation={handleQuotation}
                 onCopyLink={handleCopyLink}
                 onVisit={handleVisit}
                 onDelete={handleDelete}
