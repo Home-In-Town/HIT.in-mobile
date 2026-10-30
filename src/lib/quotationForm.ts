@@ -11,7 +11,7 @@
 //
 // No React Native / Expo import (the api import is types only), so it runs
 // under jest's node environment.
-import type { QuotationRequiredKey, QuotationSettings, QuotationSettingsPatch } from './api';
+import type { CreateQuotationInput, QuotationRequiredKey, QuotationSettings, QuotationSettingsPatch } from './api';
 
 export type NumberParse = { ok: true; value: number | null } | { ok: false };
 
@@ -257,6 +257,65 @@ export function buildOverrides(form: QuotationFormInput, ctx: BuildOverridesCont
     }
   }
   return result;
+}
+
+export interface CreateBodyInput {
+  projectId: string;
+  /** readiness.unit: a flat is selected, so bhk / unitLabel / floor come from it server-side. */
+  unit: { id: string } | null;
+  /** BHK path only (no flat selected). */
+  bhk: string;
+  unitLabel: string;
+  /** Parsed floor box; null when blank. BHK path only. */
+  floor: number | null;
+  /** buildOverrides() result. */
+  built: Pick<BuildOverridesResult, 'overrides' | 'carpetSqFt'>;
+  /** readiness.carpet.sqft: the carpet the project already resolves for this flat / BHK. */
+  projectCarpetSqFt: number | null | undefined;
+  /** The PLC switch, only meaningful when the project has a PLC rate. */
+  applyPlc: boolean;
+  discount: DiscountParse;
+  paymentPlan: string | null | undefined;
+  remarks: string;
+  buyerName: string;
+  buyerPhone: string;
+  /** readiness.canEditSettings */
+  canEditSettings: boolean;
+  /** The "Project mein save karo" switch. */
+  saveSwitch: boolean;
+}
+
+/**
+ * The POST /quotations body (HIT_Backend controllers/quotationController.js
+ * create()). Lifted unchanged out of the wizard's onCreate, where these rules
+ * were inline and untested; the key order is kept so the JSON is identical.
+ */
+export function buildCreateBody(i: CreateBodyInput): CreateQuotationInput {
+  const { built } = i;
+  // The server 403s saveToProject from a non-editor, so the switch only counts for one.
+  const saveToProject = i.canEditSettings && i.saveSwitch;
+  const body: CreateQuotationInput = { projectId: i.projectId, buyer: { name: i.buyerName.trim() } };
+  if (i.buyerPhone.trim()) body.buyer.phone = i.buyerPhone.trim();
+  if (i.unit) {
+    body.unitId = i.unit.id;
+  } else {
+    if (i.bhk.trim()) body.bhk = i.bhk.trim();
+    if (i.unitLabel.trim()) body.unitLabel = i.unitLabel.trim();
+    if (i.floor !== null) body.floor = i.floor;
+  }
+  // The prefilled default is not re-sent: the server resolves the same value,
+  // and with saveToProject a re-sent flat carpet would become a per-flat override.
+  if (built.carpetSqFt !== undefined && built.carpetSqFt !== i.projectCarpetSqFt) body.carpetSqFt = built.carpetSqFt;
+  if (i.applyPlc) body.applyPlc = true;
+  // 2=b: a blank or 0 discount box omits the key, so no discount line at all.
+  if (i.discount.ok && i.discount.value !== null) body.discount = i.discount.value;
+  const plan = (i.paymentPlan || '').trim();
+  if (plan) body.paymentPlan = plan;
+  if (i.remarks.trim()) body.remarks = i.remarks.trim();
+  const hasOverrides = Object.keys(built.overrides).length > 0;
+  if (hasOverrides) body.overrides = built.overrides;
+  if (saveToProject && (hasOverrides || body.carpetSqFt !== undefined)) body.saveToProject = true;
+  return body;
 }
 
 /** Backend create handler's buyer phone regex (after trim). Blank is allowed by the caller. */

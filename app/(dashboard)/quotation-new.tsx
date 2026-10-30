@@ -25,7 +25,7 @@ import {
 import { useAuth } from '../../src/lib/authContext';
 import { registerHardwareBack } from '../../src/lib/backGate';
 import {
-  buildOverrides, discountFromInput, effectiveSettings, isValidBuyerPhone, normBhk,
+  buildCreateBody, buildOverrides, discountFromInput, effectiveSettings, isValidBuyerPhone, normBhk,
   parseNumberInput, requiredStillMissing, QuotationFormInput, TEXT_LIMITS,
 } from '../../src/lib/quotationForm';
 import { calculateQuotation, QuotationCalcSettings } from '../../src/lib/quotationCalc';
@@ -44,6 +44,7 @@ const REQUIRED_KEYS: QuotationRequiredKey[] = ['ratePerSqFt', 'carpetSqFt', 'gst
 
 const NOT_LIVE = 'Quotation feature abhi server pe live nahi hai';
 const REQUEST_429 = 'Request pehle hi bheji ja chuki hai. 1 ghante baad dobara bhej sakte ho.';
+const SERVER_MISSING = 'Quotation banane ke liye ye bharna zaroori hai';
 const PREVIEW_ERROR = 'Preview ke liye rate aur carpet area chahiye';
 
 type FormKey = keyof QuotationFormInput;
@@ -155,6 +156,8 @@ export default function QuotationNewScreen() {
   const [reloadTick, setReloadTick] = useState(0);
   const reqRef = useRef(0);
   const bhkTypingRef = useRef(false);
+  // Set by the 422 path: the next readiness load must not overwrite a typed carpet.
+  const keepTypedRef = useRef(false);
 
   // ── Step 2 ──
   const [form, setForm] = useState<QuotationFormInput>({});
@@ -211,9 +214,12 @@ export default function QuotationNewScreen() {
       setR(res);
       setReadyKey(selKey(uid, uid ? '' : b));
       // Carpet is per flat / BHK (2=c), so it is re-prefilled on every selection.
+      // The 422 reload is the same selection, so a carpet the user typed stays.
+      const keepTyped = keepTypedRef.current;
+      keepTypedRef.current = false;
       setForm(f => ({
         ...f,
-        carpetSqFt: res.carpet?.sqft != null ? String(res.carpet.sqft) : '',
+        carpetSqFt: keepTyped && f.carpetSqFt?.trim() ? f.carpetSqFt : res.carpet?.sqft != null ? String(res.carpet.sqft) : '',
         paymentPlan: f.paymentPlan?.trim() ? f.paymentPlan : (res.settings?.defaultPaymentPlan || ''),
       }));
     } catch (e: any) {
@@ -378,27 +384,24 @@ export default function QuotationNewScreen() {
 
   const onCreate = async () => {
     if (!r || !built || !projectId || creating) return;
-    const body: CreateQuotationInput = { projectId, buyer: { name: buyerName.trim() } };
-    if (buyerPhone.trim()) body.buyer.phone = buyerPhone.trim();
-    if (r.unit) {
-      body.unitId = r.unit.id;
-    } else {
-      if (bhk.trim()) body.bhk = bhk.trim();
-      if (unitLabel.trim()) body.unitLabel = unitLabel.trim();
-      if (floorNum !== null) body.floor = floorNum;
-    }
-    // The prefilled default is not re-sent: the server resolves the same value,
-    // and with saveToProject a re-sent flat carpet would become a per-flat override.
-    if (built.carpetSqFt !== undefined && built.carpetSqFt !== r.carpet?.sqft) body.carpetSqFt = built.carpetSqFt;
-    if (plcShown && applyPlc) body.applyPlc = true;
-    // 2=b: a blank or 0 discount box omits the key, so no discount line at all.
-    if (discount.ok && discount.value !== null) body.discount = discount.value;
-    const plan = (form.paymentPlan || '').trim();
-    if (plan) body.paymentPlan = plan;
-    if (remarks.trim()) body.remarks = remarks.trim();
-    const hasOverrides = Object.keys(built.overrides).length > 0;
-    if (hasOverrides) body.overrides = built.overrides;
-    if (saveToProject && (hasOverrides || body.carpetSqFt !== undefined)) body.saveToProject = true;
+    // The body rules live in buildCreateBody (unit-tested); they were inline here.
+    const body: CreateQuotationInput = buildCreateBody({
+      projectId,
+      unit: r.unit,
+      bhk,
+      unitLabel,
+      floor: floorNum,
+      built,
+      projectCarpetSqFt: r.carpet?.sqft,
+      applyPlc: plcShown && applyPlc,
+      discount,
+      paymentPlan: form.paymentPlan,
+      remarks,
+      buyerName,
+      buyerPhone,
+      canEditSettings: canEdit,
+      saveSwitch,
+    });
 
     setCreating(true);
     try {
@@ -409,7 +412,17 @@ export default function QuotationNewScreen() {
       if (e instanceof ApiError && e.status === 422) {
         const miss: QuotationRequiredKey[] = Array.isArray(e.data?.missing)
           ? e.data.missing.filter((k: any) => REQUIRED_KEYS.includes(k)) : [];
+        // Before, this only set `forced` and went to step 2 on the old
+        // readiness. A 422 here means the project changed after readiness
+        // loaded (e.g. the builder cleared a value), so the stale settings
+        // still "had" the key, stillMissing stayed empty, Next stayed enabled
+        // and the same body got the same 422 again. Reload readiness so the
+        // preview and the missing check use what the server sees, keep what
+        // the user typed, open the form, and mark the keys until filled.
         setForced(miss);
+        setChoice('self');
+        keepTypedRef.current = true;
+        setReloadTick(t => t + 1);
         setStep(2);
         toast.show('Kuch zaroori details baaki hain', 'error');
       } else if (e instanceof ApiError && e.status === 409) {
@@ -592,6 +605,11 @@ export default function QuotationNewScreen() {
     );
   };
 
+  // A key the server's 422 named is shown in red until the user fills it;
+  // stillMissing drops it as soon as the typed (or reloaded) value counts.
+  const serverMissingError = (k: QuotationRequiredKey) =>
+    forced.includes(k) && stillMissing.includes(k) ? SERVER_MISSING : undefined;
+
   const renderForm = () => {
     if (!r) return null;
     const missingFields = required.filter(k => k !== 'carpetSqFt');
@@ -604,7 +622,7 @@ export default function QuotationNewScreen() {
           onChange={t => setField('carpetSqFt', t)}
           placeholder={required.includes('carpetSqFt') ? 'Zaroori' : r.carpet?.sqft != null ? `Abhi: ${formatIndianNumber(r.carpet.sqft)}` : undefined}
           numeric
-          error={built?.errors.carpetSqFt}
+          error={built?.errors.carpetSqFt ?? serverMissingError('carpetSqFt')}
           hint={carpetHint}
         />
         {missingFields.map(k => (
@@ -615,7 +633,7 @@ export default function QuotationNewScreen() {
             onChange={t => setField(k, t)}
             placeholder="Zaroori"
             numeric
-            error={built?.errors[k]}
+            error={built?.errors[k] ?? serverMissingError(k)}
           />
         ))}
 
