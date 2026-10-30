@@ -1057,6 +1057,309 @@ export const usersApi = {
   },
 };
 
+// ── Visiting card ───────────────────────────────────────────
+// HIT_Backend controllers/cardController.js (be5a995). The public page lives
+// at homeintown.in/card/<code> and only shows once `published` is true.
+export type CardTemplate = 'classic' | 'dark' | 'minimal';
+
+export interface VisitingCardData {
+  code: string | null;
+  published: boolean;
+  template: CardTemplate;
+  name: string;
+  phone: string;
+  email: string | null;
+  companyName: string | null;
+  designation: string | null;
+  website: string | null;
+  reraAgentNo: string | null;
+  social: { instagram: string | null; facebook: string | null; youtube: string | null };
+  photoUrl: string | null;
+  logoUrl: string | null;
+  address: { line: string | null; city: string | null; state: string | null; pinCode: string | null };
+  verified: boolean;
+  role: string;
+}
+
+/** Only the keys present are changed; empty string or null clears a field. */
+export interface VisitingCardPatch {
+  designation?: string | null;
+  companyName?: string | null;
+  reraAgentNo?: string | null;
+  website?: string | null;
+  social?: Partial<Record<'instagram' | 'facebook' | 'youtube', string | null>>;
+  address?: Partial<Record<'line' | 'city' | 'state' | 'pinCode', string | null>>;
+  template?: CardTemplate;
+  published?: boolean;
+}
+
+export const cardApi = {
+  // First call creates the card code server-side.
+  async getMine(): Promise<VisitingCardData> {
+    const r = await fetch(`${API_URL}/users/me/card`, { headers: await authHeaders() });
+    const data = await handleResponse<any>(r);
+    return data?.card;
+  },
+
+  async update(patch: VisitingCardPatch): Promise<VisitingCardData> {
+    const r = await fetch(`${API_URL}/users/me/card`, {
+      method: 'PATCH',
+      headers: await authHeaders(),
+      body: JSON.stringify(patch),
+    });
+    const data = await handleResponse<any>(r);
+    return data?.card;
+  },
+};
+
+// ── Quotations ──────────────────────────────────────────────
+// HIT_Backend controllers/quotationController.js (be5a995). The totals are
+// always the server's; src/lib/quotationCalc.ts is only the live preview.
+export type QuotationRequiredKey = 'ratePerSqFt' | 'carpetSqFt' | 'gstPercent' | 'stampDutyPercent' | 'registrationCharge';
+export type QuotationOptionalKey =
+  | 'floorRise' | 'plcPerSqFt' | 'parkingCharge' | 'clubCharge' | 'maintenance'
+  | 'otherCharges' | 'paymentPlan' | 'termsText' | 'bankDetails';
+
+export interface QuotationSettings {
+  ratePerSqFt: number | null;
+  gstPercent: number | null;
+  stampDutyPercent: number | null;
+  registrationCharge: number | null;
+  floorRise?: { perSqFt: number | null; fromFloor: number | null } | null;
+  plcPerSqFt?: number | null;
+  parkingCharge?: number | null;
+  clubCharge?: number | null;
+  maintenance?: { perSqFt: number | null; months: number | null } | null;
+  otherCharges: { label: string; amount: number }[];
+  carpetAreaByBhk: { bhk: string; sqft: number }[];
+  defaultPaymentPlan: string | null;
+  validityDays: number;
+  termsText?: string | null;
+  bankDetails?: string | null;
+  updatedAt?: string;
+}
+
+/** A null value CLEARS the project's value (backend mergeSettings deletes on null). */
+export type QuotationSettingsPatch = Partial<Omit<QuotationSettings, 'otherCharges' | 'carpetAreaByBhk' | 'validityDays'>> & {
+  otherCharges?: { label: string; amount: number }[];
+  carpetAreaByBhk?: { bhk: string; sqft: number }[];
+  unitCarpetAreas?: { label: string; sqft: number }[];
+  validityDays?: number | null;
+};
+
+export interface QuotationFlat {
+  id: string;
+  label: string;
+  tower: string | null;
+  floor: number | null;
+  bhk: string | null;
+  status: UnitStatus;
+}
+
+export interface QuotationReadiness {
+  project: {
+    id: string;
+    projectName: string;
+    city: string | null;
+    location: string | null;
+    reraNumber: string | null;
+    status: string;
+    bhkOptions: string[];
+  };
+  unit: QuotationFlat | null;
+  flats: QuotationFlat[];
+  settings: QuotationSettings;
+  carpet: { sqft: number | null; source: 'unit' | 'bhk' | null };
+  missing: { required: QuotationRequiredKey[]; optional: QuotationOptionalKey[] };
+  canEditSettings: boolean;
+}
+
+export interface QuotationLine {
+  key: string;
+  label: string;
+  amount: number;
+}
+
+export interface QuotationTotals {
+  gross: number;
+  discount: number;
+  agreementValue: number;
+  gst: number;
+  stampDuty: number;
+  registration: number;
+  maintenance: number;
+  grandTotal: number;
+}
+
+export type QuotationStatus = 'sent' | 'accepted' | 'rejected' | 'cancelled';
+/** `expired` is derived server-side: a `sent` quotation past validUntil. */
+export type QuotationEffectiveStatus = QuotationStatus | 'expired';
+export type QuotationStatusFilter = QuotationEffectiveStatus;
+
+export interface Quotation {
+  id: string;
+  number: string;
+  project: string;
+  createdBy: string;
+  projectSnapshot: { projectName?: string; city?: string; location?: string; reraNumber?: string; builderName?: string | null };
+  unit: { unitId: string | null; label: string | null; tower: string | null; floor: number | null; bhk: string | null };
+  buyer: { name: string | null; phone: string | null };
+  sender: { name: string; phone: string; email: string | null; companyName: string | null; designation: string | null; logoUrl: string | null };
+  inputs: { carpetSqFt: number; carpetSource: 'input' | 'unit' | 'bhk' | null; ratePerSqFt: number; applyPlc: boolean; discount: number | null };
+  lines: QuotationLine[];
+  taxes: QuotationLine[];
+  totals: QuotationTotals;
+  notes: string[];
+  paymentPlan: string | null;
+  remarks: string | null;
+  termsText: string | null;
+  bankDetails: string | null;
+  validUntil: string;
+  status: QuotationStatus;
+  effectiveStatus: QuotationEffectiveStatus;
+  createdAt: string;
+}
+
+export interface QuotationListItem {
+  id: string;
+  number: string;
+  project: string;
+  projectSnapshot: Quotation['projectSnapshot'];
+  unit: Quotation['unit'];
+  buyer: Quotation['buyer'];
+  totals: { grandTotal: number };
+  status: QuotationStatus;
+  effectiveStatus: QuotationEffectiveStatus;
+  validUntil: string;
+  createdAt: string;
+}
+
+export interface CreateQuotationInput {
+  projectId: string;
+  unitId?: string;
+  bhk?: string;
+  unitLabel?: string;
+  floor?: number;
+  carpetSqFt?: number;
+  applyPlc?: boolean;
+  /** Omit (or null) for no discount: the server then adds no discount line. */
+  discount?: number | null;
+  buyer: { name?: string; phone?: string };
+  paymentPlan?: string;
+  remarks?: string;
+  overrides?: QuotationSettingsPatch;
+  saveToProject?: boolean;
+}
+
+// The server sends `id` (toQuotationView) but the raw `_id` and `project` as an
+// ObjectId string; normalise once here so screens only ever read `id`.
+export function toQuotation(raw: any): Quotation {
+  return {
+    ...raw,
+    id: String(raw?.id || raw?._id || ''),
+    project: String(raw?.project?._id || raw?.project || ''),
+    createdBy: String(raw?.createdBy?._id || raw?.createdBy || ''),
+    effectiveStatus: raw?.effectiveStatus || raw?.status,
+  };
+}
+
+export function toQuotationListItem(raw: any): QuotationListItem {
+  return {
+    id: String(raw?.id || raw?._id || ''),
+    number: raw?.number || '',
+    project: String(raw?.project?._id || raw?.project || ''),
+    projectSnapshot: raw?.projectSnapshot || {},
+    unit: raw?.unit || { unitId: null, label: null, tower: null, floor: null, bhk: null },
+    buyer: raw?.buyer || { name: null, phone: null },
+    totals: { grandTotal: Number(raw?.totals?.grandTotal ?? 0) },
+    status: raw?.status,
+    effectiveStatus: raw?.effectiveStatus || raw?.status,
+    validUntil: raw?.validUntil,
+    createdAt: raw?.createdAt,
+  };
+}
+
+export const quotationsApi = {
+  async readiness(projectId: string, q?: { unitId?: string; bhk?: string }): Promise<QuotationReadiness> {
+    const query = new URLSearchParams();
+    if (q?.unitId) query.set('unitId', q.unitId);
+    if (q?.bhk) query.set('bhk', q.bhk);
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    const r = await fetch(`${API_URL}/projects/${encodeURIComponent(projectId)}/quotation-readiness${qs}`, {
+      headers: await authHeaders(),
+    });
+    return handleResponse<QuotationReadiness>(r);
+  },
+
+  // Typed for completeness; the wizard saves through create({ saveToProject })
+  // so one tap is one request (no half-saved state).
+  async updateSettings(
+    projectId: string,
+    patch: QuotationSettingsPatch,
+  ): Promise<{ settings: QuotationSettings; unitCarpetAreas: { label: string; sqft: number }[] }> {
+    const r = await fetch(`${API_URL}/projects/${encodeURIComponent(projectId)}/quotation-settings`, {
+      method: 'PUT',
+      headers: await authHeaders(),
+      body: JSON.stringify(patch),
+    });
+    return handleResponse<any>(r);
+  },
+
+  // A 429 here is a business rule ("already asked within the hour"), not the
+  // rate limiter: handleResponse still rewrites the message, so the screen must
+  // check err.status === 429 and show its own copy.
+  async requestSettings(projectId: string, missing: string[]): Promise<{ sent: boolean; notified: number }> {
+    const r = await fetch(`${API_URL}/projects/${encodeURIComponent(projectId)}/quotation-settings/request`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify({ missing }),
+    });
+    return handleResponse<any>(r);
+  },
+
+  // 422 → ApiError with .data.missing (RequiredKey[]) for the wizard to ask.
+  async create(input: CreateQuotationInput): Promise<Quotation> {
+    const r = await fetch(`${API_URL}/quotations`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify(input),
+    });
+    const data = await handleResponse<any>(r);
+    return toQuotation(data?.quotation);
+  },
+
+  async list(p?: { status?: QuotationStatusFilter; page?: number }): Promise<{ quotations: QuotationListItem[]; page: number; hasMore: boolean }> {
+    const query = new URLSearchParams();
+    if (p?.status) query.set('status', p.status);
+    if (p?.page) query.set('page', String(p.page));
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    const r = await fetch(`${API_URL}/quotations${qs}`, { headers: await authHeaders() });
+    const data = await handleResponse<any>(r);
+    const rows: any[] = Array.isArray(data?.quotations) ? data.quotations : [];
+    return {
+      quotations: rows.filter((q) => q && typeof q === 'object').map(toQuotationListItem),
+      page: Number(data?.page ?? p?.page ?? 1),
+      hasMore: !!data?.hasMore,
+    };
+  },
+
+  async get(id: string): Promise<Quotation> {
+    const r = await fetch(`${API_URL}/quotations/${encodeURIComponent(id)}`, { headers: await authHeaders() });
+    const data = await handleResponse<any>(r);
+    return toQuotation(data?.quotation);
+  },
+
+  async updateStatus(id: string, status: QuotationStatus): Promise<Quotation> {
+    const r = await fetch(`${API_URL}/quotations/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      headers: await authHeaders(),
+      body: JSON.stringify({ status }),
+    });
+    const data = await handleResponse<any>(r);
+    return toQuotation(data?.quotation);
+  },
+};
+
 // ── Notifications ───────────────────────────────────────────
 export interface AppNotification {
   id: string;
