@@ -44,6 +44,7 @@ export { default as Download } from 'lucide-react-native/dist/esm/icons/download
 export { default as Edit3 } from 'lucide-react-native/dist/esm/icons/pen-line';
 export { default as ExternalLink } from 'lucide-react-native/dist/esm/icons/external-link';
 export { default as Eye } from 'lucide-react-native/dist/esm/icons/eye';
+export { default as EyeOff } from 'lucide-react-native/dist/esm/icons/eye-off';
 export { default as FileText } from 'lucide-react-native/dist/esm/icons/file-text';
 export { default as Film } from 'lucide-react-native/dist/esm/icons/film';
 export { default as Filter } from 'lucide-react-native/dist/esm/icons/filter';
@@ -51,6 +52,7 @@ export { default as Flame } from 'lucide-react-native/dist/esm/icons/flame';
 export { default as FolderOpen } from 'lucide-react-native/dist/esm/icons/folder-open';
 export { default as Globe } from 'lucide-react-native/dist/esm/icons/globe';
 export { default as GraduationCap } from 'lucide-react-native/dist/esm/icons/graduation-cap';
+export { default as HardHat } from 'lucide-react-native/dist/esm/icons/hard-hat';
 export { default as Hash } from 'lucide-react-native/dist/esm/icons/hash';
 export { default as HelpCircle } from 'lucide-react-native/dist/esm/icons/circle-help';
 export { default as Home } from 'lucide-react-native/dist/esm/icons/house';
