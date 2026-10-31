@@ -485,6 +485,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Intent chosen from the Sell/Buy/Rent quick-start, applied once AI is ready.
   const pendingAiIntentRef = useRef<'sell' | 'buy' | 'rent' | null>(null);
   const flatRef = useRef<FlatList>(null);
+  // True once the thread list has done its one scroll-to-end for the currently
+  // open room. Previous behaviour: the base thread's onContentSizeChange fired
+  // scrollToEnd on EVERY content-size change — including background `messages`
+  // updates (socket delivery, reconnect merge) that arrive while the AI Assist
+  // overlay sits on top, an off-screen scroll that added to the open-time
+  // flicker. New/sent messages already scroll explicitly via appendMessage and
+  // openRoom, so we now let onContentSizeChange scroll only on the first settle
+  // after a room opens (reset to false in openRoom).
+  const didInitialScrollRef = useRef(false);
 
   // AI Assist belongs to the AI Lead Matching room only — it is a private
   // slot-filling conversation, not a group feature. It must never run inside an
@@ -982,6 +991,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     setMessages([]);
     setLoadingMsgs(true);
     setPostMode('text');
+    // Allow the thread list one scroll-to-end for this freshly opened room; see
+    // didInitialScrollRef. Later background message updates no longer scroll.
+    didInitialScrollRef.current = false;
     socket.joinGroup(room.id);
 
     // Clear the unread badge locally straight away so the list is already
@@ -4160,7 +4172,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             data={threadMessages}
             keyExtractor={m => m.id}
             contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 12, gap: 12 }}
-            onContentSizeChange={() => flatRef.current?.scrollToEnd({ animated: false })}
+            // Scroll to the bottom only on the FIRST content settle after a room
+            // opens. Previous behaviour: this scrolled on every content-size
+            // change, so each background `messages` update (socket delivery,
+            // reconnect merge) snapped the hidden list to the end while the AI
+            // Assist overlay sat on top — an off-screen scroll that fed the
+            // open-time flicker. Genuine new/sent messages still scroll via
+            // appendMessage / openRoom, so nothing stops pinning to the bottom.
+            onContentSizeChange={() => {
+              if (didInitialScrollRef.current) return;
+              didInitialScrollRef.current = true;
+              flatRef.current?.scrollToEnd({ animated: false });
+            }}
             onScrollToIndexFailed={(info) => {
               // Avoid computing a negative offset when the message was deleted
               // between detail-sheet open and close (findIndex returns -1).
