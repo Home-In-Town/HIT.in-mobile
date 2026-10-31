@@ -6,7 +6,7 @@ import {
   View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Users, MessageSquare, BarChart2, X, Building2, Search, LucideIcon } from '../../src/icons';
+import { Users, MessageSquare, BarChart2, X, Building2, Search, UserSearch, LucideIcon } from '../../src/icons';
 import { leadMatchingApi } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
@@ -215,17 +215,14 @@ function SubTab({ label, Icon, active, onPress }: {
       accessibilityState={{ selected: active }}
       accessibilityLabel={label}
     >
-      {/* flexShrink: 0 so the icon keeps its box when the label needs to give
-          way — RN already defaults to 0, stated explicitly because the Text next
-          to it deliberately overrides that default. 13px matches AiActionPill. */}
-      <Icon size={13} color={active ? '#fff' : colors.muted2} style={hub.subTabIcon} />
-      {/* Clamp to one line. numberOfLines alone is not enough: RN defaults
-          flexShrink to 0 (unlike CSS), so the Text would be laid out at its
-          intrinsic width and overflow its cell instead of ellipsizing — visible on
-          a ~320dp screen or at a system font scale above 1.0, where the two panes
-          plus the two actions no longer fit side by side. hub.panePillText carries
-          flexShrink: 1 so the clamp can actually truncate. */}
-      <Text numberOfLines={1} style={[hub.panePillText, active && hub.panePillTextActive]}>{label}</Text>
+      {/* Icon-only pill (reference re-skin). The visible Text label was dropped
+          from the screen — these pills read as one compact icon set now — but the
+          label stays as the accessibilityLabel above so screen readers still
+          announce "Groups" / "Chats". Previously each pill rendered a 13px icon +
+          an ellipsizing Text; the label was the only thing that forced the
+          flexShrink/numberOfLines gymnastics, and with it gone the icon alone
+          sizes the pill. 17px matches AiActionPill's icon. */}
+      <Icon size={17} color={colors.brand} style={hub.subTabIcon} />
     </Pressable>
   );
 }
@@ -264,13 +261,17 @@ function AiActionPill({ label, Icon, fg, bg, border, count, onPress }: {
       accessibilityRole="button"
       accessibilityLabel={typeof count === 'number' && count > 0 ? `${label}, ${count}` : label}
     >
-      <Icon size={13} color={fg} />
-      <Text numberOfLines={1} style={[hub.aiPillText, { color: fg }]}>{label}</Text>
+      {/* Icon-only pill (reference re-skin), matching SubTab. The visible Text
+          label was dropped — the accessibilityLabel above still carries it (and
+          the count, so screen readers announce "Matching, 3"). */}
+      <Icon size={17} color={fg} />
       {/* `> 0` is deliberate. A `0` badge on a pill reads as a bug, and a null
           count means "not loaded / request failed", which must not render as
-          zero either — the sheet explains an empty or failed result honestly. */}
+          zero either — the sheet explains an empty or failed result honestly.
+          With the label gone the badge no longer sits inline after the text; it
+          is absolutely positioned on the pill's top-right corner instead. */}
       {typeof count === 'number' && count > 0 && (
-        <View style={hub.aiPillBadge}>
+        <View style={[hub.aiPillBadge, hub.aiPillBadgeCorner]}>
           <Text style={hub.aiPillBadgeText}>{count}</Text>
         </View>
       )}
@@ -300,9 +301,25 @@ export default function LeadMatchingHub({
   const [showLeads, setShowLeads] = useState(false);
   // Post / Matching triggers exposed by the embedded assistant group.
   const groupActionsRef = useRef<GroupActions | null>(null);
+  // An action requested from the Groups/Chats pane while the assistant pane was
+  // not yet mounted. Held here and run once the assistant publishes its triggers
+  // (handleActionsReady), so My Post / Matching work from any pane.
+  const pendingActionRef = useRef<'post' | 'matching' | null>(null);
+  // Search field of the Groups list. Hidden until the Groups-pane search pill is
+  // tapped; passed down to GroupChatEmbedded as `showSearch`.
+  const [showGroupSearch, setShowGroupSearch] = useState(false);
   // Stable identity so the child's onActionsReady effect doesn't re-run each render.
   const handleActionsReady = useCallback((a: GroupActions) => {
     groupActionsRef.current = a;
+    // My Post / Matching tapped from the Groups or Chats pane switched to the
+    // assistant pane first; the queued action runs once the assistant has
+    // published its triggers (this callback). The small delay lets the assistant
+    // finish its initial landing render before the action drives it.
+    const pending = pendingActionRef.current;
+    if (pending) {
+      pendingActionRef.current = null;
+      setTimeout(() => { if (pending === 'post') a.post(); else a.matching(); }, 450);
+    }
   }, []);
   // How many projects this user's requirements currently match, reported by the
   // assistant pane so the Matching pill can carry a number. `null` = not known
@@ -363,6 +380,20 @@ export default function LeadMatchingHub({
     { key: 'chats',  label: 'Chats',  icon: MessageSquare, active: tab === 'chats',  onPress: () => setTab('chats') },
   ];
 
+  // My Post / Matching from any pane: if the assistant pane is already open and
+  // its triggers are published, fire immediately; otherwise queue the action and
+  // switch to the assistant pane, where handleActionsReady runs it once ready.
+  // Keeps the two actions reachable from Groups / Chats without loosening the
+  // aiActionsVisible gate below.
+  const runAssistantAction = (kind: 'post' | 'matching') => {
+    if (tab === 'assistant' && groupActionsRef.current) {
+      if (kind === 'post') groupActionsRef.current.post(); else groupActionsRef.current.matching();
+      return;
+    }
+    pendingActionRef.current = kind;
+    setTab('assistant');
+  };
+
   // My Post / Matching are actions ON the AI Assist room, so they are shown only
   // while that room is the one open in the assistant pane.
   //
@@ -422,30 +453,53 @@ export default function LeadMatchingHub({
                 />
               ))}
             </View>
+            {/* My Post / Matching stay gated on the room-identity rule — they are
+                actions ON the AI Assist room and must not light up on a property
+                room (see aiActionsVisible). The Groups-pane Search pill below is
+                NOT part of that gate: it toggles the Groups list's own search
+                field, which has nothing to do with the assistant room, so it sits
+                outside and shows whenever the Groups pane is active. */}
             {aiActionsVisible && (
               <View style={hub.aiActions}>
                 <AiActionPill
                   label="My Post"
                   Icon={Building2}
-                  fg={colors.greenText}
-                  bg={colors.greenBg}
-                  border={colors.greenBorder}
-                  onPress={() => groupActionsRef.current?.post()}
+                  // Warm re-skin: navy icon on a cream fill with a peach outline,
+                  // replacing the old green "success" scheme — these are actions,
+                  // not status, so the meaning-green no longer applied.
+                  fg={colors.brand}
+                  bg={'#FFFDF9'}
+                  border={'#F3C79B'}
+                  onPress={() => runAssistantAction('post')}
                 />
                 <AiActionPill
                   label="Matching"
-                  Icon={Search}
+                  // UserSearch (reference) reads as "match me to people/projects"
+                  // better than the plain magnifier the pre-reskin pill used.
+                  Icon={UserSearch}
                   fg={colors.brand}
-                  bg={colors.brandTint}
-                  // 55 hex = 33% alpha, the softened brand border the pre-merge
-                  // pill used so it reads lighter than the Leads button.
-                  border={`${colors.brand}55`}
+                  bg={'#FFFDF9'}
+                  border={'#F3C79B'}
                   // Only this pill gets a count — My Post has no equivalent
                   // prefetched total.
                   count={matchCount}
-                  // Used to console.log the whole actions object on every tap,
-                  // which landed in release logcat; debug-only, removed.
-                  onPress={() => groupActionsRef.current?.matching()}
+                  onPress={() => runAssistantAction('matching')}
+                />
+              </View>
+            )}
+            {/* Groups-pane search toggle (reference). Only on the Groups pane,
+                where it shows / hides the group search field (showGroupSearch →
+                GroupChatEmbedded's showSearch). marginLeft:auto pushes it flush
+                right the same way the gated action group would. */}
+            {tab === 'groups' && (
+              <View style={[hub.aiActions, !aiActionsVisible && { marginLeft: 'auto' }]}>
+                <AiActionPill
+                  label="Search groups"
+                  Icon={Search}
+                  fg={colors.brand}
+                  bg={showGroupSearch ? '#FDE6CC' : '#FFFDF9'}
+                  border={showGroupSearch ? '#F3B684' : '#F3C79B'}
+                  onPress={() => setShowGroupSearch(v => !v)}
                 />
               </View>
             )}
@@ -472,6 +526,9 @@ export default function LeadMatchingHub({
             key="groups-pane"
             onRoomOpenChange={setGroupOpen}
             topInset={embedded ? 0 : insets.top}
+            // Driven by the Groups-pane search pill above; the field only appears
+            // when the user turns it on.
+            showSearch={showGroupSearch}
           />
         ) : (
           <GroupChatEmbedded
@@ -593,6 +650,9 @@ const hub = StyleSheet.create({
   // part of the label. flexShrink: 0 — the number must never be the thing that
   // ellipsizes.
   aiPillBadge: { minWidth: 16, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 999, backgroundColor: colors.brand, alignItems: 'center', flexShrink: 0 },
+  // With the label gone the badge no longer follows the text inline; it floats on
+  // the icon-only pill's top-right corner so a non-zero count is still visible.
+  aiPillBadgeCorner: { position: 'absolute', top: -5, right: 4 },
   aiPillBadgeText: { fontSize: 9, fontWeight: '800', color: '#fff' },
   leadsBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18, backgroundColor: colors.brandTint, borderWidth: 1, borderColor: colors.brand },
   leadsBtnText: { fontSize: 11.5, fontWeight: '800', color: colors.brand },

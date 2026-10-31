@@ -44,6 +44,7 @@ import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf,
 import UnitGrid from './units/UnitGrid';
 import UnitSetupForm, { UnitSetupDraft, draftFromSetup, draftToSetup, emptyUnitDraft } from './units/UnitSetupForm';
 import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftFromSetup, plotDraftToSetup } from './units/PlotSetupForm';
+import { PageBackdrop } from './AuthDecor';
 import RoomAvatar from './groupChat/RoomAvatar';
 import RoomSeparator from './groupChat/RoomSeparator';
 import GroupRow from './groupChat/GroupRow';
@@ -212,7 +213,12 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false }: {
+  // Group-list search field. Hidden by default; the hub's search icon turns it
+  // on. Previously the search box was always rendered in the list header (next
+  // to a "New" button); the reskin moves that control up to the hub's sub-row,
+  // so the field here only shows when the hub asks for it.
+  showSearch?: boolean;
   onRoomOpenChange?: (open: boolean) => void;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
@@ -286,6 +292,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [creating, setCreating] = useState(false);
   const [roomForm, setRoomForm] = useState({ name: '', city: '', location: '' });
   const [search, setSearch] = useState('');
+  // Closing the search field also clears its text, so a hidden query can never
+  // keep filtering the list behind the user's back.
+  useEffect(() => { if (!showSearch) setSearch(''); }, [showSearch]);
   // Active filter chip under the search bar. null = no chip, which is the
   // pre-chip behaviour (all three sections) — see GROUP_FILTERS above.
   const [groupFilter, setGroupFilter] = useState<GroupFilterKey>(null);
@@ -3481,41 +3490,43 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     return (
       <View style={{ flex: 1 }}>
-        {/* Header: always-visible search + New. The search used to be a magnifier
-            that expanded over the whole header, hiding the other actions while
-            typing, and a globe opened a duplicate Discover sheet. */}
-        {/* The header used to BE the search + New row. It is now a column, so the
-            filter chips can sit directly under the search field where they read
-            as narrowing that search rather than as unrelated header actions. */}
+        {/* Warm cream gradient + bottom wave + corner leaf behind the list
+            (reference). PageBackdrop is pointerEvents="none" and must be the
+            FIRST child so the header, chips and list sit above it. */}
+        <PageBackdrop />
+        {/* The header used to BE an always-visible search field next to a "New"
+            (create group) button. Two reskin changes:
+            1. The search field now only renders when the hub's search icon is on
+               (showSearch) — the hub owns that control in its sub-row, so a
+               permanent field here duplicated it.
+            2. The "New" button render was REMOVED per decision 6b. The
+               createGroup capability itself is intentionally left in place
+               (handleCreate, the Create <Modal>, and the "Create a group" button
+               in the empty state all still call setShowCreate(true)), so groups
+               can still be created — just not from this header. */}
         <View style={s.listHeaderWrap}>
-          <View style={s.listHeader}>
-            <View style={s.searchInline}>
-              <Search size={15} color={colors.muted} />
-              <TextInput
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search groups…"
-                placeholderTextColor={colors.muted}
-                style={s.searchInput}
-                onSubmitEditing={() => loadRooms(search)}
-                returnKeyType="search"
-              />
-              {!!search && (
-                <Pressable onPress={() => setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
-                  <X size={16} color={colors.muted2} />
-                </Pressable>
-              )}
+          {showSearch && (
+            <View style={s.listHeader}>
+              <View style={s.searchInline}>
+                <Search size={15} color={colors.muted} />
+                <TextInput
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search groups…"
+                  placeholderTextColor={colors.muted}
+                  style={s.searchInput}
+                  onSubmitEditing={() => loadRooms(search)}
+                  returnKeyType="search"
+                  autoFocus
+                />
+                {!!search && (
+                  <Pressable onPress={() => setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
+                    <X size={16} color={colors.muted2} />
+                  </Pressable>
+                )}
+              </View>
             </View>
-            <Pressable
-              onPress={() => setShowCreate(true)}
-              style={s.newBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Create a new group"
-            >
-              <Plus size={14} color={colors.brand} />
-              <Text style={s.newBtnText}>New</Text>
-            </Pressable>
-          </View>
+          )}
 
           {/* Single-select, and tapping the ACTIVE chip clears it. There is no
               "All" chip to go back to, so the chip itself has to be the way out —
