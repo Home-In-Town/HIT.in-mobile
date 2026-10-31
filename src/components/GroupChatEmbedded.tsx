@@ -28,11 +28,10 @@ import {
   Link as LinkIcon, FileText, QrCode, Image as ImageIcon, LogOut, Trash2,
   Search, MapPin, Check, Camera, Paperclip, Sparkles, Clock,
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
-  KeyRound, Tag as TagIcon, Home as HomeIcon, Target, ChevronRight,
+  KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight,
 } from '../icons';
 import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
-import { HeaderPhoto } from './AuthDecor';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
 import { postedListStorage, disappearStorage } from '../lib/storage';
 import { waUrl } from '../lib/phone';
@@ -4209,34 +4208,27 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           assistant with that intent already answered, continuing the flow. ── */}
       {!aiActive && aiAllowed && (
         <View style={ip.stripWrap}>
-          {/* Warm-port: was a "Shuru karein — tap karein" label over a horizontal
-              row of Buy/Sell/Rent chips. The reference keeps the same copy and
-              the same three intents, but lays them out as a promo banner card
-              followed by three labelled option cards. The `v` values are the
-              intents handed to aiStartWithIntent and must not change. */}
-          <View style={ip.banner}>
-            <HeaderPhoto width={150} height={62} fadeColor="#FBE9D6" />
-            <View style={ip.bannerIcon}><Target size={22} color={colors.brand} /></View>
-            <View style={{ flex: 1 }}>
-              <Text style={ip.bannerTitle}>Shuru Karein — Tap Karein</Text>
-              <Text style={ip.bannerSub}>Find the best property for your needs</Text>
-            </View>
-          </View>
+          {/* Warm-port had a "Shuru Karein — Tap Karein" promo banner card (Target
+              icon + HeaderPhoto + subtitle) above these three option cards. The
+              user asked for that banner removed, so only the Buy/Sell/Rent cards
+              remain. The `v` values are the intents handed to aiStartWithIntent
+              and must not change. Subtitles ("Find your dream home" etc.) were
+              also dropped per the same request — only the title stays, so the
+              title is vertically centred in the card now (optText has no sub). */}
           <View style={ip.optRow}>
             {([
-              // `v` is the intent sent to the assistant — only the label, icon
-              // and subtitle are presentational, so these values must stay.
-              { v: 'buy', Icon: KeyRound, label: 'Buy Property', sub: 'Find your dream home' },
-              { v: 'sell', Icon: TagIcon, label: 'Sell Property', sub: 'List your property' },
-              { v: 'rent', Icon: HomeIcon, label: 'Rent Property', sub: 'Find best rentals' },
+              // `v` is the intent sent to the assistant — only the label and icon
+              // are presentational, so these values must stay.
+              { v: 'buy', Icon: KeyRound, label: 'Buy Property' },
+              { v: 'sell', Icon: TagIcon, label: 'Sell Property' },
+              { v: 'rent', Icon: HomeIcon, label: 'Rent Property' },
             ] as const).map((opt) => (
               <Pressable key={opt.v} style={ip.optCard} onPress={() => aiStartWithIntent(opt.v)}>
                 <View style={ip.optIcon}><opt.Icon size={12} color="#fff" /></View>
-                <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={ip.optText}>
                   {/* One line on purpose: two lines clipped "Buy Property" to
                       "Buy" on device, so the sizes below fit the full label. */}
                   <Text style={ip.optLabel} numberOfLines={1}>{opt.label}</Text>
-                  <Text style={ip.optSub} numberOfLines={2}>{opt.sub}</Text>
                 </View>
                 <ChevronRight size={10} color={colors.muted} />
               </Pressable>
@@ -6067,16 +6059,12 @@ const bp = StyleSheet.create({
 });
 
 const ip = StyleSheet.create({
-  // Warm-port: the strip is now a cream band holding a banner + option cards.
+  // Warm-port: the strip is a cream band holding the three Buy/Sell/Rent option
+  // cards. The promo banner (banner/bannerIcon/bannerTitle/bannerSub keys) used
+  // to sit above them and was removed with the banner JSX — see the strip JSX
+  // comment. The card subtitles (optSub) went with it, so optText now centres the
+  // lone title instead of top-aligning a title + subtitle pair.
   stripWrap: { backgroundColor: colors.cream, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4, gap: 8 },
-  banner: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, overflow: 'hidden',
-    backgroundColor: colors.night2, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
-    paddingHorizontal: 12, paddingVertical: 10,
-  },
-  bannerIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.white, borderWidth: 2, borderColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  bannerTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  bannerSub: { fontSize: 11, color: colors.muted2, marginTop: 1 },
   optRow: { flexDirection: 'row', gap: 6 },
   optCard: {
     flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -6084,8 +6072,10 @@ const ip = StyleSheet.create({
     paddingHorizontal: 5, paddingVertical: 9,
   },
   optIcon: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  // Wrapper for the title. `justifyContent: center` keeps the single line
+  // vertically centred now that the subtitle is gone.
+  optText: { flex: 1, minWidth: 0, justifyContent: 'center' },
   optLabel: { fontSize: 10, fontWeight: '700', color: colors.ink, lineHeight: 13 },
-  optSub: { fontSize: 8.5, color: colors.muted2, marginTop: 1 },
 });
 
 const dp = StyleSheet.create({

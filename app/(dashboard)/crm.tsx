@@ -2,7 +2,8 @@
 // Top navbar (menu + logo + tagline + upload) → warm welcome card (greeting +
 // views/leads, AI Lead Matching tab only) → the Lead Matching / AI / CRM /
 // Project switcher, which swaps between four embedded screens: LeadMatchingHub,
-// ChatEmbedded (the AI segment, decision 4a), CrmLeadsScreen and the PropertyMap.
+// AiAssistant (the AI segment — the HIT AI Assistant chat), CrmLeadsScreen and
+// the PropertyMap.
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -24,13 +25,16 @@ import { HeaderPhoto } from '../../src/components/AuthDecor';
 import CrmLeadsScreen from './crm-leads';
 import LeadMatchingHub from './lead-matching';
 import PropertyMap from '../../src/components/PropertyMap';
-import ChatEmbedded from '../../src/components/ChatEmbedded';
+import AiAssistant from '../../src/components/AiAssistant';
 
 // 'marketplace' is the Project segment. The name is historical — the segment was
 // a marketplace before it became the map — and is kept (decision 4a) because
 // renaming it would touch every reference for no behavioural gain.
-// 'chat' is the new AI segment (decision 4a): it renders ChatEmbedded, the 1:1
-// HIT chat that previously lived only as the "Chats" pill inside Lead Matching.
+// 'chat' is the AI segment: it now renders AiAssistant directly (the HIT AI
+// Assistant slot-filling chat) so tapping "AI" opens that interface straight
+// away. It used to render ChatEmbedded, the conversation list, which forced a
+// second tap into the assistant conversation — the user asked for the assistant
+// to open directly.
 type OverviewTab = 'ai' | 'chat' | 'crm' | 'marketplace';
 
 // One segment of the Lead Matching / AI / CRM / Project switcher.
@@ -192,8 +196,8 @@ export default function HomeDashboard() {
           Warm reskin: a horizontal-scroll row of outlined peach pills on a peach
           track (was one connected brand pill). Icons stay brand-orange and labels
           navy in both states; the active pill reads via its filled peach fill +
-          orange outline. Decision 4a adds the "AI" segment, which renders the 1:1
-          ChatEmbedded chat. The Project segment keeps its historical 'marketplace'
+          orange outline. The "AI" segment renders the HIT AI Assistant chat
+          (AiAssistant) directly. The Project segment keeps its historical 'marketplace'
           state value. */}
       <View style={s.tabRow}>
         <ScrollView
@@ -247,10 +251,18 @@ export default function HomeDashboard() {
         </View>
       )}
 
-      {/* ── AI tab (decision 4a): the 1:1 HIT chat ── */}
+      {/* ── AI tab: the HIT AI Assistant chat, opened directly ──
+          Previously this rendered ChatEmbedded, the conversation LIST (Vishal /
+          Test Builder / HIT AI Assistant rows). The user wants tapping "AI" to
+          drop straight into the AI Assistant interface — the slot-filling HIT AI
+          Assistant chat with its own message bubbles and composer — not a list of
+          conversations. So we render AiAssistant, the same assistant component the
+          app already hosts inside the AI Lead Matching room. No props: it manages
+          its own lead-chat session, and its default (hideOwnChrome=false) font
+          sizes are kept as-is per the request. */}
       {tab === 'chat' && (
         <View style={{ flex: 1 }}>
-          <ChatEmbedded />
+          <AiAssistant />
         </View>
       )}
 

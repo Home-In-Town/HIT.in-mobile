@@ -97,7 +97,10 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
 
   const modes: { key: 'ai' | 'human' | 'course'; label: string; Icon: typeof Monitor }[] = [
     { key: 'human', label: 'Human Lead Qualification', Icon: Users },
-    { key: 'ai', label: 'Lead Matching', Icon: Monitor },
+    // Label text only — the key stays 'ai' so routing/logic is unchanged. The
+    // user asked the displayed string to read "AI Lead Qualification" (was
+    // "Lead Matching"), pairing it with "Human Lead Qualification".
+    { key: 'ai', label: 'AI Lead Qualification', Icon: Monitor },
   ];
 
   return (
