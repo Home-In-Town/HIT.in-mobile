@@ -20,6 +20,7 @@ import ProjectDetailsModal from '../../src/components/ProjectDetailsModal';
 import ListingCard from '../../src/components/ListingCard';
 import { ShareModal } from '../../src/components/ShareActions';
 import { colors, radius, spacing } from '../../src/theme';
+import { PageBackdrop, PhotoHeader, OrangeFill } from '../../src/components/AuthDecor';
 import { matchesStatusFilter } from '../../src/lib/projectStatus';
 
 const SITE_ORIGIN = 'https://homeintown.in';
@@ -117,12 +118,14 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
   // beats a name list that is sometimes empty.
   const coCaptainCount = project.coCaptains?.length ?? 0;
   const items = [
-    { key: 'edit', label: 'Edit Details', icon: <Pencil size={17} color={colors.ink} />, onPress: () => onEdit(project), show: true },
-    { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={17} color={colors.ink} />, onPress: () => onLayout(project), show: true },
-    { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={17} color={colors.ink} />, onPress: () => onAnalytics(project), show: !!project.isPublished },
-    // Shown for drafts too: a quotation can be prepared before the project is published.
-    { key: 'quotation', label: 'Create Quotation', icon: <FileText size={17} color={colors.ink} />, onPress: () => onQuotation(project), show: true },
-    { key: 'assign-captain', label: captainName ? `Captain: ${captainName} · Change` : 'Assign Captain', icon: <UserPlus size={17} color={colors.ink} />, onPress: () => onAssignCaptain(project), show: isAdmin },
+    { key: 'edit', label: 'Edit Details', icon: <Pencil size={22} color={colors.ink} />, onPress: () => onEdit(project), show: true },
+    { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={22} color={colors.ink} />, onPress: () => onLayout(project), show: true },
+    { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={22} color={colors.ink} />, onPress: () => onAnalytics(project), show: !!project.isPublished },
+    // Shown for drafts too: a quotation can be prepared before the project is
+    // published. DECISION 8: we keep our 'Create Quotation' row (the friend's
+    // re-skin had no such row) — only the icon size is bumped to match.
+    { key: 'quotation', label: 'Create Quotation', icon: <FileText size={22} color={colors.ink} />, onPress: () => onQuotation(project), show: true },
+    { key: 'assign-captain', label: captainName ? `Captain: ${captainName} · Change` : 'Assign Captain', icon: <UserPlus size={22} color={colors.ink} />, onPress: () => onAssignCaptain(project), show: isAdmin },
     // Co-captains are a LIST, not a single slot, so this row manages the list
     // (add + remove) instead of picking one person. Icon is `Users` rather than
     // UserPlus because both existing assignment rows already use UserPlus and
@@ -130,11 +133,11 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
     // HIT_Backend/routes/project.routes.js where assign-co-captain is
     // restrictTo('admin') — and that server gate, not this .filter(show), is the
     // actual security boundary; hiding a row only keeps the UI honest.
-    { key: 'assign-co-captain', label: coCaptainCount > 0 ? `Co-Captains: ${coCaptainCount} · Manage` : 'Assign Co-Captain', icon: <Users size={17} color={colors.ink} />, onPress: () => onAssignCoCaptain(project), show: isAdmin },
-    { key: 'assign-agent', label: agentName ? `Agent: ${agentName} · Change` : 'Assign Agent', icon: <UserPlus size={17} color={colors.ink} />, onPress: () => onAssignAgent(project), show: isCaptain },
-    { key: 'copy', label: 'Copy Project Link', icon: <LinkIcon size={17} color={colors.ink} />, onPress: () => onCopyLink(project), show: true },
-    { key: 'visit', label: 'Visit Project ↗', icon: <ExternalLink size={17} color={colors.ink} />, onPress: () => onVisit(project), show: !!project.isPublished && !!project.slug },
-    { key: 'delete', label: 'Delete Project', icon: <Trash2 size={17} color={colors.redText} />, danger: true, onPress: () => onDelete(project), show: true },
+    { key: 'assign-co-captain', label: coCaptainCount > 0 ? `Co-Captains: ${coCaptainCount} · Manage` : 'Assign Co-Captain', icon: <Users size={22} color={colors.ink} />, onPress: () => onAssignCoCaptain(project), show: isAdmin },
+    { key: 'assign-agent', label: agentName ? `Agent: ${agentName} · Change` : 'Assign Agent', icon: <UserPlus size={22} color={colors.ink} />, onPress: () => onAssignAgent(project), show: isCaptain },
+    { key: 'copy', label: 'Copy Project Link', icon: <LinkIcon size={22} color={colors.ink} />, onPress: () => onCopyLink(project), show: true },
+    { key: 'visit', label: 'Visit Project ↗', icon: <ExternalLink size={22} color={colors.ink} />, onPress: () => onVisit(project), show: !!project.isPublished && !!project.slug },
+    { key: 'delete', label: 'Delete Project', icon: <Trash2 size={22} color={colors.redText} />, danger: true, onPress: () => onDelete(project), show: true },
   ].filter(it => it.show);
   return (
     <>
@@ -158,15 +161,15 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
 
 const km = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 12, paddingBottom: 28, paddingTop: 8 },
+  sheet: { backgroundColor: '#FDF8F1', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 14, paddingBottom: 28, paddingTop: 10 },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 8 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingBottom: 6 },
-  headTitle: { flex: 1, fontSize: 14, fontWeight: '800', color: colors.ink, marginRight: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: colors.line },
-  rowIcon: { width: 24, alignItems: 'center' },
+  headTitle: { flex: 1, fontSize: 20, fontWeight: '800', color: colors.ink, marginRight: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: '#F0E3D0' },
+  rowIcon: { width: 30, alignItems: 'center' },
   // flex: 1 so the longer "Captain: <name> · Change" label truncates inside the
   // row instead of pushing the row wider than the sheet.
-  rowLabel: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.ink },
+  rowLabel: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.ink },
 });
 
 // A candidate for assignment. getCaptains() carries companyName, getMyAgents()
@@ -341,7 +344,7 @@ function AssignmentPickerBody({ mode, current = [], excludeIds = [], onClose, on
 
       {/* Search input */}
       <View style={apm.searchWrap}>
-        <Search size={15} color={colors.muted} />
+        <Search size={22} color={colors.muted2} />
         <TextInput
           value={search}
           onChangeText={setSearch}
@@ -775,7 +778,7 @@ export default function ProjectsScreen() {
   const listHeader = (
     <View style={{ paddingTop: 12 }}>
       <View style={s.searchWrap}>
-        <Search size={15} color={colors.muted} />
+        <Search size={22} color={colors.muted2} />
         <TextInput value={search} onChangeText={setSearch} placeholder="Search name or city..."
           placeholderTextColor={colors.muted} style={s.searchInput} />
         {search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><Text style={{ color: colors.muted, fontSize: 17 }}>×</Text></Pressable> : null}
@@ -798,26 +801,28 @@ export default function ProjectsScreen() {
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
+      <PageBackdrop />
       {/* Header */}
-      <View style={s.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-          <MenuButton />
+      <PhotoHeader height={76} photoWidth={200} style={{ justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
+          <MenuButton color={colors.brand} />
           <View>
             <Text style={s.title}>Projects</Text>
             <Text style={s.sub}>
-              Total: {filtered.length}  ·  <Text style={{ color: colors.greenText }}>Published: {published}</Text>  ·  <Text style={{ color: colors.muted2 }}>Draft: {drafts}</Text>
+              Total: {filtered.length}  •  Published: {published}  •  Draft: {drafts}
             </Text>
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {canCreate && (
             <Pressable style={s.addBtn} onPress={() => router.push('/(dashboard)/add-project' as any)}>
-              <Plus size={15} color="#fff" />
+              <OrangeFill radius={12} />
+              <Plus size={18} color="#fff" />
               <Text style={s.addBtnText}>New</Text>
             </Pressable>
           )}
         </View>
-      </View>
+      </PhotoHeader>
 
       {/* Search + Filters scroll WITH the list (ListHeaderComponent).
           Project cards render through the shared marketplace ListingCard. */}
@@ -936,21 +941,21 @@ export default function ProjectsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  title: { fontSize: 21, fontWeight: '800', color: colors.ink },
-  sub: { fontSize: 11, color: colors.muted, marginTop: 1 },
+  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  title: { fontSize: 26, fontWeight: '800', color: colors.ink },
+  sub: { fontSize: 13, color: '#4A5873', fontWeight: '600', marginTop: 1 },
   cardDeleting: { opacity: 0.5 },
   deletingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { padding: 9, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.brand, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
-  addBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11 },
-  searchInput: { flex: 1, fontSize: 13, color: colors.ink },
+  // Create button now uses the orange gradient (OrangeFill) under the label.
+  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 18, height: 46, borderRadius: 12, overflow: 'hidden' },
+  addBtnText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14 },
+  searchInput: { flex: 1, fontSize: 16, color: colors.ink, padding: 0 },
   filterBar: { paddingTop: 6, paddingBottom: 12, marginHorizontal: -16 },
   filterContent: { gap: 8, paddingHorizontal: 16, alignItems: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 34, paddingHorizontal: 16, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 42, paddingHorizontal: 20, borderRadius: 21, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#EFE3D1' },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
-  pillText: { fontSize: 11.5, fontWeight: '700', color: colors.muted2 },
+  pillText: { fontSize: 15, fontWeight: '700', color: colors.ink },
   pillTextActive: { color: '#fff' },
 });

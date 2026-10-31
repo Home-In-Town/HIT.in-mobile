@@ -3,8 +3,9 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet, TextInput, FlatList,
+  View, Text, ScrollView, Pressable, StyleSheet, TextInput, FlatList, useWindowDimensions,
 } from 'react-native';
+import { BottomWave } from '../../src/components/AuthDecor';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
@@ -30,6 +31,7 @@ const STATUS_C: Record<string, { bg: string; text: string; dot: string }> = {
 export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { width: winW } = useWindowDimensions();
   const [mode, setMode] = useState<'ai' | 'human' | 'course'>('human');
 
   const [leads, setLeads] = useState<CrmLead[]>([]);
@@ -100,6 +102,10 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
 
   return (
     <View style={[s.root, { paddingTop: embedded ? 0 : insets.top }]}>
+      {/* Soft decorative wave behind the list (reference). Decorative only. */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        <BottomWave width={winW} />
+      </View>
       {/* Header — hidden when embedded inside the Overview tabs */}
       {!embedded && (
         <View style={s.header}>
@@ -244,27 +250,27 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: 'rgba(255,251,245,0.92)', borderBottomWidth: 1, borderBottomColor: '#F0E3D0' },
   backBtn: { padding: 2 },
   title: { fontSize: 18, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 11, color: colors.muted, marginTop: 1 },
-  modeBar: { flexDirection: 'row', backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  modeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  modeBar: { flexDirection: 'row', backgroundColor: 'rgba(255,251,245,0.92)', borderBottomWidth: 1, borderBottomColor: '#F0E3D0' },
+  modeBtn: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   modeBtnActive: { borderBottomColor: colors.brand },
-  modeText: { fontSize: 11, fontWeight: '600', color: colors.muted2 },
-  modeTextActive: { color: colors.brand },
+  modeText: { fontSize: 13, fontWeight: '600', color: colors.muted2 },
+  modeTextActive: { color: colors.brand, fontWeight: '700' },
   searchWrap: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: 13, color: colors.ink },
   pillsScroll: { flexGrow: 0, flexShrink: 0 },
   pillsContent: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0' },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   pillDot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 11, fontWeight: '700', color: colors.muted2 },
   pillTextActive: { color: '#fff' },
-  leadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 12 },
+  leadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFDF9', borderRadius: 14, borderWidth: 1, borderColor: '#F3E8D8', padding: 12 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   leadName: { fontSize: 13, fontWeight: '700', color: colors.ink },

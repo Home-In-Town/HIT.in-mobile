@@ -26,6 +26,7 @@ import { mapPropertiesApi, MapProperty } from '../lib/mapProperties';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
 import GroupChatEmbedded from './GroupChatEmbedded';
+import { PageBackdrop, PhotoHeader } from './AuthDecor';
 import MapLayersSheet, { MapTapMode } from './MapLayersSheet';
 import {
   MapBaseType, DEFAULT_MAP_BASE, LatLng, resolveMapType, LABELS_OFF_STYLE,
@@ -727,13 +728,14 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
           the chrome, so the thread must not inset a third time.
           ── */}
       <Modal visible={!!joinProjectId} animationType="slide" statusBarTranslucent onRequestClose={() => setJoinProjectId(null)}>
-        <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top }}>
-          <View style={styles.groupModalHeader}>
-            <Pressable onPress={() => setJoinProjectId(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to map">
-              <ChevronLeft size={22} color={colors.ink} />
+        <View style={{ flex: 1, backgroundColor: '#FFF9F2', paddingTop: insets.top }}>
+          <PageBackdrop />
+          <PhotoHeader height={62} photoWidth={200} style={{ gap: 12 }}>
+            <Pressable onPress={() => setJoinProjectId(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to map">
+              <ChevronLeft size={28} color={colors.brand} />
             </Pressable>
             <Text style={styles.groupModalTitle}>Property Group</Text>
-          </View>
+          </PhotoHeader>
           {!!joinProjectId && (
             <GroupChatEmbedded
               key={joinProjectId}
@@ -767,7 +769,7 @@ const styles = StyleSheet.create({
   filterBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.white, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
   filterBtnWarn: { backgroundColor: colors.amber, borderColor: colors.amberText },
   filterBadge: { position: 'absolute', top: -4, right: -4, backgroundColor: colors.red, width: 18, height: 18, borderRadius: 9, justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: '#fff' },
-  filterBadgeText: { fontSize: 9, fontWeight: '800', color: '#fff' },
+  filterBadgeText: { fontSize: 9, fontWeight: '700', color: '#fff' },
   // Pinned to the row's right edge so it does not jump when search expands.
   layersBtn: { marginLeft: 'auto' },
 
@@ -779,18 +781,19 @@ const styles = StyleSheet.create({
   measureBtn: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.slateBg },
   measureDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.white, borderWidth: 3, borderColor: colors.brand },
   chipList: { marginTop: 10, gap: 8, paddingRight: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, gap: 4, borderWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
-  chipActive: { backgroundColor: colors.blue, borderColor: colors.blue },
+  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFBF5', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, gap: 5, borderWidth: 1, borderColor: '#F3B684', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
+  // Active chip/marker switched from blue to brand orange to match the warm theme.
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipIcon: { fontSize: 12 },
   chipText: { fontSize: 11, fontWeight: '500', color: colors.ink },
   chipTextActive: { color: '#fff' },
 
   // Markers
   marker: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, gap: 5, borderWidth: 1.5, borderColor: '#D1D5DB', elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 3 },
-  markerActive: { backgroundColor: colors.blue, borderColor: colors.blue },
+  markerActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   markerDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.green },
   markerDotActive: { backgroundColor: '#fff' },
-  markerPrice: { fontSize: 12, fontWeight: '800', color: '#111827' },
+  markerPrice: { fontSize: 12, fontWeight: '700', color: '#111827' },
   markerPriceActive: { color: '#fff' },
 
   // FABs
@@ -818,17 +821,18 @@ const styles = StyleSheet.create({
   // width and brand-filled because it is now the card's single action — the two
   // pill-shaped buttons it replaced shared the row.
   cardJoinBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 6, paddingVertical: 7, borderRadius: 10, backgroundColor: colors.brand },
-  cardJoinText: { fontSize: 10.5, fontWeight: '800', color: '#fff' },
+  cardJoinText: { fontSize: 10.5, fontWeight: '700', color: '#fff' },
 
   // Header of the local property-group modal — supplies the only back control.
+  // Now rendered via PhotoHeader; groupModalHeader kept for reference but unused.
   groupModalHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  groupModalTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  groupModalTitle: { fontSize: 22, fontWeight: '800', color: colors.ink },
 
   // Loading / empty
   loadingOverlay: { position: 'absolute', top: '45%', alignSelf: 'center', alignItems: 'center', backgroundColor: colors.white, paddingHorizontal: 24, paddingVertical: 16, borderRadius: 16, gap: 8, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, elevation: 5 },
   loadingText: { fontSize: 13, color: colors.muted2, marginTop: 4, textAlign: 'center' },
   retryBtn: { marginTop: 4, backgroundColor: colors.brand, paddingHorizontal: 18, paddingVertical: 8, borderRadius: 10 },
-  retryText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  retryText: { fontSize: 12, fontWeight: '700', color: '#fff' },
   // Local stand-in for a missing cover image, used by the carousel card and the
   // directions rows.
   imgFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.slateBg },
