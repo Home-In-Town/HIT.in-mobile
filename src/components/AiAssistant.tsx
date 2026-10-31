@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import {
   Send, Building2, MapPin, Check, Pencil, Plus, List as ListIcon,
-  ArrowRight, CheckCircle2, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon,
+  ArrowRight, CheckCircle2, CheckCheck, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon,
   Eye, MessageCircle,
 } from '../icons';
 import { leadChatApi, placesApi, PlacePrediction } from '../lib/api';
@@ -1000,7 +1000,7 @@ export default function AiAssistant({
 
             {typing && (
               <View style={[mb.row, mb.rowThem]}>
-                <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+                <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
                 <View style={[mb.bubble, mb.bubbleThem, { flexDirection: 'row', gap: 5, paddingVertical: 14 }]}>
                   <TypingDot delay={0} /><TypingDot delay={150} /><TypingDot delay={300} />
                 </View>
@@ -1702,10 +1702,17 @@ const TextBubble = React.memo(function TextBubble({ msg }: { msg: Msg }) {
   const isSystem = msg.messageType === 'system';
   return (
     <View style={[mb.row, isSystem ? mb.rowThem : mb.rowMe]}>
-      {isSystem && <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>}
+      {/* Warm-port: the assistant avatar used to be a 🤖 emoji; the reference
+          shows a brand-orange 'H' chip (HomeInTown), matching ChatEmbedded. */}
+      {isSystem && <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>}
       <View style={[mb.bubble, isSystem ? mb.bubbleThem : mb.bubbleMe]}>
         <Text style={[mb.text, isSystem ? mb.textThem : mb.textMe]}>{msg.content}</Text>
-        <Text style={[mb.time, isSystem ? mb.timeThem : mb.timeMe]}>{fmtTime(msg.createdAt)}</Text>
+        {/* Own (user) messages get a CheckCheck "sent" tick beside the time,
+            per the reference. System (assistant) messages keep time only. */}
+        <View style={mb.metaRow}>
+          <Text style={[mb.time, isSystem ? mb.timeThem : mb.timeMe]}>{fmtTime(msg.createdAt)}</Text>
+          {!isSystem && <CheckCheck size={13} color="rgba(255,255,255,0.85)" />}
+        </View>
       </View>
     </View>
   );
@@ -1718,7 +1725,7 @@ const SummaryBubble = React.memo(function SummaryBubble({ msg, onEdit, onConfirm
   const values: { slotId: string; label: string; display: string }[] = msg.template?.options?.values || [];
   return (
     <View style={[mb.row, mb.rowThem]}>
-      <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+      <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
       <View style={sm.card}>
         <View style={sm.head}>
           <CheckCircle2 size={18} color="#fff" />
@@ -1894,7 +1901,7 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
   const shownMatches = showAllMatches ? matches : matches.slice(0, MATCH_PREVIEW_COUNT);
   return (
     <View style={[mb.row, mb.rowThem]}>
-      <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+      <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
       <View style={{ flex: 1, gap: 8 }}>
         {/* Header states what happened and that it was automatic, rather than
             just counting rows. */}
@@ -2007,7 +2014,7 @@ const ActionsBubble = React.memo(function ActionsBubble({ msg, onNewLead, onView
   };
   return (
     <View style={[mb.row, mb.rowThem]}>
-      <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+      <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
       <View style={ab.card}>
         {msg.content ? <Text style={ab.text}>{msg.content}</Text> : null}
         <View style={ab.actions}>
@@ -2049,13 +2056,19 @@ const mb = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   rowMe: { justifyContent: 'flex-end' },
   rowThem: { justifyContent: 'flex-start' },
-  avatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
-  bubble: { maxWidth: '80%', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, gap: 1 },
-  bubbleMe: { backgroundColor: colors.brand, borderBottomRightRadius: 4 },
-  bubbleThem: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 4 },
+  // Warm-port: was a 24px brandTint circle holding a 🤖 emoji. The reference
+  // uses a solid brand-orange chip with a white 'H', so the avatar is now a
+  // filled circle and the glyph comes from avatarText (no emoji font).
+  avatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  bubble: { maxWidth: '80%', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, gap: 1 },
+  bubbleMe: { backgroundColor: colors.brand, borderBottomRightRadius: 5 },
+  bubbleThem: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 5 },
   text: { fontSize: 12.5, lineHeight: 17 },
   textMe: { color: '#fff' },
   textThem: { color: colors.ink },
+  // Time + sent-tick sit on one right-aligned row under an own message.
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
   time: { fontSize: 8 },
   timeMe: { color: 'rgba(255,255,255,0.7)', textAlign: 'right' },
   timeThem: { color: colors.muted, textAlign: 'right' },

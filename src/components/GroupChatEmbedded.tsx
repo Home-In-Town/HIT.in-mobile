@@ -28,9 +28,11 @@ import {
   Link as LinkIcon, FileText, QrCode, Image as ImageIcon, LogOut, Trash2,
   Search, MapPin, Check, Camera, Paperclip, Sparkles, Clock,
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
+  KeyRound, Tag as TagIcon, Home as HomeIcon, Target, ChevronRight,
 } from '../icons';
 import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
+import { HeaderPhoto } from './AuthDecor';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
 import { postedListStorage, disappearStorage } from '../lib/storage';
 import { waUrl } from '../lib/phone';
@@ -517,6 +519,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // a frame where the assistant UI paints over a property group before the
   // safety-net effect below has run.
   const aiActive = aiMode && aiAllowed;
+
+  // Decision 5a — display filter for the HEADERLESS AI room ONLY. That view (the
+  // Lead Matching pane embedded by the hub) is a feed of property inventory cards
+  // in the reference; chat text ("i need a flat in besa") and "New project"
+  // announcement cards are not shown there. This hides nothing permanently — the
+  // messages stay in the room and render in full in every OTHER view of it
+  // (Groups tab, property groups). Scoped strictly to `headerless && isAiRoom`,
+  // so normal groups and 1:1 chats keep their complete thread.
+  const threadMessages = useMemo(
+    () => (headerless && isAiRoom ? messages.filter(m => m.messageType === 'inventory_card') : messages),
+    [headerless, isAiRoom, messages],
+  );
 
   // Safety net: if the active room changes to one where AI Assist doesn't belong,
   // shut it down rather than leaving a stale assistant mounted over the thread.
@@ -2359,10 +2373,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * so the scroll doesn't compete with the modal animation. Highlight fades after 2.5s.
    */
   useEffect(() => {
-    if (viewProperty?.sourceMessageId && messages.length > 0 && flatRef.current) {
+    // Index into what the list actually renders (threadMessages), not the raw
+    // `messages` array. In the filtered AI-room view the two differ, and using
+    // the raw index would scroll to the wrong card. For every other view
+    // threadMessages === messages, so this is identical to the old behaviour.
+    if (viewProperty?.sourceMessageId && threadMessages.length > 0 && flatRef.current) {
       const srcMsgId = viewProperty.sourceMessageId;
-      const idx = messages.findIndex(m => m.id === srcMsgId);
-      if (idx >= 0 && idx < messages.length) {
+      const idx = threadMessages.findIndex(m => m.id === srcMsgId);
+      if (idx >= 0 && idx < threadMessages.length) {
         setTimeout(() => {
           if (flatRef.current) {
             flatRef.current.scrollToIndex({
@@ -2376,7 +2394,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         }, 300);
       }
     }
-  }, [viewProperty?.sourceMessageId, messages]);
+  }, [viewProperty?.sourceMessageId, threadMessages]);
 
   /**
    * Close property detail sheet.
@@ -3905,7 +3923,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             accessibilityRole="button"
             accessibilityLabel="Property details"
           >
-            <Building2 size={18} color={colors.ink} />
+            <Building2 size={22} color="#4A5873" />
           </Pressable>
         )}
 
@@ -3924,7 +3942,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             accessibilityRole="button"
             accessibilityLabel="Property actions"
           >
-            <MoreVertical size={18} color={colors.ink} />
+            <MoreVertical size={22} color={colors.brand} />
           </Pressable>
         )}
 
@@ -4119,9 +4137,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         <View style={{ flex: 1 }}>
           <FlatList
             ref={flatRef}
-            data={messages}
+            data={threadMessages}
             keyExtractor={m => m.id}
-            contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 14, gap: 10 }}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 12, gap: 12 }}
             onContentSizeChange={() => flatRef.current?.scrollToEnd({ animated: false })}
             onScrollToIndexFailed={(info) => {
               // Avoid computing a negative offset when the message was deleted
@@ -4170,26 +4188,39 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           assistant with that intent already answered, continuing the flow. ── */}
       {!aiActive && aiAllowed && (
         <View style={ip.stripWrap}>
-          <Text style={ip.stripLabel}>Shuru karein — tap karein</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={ip.stripRow}
-            keyboardShouldPersistTaps="handled"
-          >
+          {/* Warm-port: was a "Shuru karein — tap karein" label over a horizontal
+              row of Buy/Sell/Rent chips. The reference keeps the same copy and
+              the same three intents, but lays them out as a promo banner card
+              followed by three labelled option cards. The `v` values are the
+              intents handed to aiStartWithIntent and must not change. */}
+          <View style={ip.banner}>
+            <HeaderPhoto width={150} height={62} fadeColor="#FBE9D6" />
+            <View style={ip.bannerIcon}><Target size={22} color={colors.brand} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={ip.bannerTitle}>Shuru Karein — Tap Karein</Text>
+              <Text style={ip.bannerSub}>Find the best property for your needs</Text>
+            </View>
+          </View>
+          <View style={ip.optRow}>
             {([
-              // `v` is the intent sent to the assistant — only the label is
-              // presentational, so these values must stay as they are.
-              { v: 'buy', icon: '🔑', label: 'Buy Property' },
-              { v: 'sell', icon: '🏷️', label: 'Sell Property' },
-              { v: 'rent', icon: '🏠', label: 'Rent Property' },
+              // `v` is the intent sent to the assistant — only the label, icon
+              // and subtitle are presentational, so these values must stay.
+              { v: 'buy', Icon: KeyRound, label: 'Buy Property', sub: 'Find your dream home' },
+              { v: 'sell', Icon: TagIcon, label: 'Sell Property', sub: 'List your property' },
+              { v: 'rent', Icon: HomeIcon, label: 'Rent Property', sub: 'Find best rentals' },
             ] as const).map((opt) => (
-              <Pressable key={opt.v} style={ip.chip} onPress={() => aiStartWithIntent(opt.v)}>
-                <Text style={ip.chipIcon}>{opt.icon}</Text>
-                <Text style={ip.chipText}>{opt.label}</Text>
+              <Pressable key={opt.v} style={ip.optCard} onPress={() => aiStartWithIntent(opt.v)}>
+                <View style={ip.optIcon}><opt.Icon size={12} color="#fff" /></View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  {/* One line on purpose: two lines clipped "Buy Property" to
+                      "Buy" on device, so the sizes below fit the full label. */}
+                  <Text style={ip.optLabel} numberOfLines={1}>{opt.label}</Text>
+                  <Text style={ip.optSub} numberOfLines={2}>{opt.sub}</Text>
+                </View>
+                <ChevronRight size={10} color={colors.muted} />
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
         </View>
       )}
 
@@ -4246,7 +4277,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             multiline
             onSubmitEditing={handleComposerSend}
           />
-          <Pressable onPress={handleComposerSend} disabled={!text.trim()} style={[s.sendBtn, !text.trim() && { opacity: 0.4 }]}>
+          <Pressable onPress={handleComposerSend} disabled={!text.trim()} style={[s.sendBtn, !text.trim() && { opacity: 0.7 }]}>
             <Send size={16} color="#fff" />
           </Pressable>
         </View>
@@ -5844,7 +5875,8 @@ const s = StyleSheet.create({
   primaryBtn: { backgroundColor: colors.brand, paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 4 },
   primaryBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
 
-  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line, zIndex: 20 },
+  // Warm-port: floating cream header card (was a flat white bar with a bottom border).
+  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 8, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#FFFDF9', borderRadius: 18, borderWidth: 1, borderColor: '#F3E8D8', shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2, zIndex: 20 },
   // Avatar + title/subtitle as ONE tap target that opens group info. It carries
   // the row layout the header itself used to provide for these two children.
   threadIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -5918,7 +5950,7 @@ const s = StyleSheet.create({
   // for fully transparent trees.
   qrExporter: { position: 'absolute', left: -1000, top: -1000, width: 352, height: 352, padding: 16, backgroundColor: '#fff' },
 
-  composer: { backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
+  composer: { backgroundColor: '#FFF9F2', borderTopWidth: 1, borderTopColor: '#F0E3D0', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
   quickRow: { flexDirection: 'row', gap: 8 },
   aiInlineBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.brandTint, borderBottomWidth: 1, borderBottomColor: `${colors.brand}33` },
   aiBackBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: `${colors.brand}33` },
@@ -5941,13 +5973,13 @@ const s = StyleSheet.create({
   modeText: { fontSize: 10.5, fontWeight: '800', color: colors.muted2 },
   modeTextActive: { color: '#fff' },
   textRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  attachBtn: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
+  attachBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: '#F3E1C6', backgroundColor: '#FBEFDD', alignItems: 'center', justifyContent: 'center' },
   attachRow: { flexDirection: 'row', gap: 10, paddingBottom: 8, paddingHorizontal: 2 },
   attachOpt: { alignItems: 'center', gap: 4 },
   attachIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   attachLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2 },
-  textInput: { flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 21, paddingHorizontal: 16, paddingVertical: 10, fontSize: 13.5, color: colors.ink, backgroundColor: colors.cream, maxHeight: 100, minHeight: 42 },
-  sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  textInput: { flex: 1, borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 23, paddingHorizontal: 18, paddingVertical: 11, fontSize: 14, color: colors.ink, backgroundColor: '#FFFDF9', maxHeight: 100, minHeight: 46 },
+  sendBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   cardBox: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 9 },
   cardTitle: { fontSize: 12, fontWeight: '800' },
   grid2: { flexDirection: 'row', gap: 8 },
@@ -6014,12 +6046,25 @@ const bp = StyleSheet.create({
 });
 
 const ip = StyleSheet.create({
-  stripWrap: { backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 9, paddingBottom: 3 },
-  stripLabel: { fontSize: 9.5, fontWeight: '800', color: colors.muted, letterSpacing: 0.4, paddingHorizontal: 12, marginBottom: 7, textTransform: 'uppercase' },
-  stripRow: { paddingHorizontal: 12, gap: 8, alignItems: 'center' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.brandTint, borderWidth: 1, borderColor: `${colors.brand}55`, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9 },
-  chipIcon: { fontSize: 14 },
-  chipText: { fontSize: 12, fontWeight: '800', color: colors.brand },
+  // Warm-port: the strip is now a cream band holding a banner + option cards.
+  stripWrap: { backgroundColor: colors.cream, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4, gap: 8 },
+  banner: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, overflow: 'hidden',
+    backgroundColor: colors.night2, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
+    paddingHorizontal: 12, paddingVertical: 10,
+  },
+  bannerIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.white, borderWidth: 2, borderColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  bannerTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  bannerSub: { fontSize: 11, color: colors.muted2, marginTop: 1 },
+  optRow: { flexDirection: 'row', gap: 6 },
+  optCard: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
+    paddingHorizontal: 5, paddingVertical: 9,
+  },
+  optIcon: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  optLabel: { fontSize: 10, fontWeight: '700', color: colors.ink, lineHeight: 13 },
+  optSub: { fontSize: 8.5, color: colors.muted2, marginTop: 1 },
 });
 
 const dp = StyleSheet.create({

@@ -8,12 +8,13 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
 import { bumpSessionUnread } from '../lib/chatUnread';
-import { ChevronLeft, Send, MessageSquare } from '../icons';
+import { ChevronLeft, ChevronRight, Send, MessageSquare, CheckCheck } from '../icons';
 import { chatApi, ChatSession, ChatMessage } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
 import { colors } from '../theme';
+import { PageBackdrop, GradientCircle } from './AuthDecor';
 import { chatsErrorMessage, isChatsForbidden } from '../lib/roleRouting';
 import { mergeFetchedMessages } from '../lib/messageMerge';
 
@@ -33,30 +34,42 @@ function diffStr(iso: string) {
 
 const initial = (name?: string) => (name || '?').charAt(0).toUpperCase();
 
+// Warm-port palette constants. Hardcoded (not theme tokens) because they are the
+// exact cream/beige shades from the reference chat screens, slightly off the
+// nearest tokens (cream/line) by design.
+const SUB = '#5F6C86';
+const LINE = '#F3E8D8';
+
 // Module-level so FlatList sees one stable component type instead of a new one
-// on every parent render.
-const SessionSeparator = () => (
-  <View style={{ height: 1, backgroundColor: colors.line, marginLeft: 60 }} />
-);
+// on every parent render. Was a hairline divider; the reskin uses spaced cream
+// cards, so the separator is now just a 10dp gap.
+const SessionSeparator = () => <View style={{ height: 10 }} />;
 
 const SessionRow = React.memo(function SessionRow({ session, partnerName, onPress }: {
   session: ChatSession;
   partnerName?: string;
   onPress: (session: ChatSession) => void;
 }) {
+  // The AI assistant is a service, so a green "online" dot is accurate for it.
+  // People have no presence data, so no dot is drawn for them.
+  const isAssistant = /assistant/i.test(partnerName || '');
   return (
     <Pressable onPress={() => onPress(session)} style={s.sessionRow}>
-      <View style={s.avatar}><Text style={s.avatarText}>{initial(partnerName)}</Text></View>
+      <View>
+        {/* Warm-port: was a flat brand circle with a letter; now the shared
+            orange-gradient avatar from AuthDecor. */}
+        <GradientCircle size={60} letter={initial(partnerName)} fontSize={26} />
+        {isAssistant && <View style={s.onlineDot} />}
+      </View>
       <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={s.name}>{partnerName || 'Unknown'}</Text>
-          <Text style={s.time}>{diffStr(session.updatedAt)}</Text>
-        </View>
+        <Text style={s.name} numberOfLines={1}>{partnerName || 'Unknown'}</Text>
         <Text style={s.lastMsg} numberOfLines={1}>{session.lastMessage || 'Start chatting'}</Text>
       </View>
       {session.unreadCount > 0 && (
         <View style={s.badge}><Text style={s.badgeText}>{session.unreadCount}</Text></View>
       )}
+      <View style={s.timePill}><Text style={s.time}>{diffStr(session.updatedAt)}</Text></View>
+      <ChevronRight size={22} color="#8B93A7" />
     </Pressable>
   );
 });
@@ -66,20 +79,22 @@ const MessageRow = React.memo(function MessageRow({ msg, isMe }: {
   isMe: boolean;
 }) {
   return (
-    <View style={[{ flexDirection: 'row' }, isMe ? { justifyContent: 'flex-end' } : null]}>
+    <View style={[s.msgRow, isMe ? s.msgRowMe : null]}>
       {!isMe && (
-        <View style={[s.avatar, s.avatarSmall]}>
-          <Text style={[s.avatarText, { fontSize: 9 }]}>{initial(msg.sender.name)}</Text>
+        <View style={s.avatarSmall}>
+          <GradientCircle size={36} letter={initial(msg.sender.name)} fontSize={15} />
         </View>
       )}
       <View style={[s.bubble, isMe ? s.bubbleMe : s.bubbleThem]}>
-        <Text style={[s.bubbleText, { color: isMe ? '#fff' : colors.ink }]}>{msg.content}</Text>
-        <Text style={[
-          s.bubbleTime,
-          { color: isMe ? 'rgba(255,255,255,0.6)' : colors.muted, textAlign: isMe ? 'right' : 'left' },
-        ]}>
-          {timeStr(msg.createdAt)}
-        </Text>
+        <Text style={s.bubbleText}>{msg.content}</Text>
+        <View style={[s.metaRow, { justifyContent: isMe ? 'flex-end' : 'flex-start' }]}>
+          <Text style={[s.bubbleTime, isMe && { color: '#7A4A1E' }]}>
+            {timeStr(msg.createdAt)}
+          </Text>
+          {/* "Sent" tick: the message is on the server. There is no read-receipt
+              data, so this does not claim the other person has read it. */}
+          {isMe && <CheckCheck size={15} color={colors.brand} />}
+        </View>
       </View>
     </View>
   );
@@ -256,7 +271,9 @@ export default function ChatEmbedded() {
 
   if (!active) {
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: '#FFF9F2' }}>
+        {/* Warm cream backdrop behind the session cards (reference). */}
+        <PageBackdrop />
         {loadingSessions ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : sessionsError && sessions.length === 0 ? (
           <View style={s.empty}>
             <MessageSquare size={28} color={colors.muted} />
@@ -283,6 +300,7 @@ export default function ChatEmbedded() {
             keyExtractor={s => s.id}
             renderItem={renderSession}
             ItemSeparatorComponent={SessionSeparator}
+            contentContainerStyle={{ padding: 14 }}
           />
         )}
       </View>
@@ -290,31 +308,44 @@ export default function ChatEmbedded() {
   }
 
   const partner = getPartner(active);
+  // The AI assistant is a service, so "Online" is accurate for it. For people
+  // there is no presence data, so their role is shown instead of a guess.
+  const isAssistant = /assistant/i.test(partner?.name || '');
+  const roleLabel = partner?.role ? partner.role.charAt(0).toUpperCase() + partner.role.slice(1) : '';
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#FFF9F2' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <PageBackdrop />
+      {/* Warm-port: the header is now a floating cream card with the gradient
+          avatar, name and an Online/role line (was a flat white bar). */}
       <View style={s.threadHeader}>
         <Pressable onPress={closeThread} style={{ padding: 4 }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <ChevronLeft size={20} color={colors.ink} />
+          <ChevronLeft size={26} color={colors.ink} />
         </Pressable>
-        <View style={s.avatar}><Text style={s.avatarText}>{initial(partner?.name || '')}</Text></View>
-        <Text style={s.name}>{partner?.name || 'Unknown'}</Text>
+        <View>
+          <GradientCircle size={54} letter={initial(partner?.name || '')} fontSize={24} />
+          {isAssistant && <View style={s.onlineDot} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.headName} numberOfLines={1}>{partner?.name || 'Unknown'}</Text>
+          {isAssistant ? <Text style={s.statusText}>Online</Text> : roleLabel ? <Text style={s.statusText}>{roleLabel}</Text> : null}
+        </View>
       </View>
       {loadingMsgs ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : (
         <FlatList
           ref={flatRef}
           data={messages}
           keyExtractor={m => m.id}
-          contentContainerStyle={{ padding: 12, gap: 8 }}
+          contentContainerStyle={{ padding: 14, gap: 14 }}
           onContentSizeChange={() => flatRef.current?.scrollToEnd({ animated: false })}
           renderItem={renderMessage}
         />
       )}
-      <View style={{ flexDirection: 'row', gap: 8, padding: 12, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line }}>
-        <TextInput value={text} onChangeText={setText} placeholder="Message..." placeholderTextColor={colors.muted}
-          style={{ flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 13, color: colors.ink, backgroundColor: colors.cream }}
+      <View style={s.composer}>
+        <TextInput value={text} onChangeText={setText} placeholder="Type a message…" placeholderTextColor={SUB}
+          style={s.composerInput}
           multiline onSubmitEditing={send} />
-        <Pressable onPress={send} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel="Send message" style={[{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-end' }, !text.trim() && { opacity: 0.4 }]}>
-          <Send size={16} color="#fff" />
+        <Pressable onPress={send} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel="Send message" style={[s.sendBtn, !text.trim() && { opacity: 0.7 }]}>
+          <Send size={20} color="#fff" />
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -327,20 +358,43 @@ const s = StyleSheet.create({
   errorText: { fontSize: 13, color: colors.muted2, textAlign: 'center', paddingHorizontal: 24 },
   retryBtn: { minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.brand, marginTop: 4 },
   retryText: { fontSize: 13, fontWeight: '700', color: colors.brand },
-  sessionRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10, backgroundColor: colors.white },
-  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  avatarSmall: { width: 26, height: 26, marginRight: 6 },
-  avatarText: { color: '#fff', fontWeight: 'bold', fontSize: 13 },
-  // Message bubbles — these were inline style objects rebuilt on every render.
-  bubble: { maxWidth: '72%', padding: 10, borderRadius: 16 },
-  bubbleMe: { backgroundColor: colors.brand },
-  bubbleThem: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  bubbleText: { fontSize: 13 },
-  bubbleTime: { fontSize: 8, marginTop: 2 },
-  name: { fontSize: 13, fontWeight: '700', color: colors.ink, flex: 1 },
-  time: { fontSize: 10, color: colors.muted },
-  lastMsg: { fontSize: 11, color: colors.muted2, marginTop: 2 },
-  badge: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  badgeText: { fontSize: 9, fontWeight: '700', color: '#fff' },
-  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  // Warm-port: session rows are spaced cream cards (was a flat white row with a
+  // hairline divider). The gradient avatar comes from GradientCircle, so the
+  // old flat `avatar` / `avatarText` keys are gone.
+  sessionRow: {
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 14, gap: 14,
+    backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F6D9B8',
+    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+  },
+  avatarSmall: { marginRight: 8, alignSelf: 'flex-start' },
+  onlineDot: { position: 'absolute', right: 1, bottom: 1, width: 15, height: 15, borderRadius: 8, backgroundColor: '#22C55E', borderWidth: 2.5, borderColor: '#FFFDF9' },
+  msgRow: { flexDirection: 'row' },
+  msgRowMe: { justifyContent: 'flex-end' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
+  // Message bubbles — warm cream/peach surfaces (own = peach, them = cream).
+  bubble: {
+    maxWidth: '78%', paddingHorizontal: 15, paddingVertical: 11, borderRadius: 20,
+    shadowColor: '#B9803F', shadowOpacity: 0.1, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1,
+  },
+  bubbleMe: { backgroundColor: '#FDD9B5', borderWidth: 1, borderColor: '#F8C58E', borderBottomRightRadius: 6 },
+  bubbleThem: { backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: LINE, borderTopLeftRadius: 6 },
+  bubbleText: { fontSize: 15, lineHeight: 22, fontWeight: '500', color: colors.ink },
+  bubbleTime: { fontSize: 12, color: SUB },
+  headName: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  statusText: { fontSize: 14, color: colors.ink, marginTop: 2 },
+  name: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  timePill: { backgroundColor: '#F7EBDA', borderRadius: 11, paddingHorizontal: 10, paddingVertical: 3 },
+  time: { fontSize: 12, fontWeight: '600', color: '#3B2F20' },
+  lastMsg: { fontSize: 14.5, color: SUB, marginTop: 3 },
+  badge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  badgeText: { fontSize: 10, fontWeight: '700', color: '#fff' },
+  composer: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#FFF9F2', borderTopWidth: 1, borderTopColor: '#F0E3D0' },
+  composerInput: { flex: 1, minHeight: 48, maxHeight: 110, borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 24, paddingHorizontal: 20, paddingVertical: 12, fontSize: 15, color: colors.ink, backgroundColor: '#FFFDF9' },
+  sendBtn: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  threadHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12,
+    marginHorizontal: 12, marginTop: 10, marginBottom: 4, borderRadius: 20,
+    backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F6CFA3',
+    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
 });
