@@ -13,6 +13,7 @@ import {
 import { Project } from '../lib/api';
 import { colors } from '../theme';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
+import { cleanAreaText } from '../lib/displayText';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -132,8 +133,12 @@ export default function ProjectDetailsModal({ project, onClose }: {
                 {project.bhkOptions?.length ? (
                   <Detail icon={<BedDouble size={15} color={colors.brand} />} label="Configuration" value={project.bhkOptions.join(', ')} />
                 ) : null}
-                {project.carpetAreaRange ? (
-                  <Detail icon={<Ruler size={15} color={colors.brand} />} label="Carpet Area" value={project.carpetAreaRange} />
+                {/* Previous behaviour: `project.carpetAreaRange ?` passed for a
+                    literal "undefined" string and rendered it as the Carpet Area
+                    value. cleanAreaText collapses those placeholders to '' so the
+                    whole Detail row is omitted. */}
+                {cleanAreaText(project.carpetAreaRange) ? (
+                  <Detail icon={<Ruler size={15} color={colors.brand} />} label="Carpet Area" value={cleanAreaText(project.carpetAreaRange)} />
                 ) : null}
                 {project.gatedCommunity ? (
                   <Detail icon={<Compass size={15} color={colors.brand} />} label="Community" value="Gated Community" />

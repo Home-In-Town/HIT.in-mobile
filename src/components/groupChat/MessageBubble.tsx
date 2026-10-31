@@ -8,6 +8,7 @@ import type { GroupMessage, InventoryCard } from '../../lib/api';
 import { colors } from '../../theme';
 import { useToast } from '../Toast';
 import { messageClock, fmtPrice } from '../../lib/groupChat/formatting';
+import { cleanAreaText } from '../../lib/displayText';
 // Decision 2b: no fake stock photos. The friend's version imported photoFor()
 // from lib/propertyPhotos to fill an empty cover with a random bundled photo;
 // that is misleading in a real-estate app, so we never port propertyPhotos.ts
@@ -343,7 +344,12 @@ const MessageBubble = React.memo(function MessageBubble({
     const areaLooksLikeSize = !!inv.area && /\d[\d,.]*\s*(?:sq\.?\s*ft|sqft|acre)/i.test(inv.area);
     const locality = areaLooksLikeSize ? '' : (inv.area || '');
     const location = [locality, inv.city].filter(Boolean).join(', ');
-    const areaText = inv.carpetAreaRange || (areaLooksLikeSize ? inv.area : '');
+    // Previous behaviour: `inv.carpetAreaRange || ...` kept a literal "undefined"
+    // string (it is non-empty, so `||` did not fall through), and the `!!areaText`
+    // guards in the JSX below passed on it — so the peach info pill read
+    // "undefined". cleanAreaText collapses those placeholders to '' so the pill is
+    // omitted. The size-in-locality fallback (inv.area) is sanitised the same way.
+    const areaText = cleanAreaText(inv.carpetAreaRange) || (areaLooksLikeSize ? cleanAreaText(inv.area) : '');
     const bhk = inv.bhkOptions?.filter(Boolean).join(' / ') || '';
     const propertyType = inv.propertyType || '';
 

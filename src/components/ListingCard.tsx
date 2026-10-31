@@ -14,6 +14,7 @@ import {
 import { MarketplaceListing } from '../lib/api';
 import { colors } from '../theme';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
+import { cleanAreaText } from '../lib/displayText';
 
 /* ── helpers (identical behavior to the former marketplace.tsx inline copy) ── */
 export function fmtPrice(n: number): string {
@@ -120,7 +121,12 @@ export default function ListingCard({ l, matchCount, onView, onShare, onMenu }: 
   const cover = coverUrl(l);
   const p = getProject(l);
   const bhk = getBhk(l).slice(0, 2);
-  const area = getArea(l);
+  // Previous behaviour: getArea() can return the literal "undefined" string (a
+  // stringified-undefined carpetAreaRange/plotSizeRange), and the `area ?` guard
+  // on the tag below passed on it, so the pill showed "undefined". cleanAreaText
+  // collapses those placeholders to '' so the area pill is omitted. getArea keeps
+  // feeding pricePerSqFt(l) unchanged — that path numeric-parses and is safe.
+  const area = cleanAreaText(getArea(l));
   const price = getPrice(l);
   const perSqft = pricePerSqFt(l);
   const isStd = !!(l as any).isStd; // synthetic card from a published project (not a marketplace listing)

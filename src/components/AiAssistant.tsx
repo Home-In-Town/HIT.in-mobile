@@ -16,6 +16,7 @@ import {
   Eye, MessageCircle,
 } from '../icons';
 import { leadChatApi, placesApi, PlacePrediction } from '../lib/api';
+import { cleanAreaText } from '../lib/displayText';
 import { postDraftStorage, chatClearedBeforeIdStorage } from '../lib/storage';
 import { waUrl } from '../lib/phone';
 import { useAuth } from '../lib/authContext';
@@ -1964,7 +1965,12 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
                 <Text style={rs.loc} numberOfLines={1}>
                   {[
                     m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
-                    m.area ? `📐 ${m.area} ${m.areaUnit || 'sqft'}` : '',
+                    // Previous behaviour: `m.area ? `${m.area} ${m.areaUnit || 'sqft'}``
+                    // printed "undefined sqft" whenever m.area was the *string*
+                    // "undefined" (a stringified-undefined snapshot) — the truthiness
+                    // guard passed on that non-empty string. cleanAreaText treats those
+                    // placeholder strings as empty, so the whole 📐 segment is dropped.
+                    (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
                     m.builderName ? `👤 ${m.builderName}` : '',
                   ].filter(Boolean).join('  ')}
                 </Text>

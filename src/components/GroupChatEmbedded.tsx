@@ -67,6 +67,7 @@ import MessageBubble from './groupChat/MessageBubble';
 // They now live in src/components/groupChat/ for whoever needs them next.
 import { propertyCardShared } from './groupChat/sharedStyles';
 import { fmtPrice, noop } from '../lib/groupChat/formatting';
+import { cleanAreaText } from '../lib/displayText';
 import { mediaUrls, oneUrl } from '../lib/groupChat/media';
 import { CARD_GAP, BUILDER_STRIP_AUTOSCROLL_MS, cardStride } from '../lib/groupChat/stripGeometry';
 import { normalizeMsg } from '../lib/groupChat/messages';
@@ -2133,7 +2134,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         fields: [
           ...(inv?.propertyType ? [{ label: 'Property Type', value: inv.propertyType }] : []),
           ...(bhk ? [{ label: 'Configuration', value: bhk }] : []),
-          ...(inv?.carpetAreaRange ? [{ label: 'Area', value: inv.carpetAreaRange }] : []),
+          // Previous behaviour: the guard was `inv?.carpetAreaRange ? ...`, which
+          // passed for a literal "undefined" string and rendered it as the Area
+          // value. cleanAreaText collapses those placeholder strings to '' so the
+          // whole Area row is omitted instead of showing "undefined".
+          ...(cleanAreaText(inv?.carpetAreaRange) ? [{ label: 'Area', value: cleanAreaText(inv?.carpetAreaRange) }] : []),
           ...(inv?.possessionStatus ? [{ label: 'Possession', value: String(inv.possessionStatus).replace(/[-_]/g, ' ') }] : []),
           { label: 'Bank Loan', value: inv?.bankLoanAvailable ? 'Available' : 'Not specified' },
           ...(inv?.commissionPercent ? [{ label: 'Commission', value: `${inv.commissionPercent}%` }] : []),
@@ -2204,7 +2209,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
       const config = rows();
       config.push('Configuration', p.bhkOptions?.length ? p.bhkOptions.join(' / ') : '');
-      config.push('Carpet Area', p.carpetAreaRange);
+      // Previous behaviour: push() dropped null/''/undefined but NOT the literal
+      // string "undefined", so a stringified-undefined carpetAreaRange printed as
+      // the Carpet Area value. cleanAreaText returns '' for it so push() skips it.
+      config.push('Carpet Area', cleanAreaText(p.carpetAreaRange));
       config.push('Floor Range', p.floorRange);
       config.push('Plot Size', p.plotSizeRange);
       config.push('Facing', p.facingOptions?.length ? p.facingOptions.join(', ') : '');
@@ -2306,7 +2314,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     const p = match?.project || {};
     const group: MatchGroupInfo | null = match?.group || null;
     const bhk = (p.configuration?.bhkOptions || []).filter(Boolean).join(' / ');
-    const size = p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange || '';
+    // Previous behaviour: a stringified-undefined carpetAreaRange/plotSizeRange
+    // survived the `|| ''` chain (it is a non-empty string) and rendered as the
+    // Area value. cleanAreaText collapses those placeholders to '' so the Area
+    // row below is omitted.
+    const size = cleanAreaText(p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange);
 
     setViewProperty({
       compact: true,
@@ -2562,7 +2574,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       image: '',
       fields: [
         ...(card.bhkOptions?.length ? [{ label: 'Configuration', value: card.bhkOptions.join(' / ') }] : []),
-        ...(card.area ? [{ label: 'Area', value: `${card.area} ${card.areaUnit || 'sqft'}` }] : []),
+        // Previous behaviour: `card.area ? `${card.area} ${card.areaUnit || 'sqft'}``
+        // printed "undefined sqft" when card.area was the string "undefined" — the
+        // guard passed on that non-empty string. cleanAreaText drops it to '' so
+        // the Area row is omitted.
+        ...(cleanAreaText(card.area, card.areaUnit) ? [{ label: 'Area', value: cleanAreaText(card.area, card.areaUnit) }] : []),
         ...(card.builderName ? [{ label: 'Posted by', value: card.builderName }] : []),
         ...(card.postedByRole ? [{ label: 'Role', value: card.postedByRole }] : []),
         { label: 'Match Score', value: `${Math.round(card.score)}%` },
@@ -3728,8 +3744,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     push('Type', [p.category, p.propertyType || p.type].filter(Boolean).join(' · '));
     push('Configuration', (p.bhkOptions || []).filter(Boolean).join(', '));
-    if (p.carpetAreaRange) push('Area', p.carpetAreaRange);
-    else push('Plot Size', p.plotSizeRange);
+    // Previous behaviour: `if (p.carpetAreaRange)` was true for a literal
+    // "undefined" string, so the drawer's Area row showed "undefined". cleanAreaText
+    // collapses those placeholders to '' — when carpet area is really empty we fall
+    // through to plot size, also sanitised, and push() drops it if that is empty too.
+    const carpet = cleanAreaText(p.carpetAreaRange);
+    if (carpet) push('Area', carpet);
+    else push('Plot Size', cleanAreaText(p.plotSizeRange));
     push('Price Range', p.totalPriceRange);
     push('Rate', p.pricePerSqFt ? `${fmtPrice(p.pricePerSqFt)}/sq.ft` : '');
     push('Possession', words(p.projectStatus));
