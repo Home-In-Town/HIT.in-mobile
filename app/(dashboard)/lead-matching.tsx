@@ -6,7 +6,7 @@ import {
   View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Users, BarChart2, X, Building2, Search, UserSearch, LucideIcon } from '../../src/icons';
+import { Users, MessageSquare, BarChart2, X, Building2, Search, UserSearch, LucideIcon } from '../../src/icons';
 import { leadMatchingApi } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
@@ -375,15 +375,14 @@ export default function LeadMatchingHub({
   // Nothing about what the actions DO changed: they call the same post() /
   // matching() triggers the assistant pane already published through
   // onActionsReady → groupActionsRef, so no new props or state were needed.
-  // Only the Groups pane switcher lives in SUB now. The user asked for the
-  // 'Chats' pill to be removed from this row, so it was dropped here. The `tab`
-  // state still has a 'chats' value and the ChatEmbedded pane branch is kept
-  // (not deleted) so nothing dangles, but nothing sets `tab` to 'chats' any more
-  // — the default is 'assistant', so removing the pill never leaves the hub on an
-  // unreachable pane. My Post / Matching (AiActionPill) and the Groups-pane
-  // Search pill are unchanged.
+  // Both pane switchers live here: Groups and Chats. A tweak had dropped the
+  // 'Chats' pill, but that left this row with a single pill (reading as a stray
+  // icon) and no way to reach the Chats pane, so the user asked for all four
+  // pills back on this screen — Chats is restored here, My Post / Matching and
+  // the Groups-pane Search pill were never removed.
   const SUB = [
-    { key: 'groups', label: 'Groups', icon: Users, active: tab === 'groups', onPress: () => setTab('groups') },
+    { key: 'groups', label: 'Groups', icon: Users,         active: tab === 'groups', onPress: () => setTab('groups') },
+    { key: 'chats',  label: 'Chats',  icon: MessageSquare, active: tab === 'chats',  onPress: () => setTab('chats') },
   ];
 
   // My Post / Matching from any pane: if the assistant pane is already open and
