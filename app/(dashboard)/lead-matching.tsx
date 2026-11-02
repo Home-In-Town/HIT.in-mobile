@@ -222,7 +222,10 @@ function SubTab({ label, Icon, active, onPress }: {
           an ellipsizing Text; the label was the only thing that forced the
           flexShrink/numberOfLines gymnastics, and with it gone the icon alone
           sizes the pill. 17px matches AiActionPill's icon. */}
-      <Icon size={17} color={colors.brand} style={hub.subTabIcon} />
+      {/* White when selected: the selected pill is a solid brand fill
+          (panePillActive), and the icon used to stay brand-coloured on it, so the
+          selected pane's icon vanished into an empty orange circle. */}
+      <Icon size={17} color={active ? colors.white : colors.brand} style={hub.subTabIcon} />
     </Pressable>
   );
 }
@@ -415,7 +418,14 @@ export default function LeadMatchingHub({
   // When false the action group is not rendered at all; because the pane pills are
   // content-width and left-aligned (not flex cells) they simply stay where they
   // are instead of re-centring or stretching.
-  const aiActionsVisible = tab === 'assistant' && groupOpen && aiAvailable;
+  //
+  // On the Groups and Chats panes the two pills are shown too. They used to be
+  // hidden there, so the row looked broken (the user saw only Groups / Chats /
+  // Search). Tapping one from those panes is already safe: runAssistantAction
+  // queues the action and switches to the assistant pane, which runs it once its
+  // triggers are ready. The room-identity gate above still applies inside the
+  // assistant pane, so a property room there keeps the pills hidden.
+  const aiActionsVisible = tab === 'groups' || tab === 'chats' || (tab === 'assistant' && groupOpen && aiAvailable);
 
   // Keep the tab bar visible on the AI Lead Matching section (it IS the primary
   // section). Only hide chrome when a room is opened from the separate Groups tab.
