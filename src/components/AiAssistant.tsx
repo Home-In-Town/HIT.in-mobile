@@ -12,11 +12,13 @@ import {
 } from 'react-native';
 import {
   Send, Building2, MapPin, Check, Pencil, Plus, List as ListIcon,
-  ArrowRight, CheckCircle2, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon,
+  ArrowRight, CheckCircle2, CheckCheck, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon,
   Eye, MessageCircle,
 } from '../icons';
 import { leadChatApi, placesApi, PlacePrediction } from '../lib/api';
+import { cleanAreaText } from '../lib/displayText';
 import { postDraftStorage, chatClearedBeforeIdStorage } from '../lib/storage';
+import { shouldAutoScrollToEnd } from '../lib/autoScroll';
 import { waUrl } from '../lib/phone';
 import { useAuth } from '../lib/authContext';
 import { useToast } from './Toast';
@@ -242,14 +244,18 @@ export default function AiAssistant({
   // makes confirming valid again.
   const confirmingRef = useRef(false);
   const scrollRef = useRef<FlatList<Msg>>(null);
-  // Tracks whether we're bulk-loading chat history from the API (on open).
-  // Prevents auto-scroll during history restore — scroll should ONLY happen
-  // when the user sends a new message or the AI responds, not when reopening
-  // the assistant and loading 20+ old messages. Previous behavior: opening
-  // the assistant always scrolled to end, causing excessive auto-scroll
-  // ('bohot scroll hota he automatically'). New behavior: scroll only on
-  // genuine new messages, not on history restore.
-  const isRestoringHistoryRef = useRef(false);
+  // Count of visible messages we last auto-scrolled for. Seeded to -1 so the
+  // first render after a history load reports "history-load pass" to
+  // shouldAutoScrollToEnd and does NOT yank the view — this subsumes the old
+  // isRestoringHistoryRef flag, which only suppressed the single first
+  // onContentSizeChange pass. Previous behavior: the transcript scrolled from
+  // BOTH onContentSizeChange (every layout settle) AND two timed scrollDown()
+  // calls inside reveal(); the two fought during the warm-ui multi-pass layout
+  // and the chat flickered/jumped on open ('bohot scroll hota he
+  // automatically'). Now a single length-driven effect is the only
+  // steady-state scroll authority and scroll happens only on genuine new
+  // messages, never on history restore.
+  const scrolledCountRef = useRef(-1);
   // Last property draft the user described (persisted), so "Post" still works
   // after the AI session resets or the app restarts.
   const savedDraftRef = useRef<AiPostDraft | null>(null);
@@ -339,7 +345,11 @@ export default function AiAssistant({
   // The backend history/match data is preserved (nothing is deleted).
   const open = useCallback(async () => {
     setLoading(true);
-    isRestoringHistoryRef.current = true; // Bulk history load — suppress scroll
+    // Bulk history load — reset the scroll marker to -1 so the length-driven
+    // effect treats the restored transcript as a history pass and does not yank
+    // the view (replaces the old isRestoringHistoryRef flag). A later re-open
+    // on a still-mounted component therefore also suppresses the reload scroll.
+    scrolledCountRef.current = -1;
     try {
       const res = await leadChatApi.open();
       const sid = res.sessionId;
@@ -393,9 +403,9 @@ export default function AiAssistant({
     } catch (e: any) {
       toast.show(e?.message || 'Failed to open assistant', 'error');
     } finally {
-      // Flag is cleared in onContentSizeChange AFTER the first layout pass,
-      // not here — clearing it here happens before the FlatList mounts, so the
-      // gate check would see flag = false and scroll anyway.
+      // scrolledCountRef stays at -1 until the length-driven effect advances it
+      // on the first post-load render, so the restored transcript is treated as
+      // a history pass and does not auto-scroll.
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -406,11 +416,16 @@ export default function AiAssistant({
   // Reveal assistant message(s) after a short "typing" delay.
   const reveal = useCallback((newMsgs: Msg[]) => {
     setTyping(true);
+    // One scroll so the typing dots (rendered in the footer, not a message, so
+    // the length-driven effect can't see them) are visible at the bottom.
+    // Previously reveal() also called scrollDown() again after appending the
+    // message; that second scroll now comes from the single length-driven
+    // effect when visibleMessages grows, so the duplicate is removed — this is
+    // what stopped the double-scroll flicker.
     scrollDown(60);
     later(() => {
       setMessages(prev => [...prev, ...newMsgs.filter(Boolean)]);
       setTyping(false);
-      scrollDown(60);
     }, TYPING_MS);
   }, [scrollDown, later]);
 
@@ -433,8 +448,10 @@ export default function AiAssistant({
       _id: `tmp_${Date.now()}`, sender: user?.id || 'me',
       content: displayText, messageType: 'text', createdAt: new Date().toISOString(),
     };
+    // The optimistic bubble is a new message, so the single length-driven
+    // effect scrolls it into view — no explicit scrollDown() here (removing the
+    // duplicate is part of killing the open-time double-scroll).
     setMessages(prev => [...prev, optimistic]);
-    scrollDown(60);
     try {
       const res = await leadChatApi.answer({ sessionId: sid, slotId, value });
       setFlowState(res.flowState);
@@ -448,7 +465,7 @@ export default function AiAssistant({
     } finally {
       setSending(false);
     }
-  }, [sending, user?.id, reveal, scrollDown, snapshot]);
+  }, [sending, user?.id, reveal, snapshot]);
 
   // ── Edit a slot from the summary ──
   const edit = useCallback(async (slotId: string) => {
@@ -760,6 +777,23 @@ export default function AiAssistant({
   // True when messages existed but all of them have now disappeared by age.
   const emptyAfterDisappear = !!disappearMs && messages.length > 0 && visibleMessages.length === 0;
 
+  // Single scroll authority. Previously the transcript scrolled from both
+  // onContentSizeChange (every layout settle) and two scrollDown() calls per
+  // reveal(); those competing scrolls flickered on open. Now we scroll exactly
+  // once whenever the visible message count actually grows — a bare re-render
+  // (count unchanged) and the history-load pass (count ref seeded to -1) do not
+  // scroll, which removes the jump. Deferral still goes through later() so a
+  // pending scroll is cancelled on unmount (3632b0b reliability).
+  useEffect(() => {
+    const next = visibleMessages.length;
+    if (shouldAutoScrollToEnd(scrolledCountRef.current, next)) {
+      scrollDown(60);
+    }
+    // Always advance the marker (including the first history-load pass, which
+    // flips -1 to the restored length so later appends are detected as growth).
+    scrolledCountRef.current = next;
+  }, [visibleMessages.length, scrollDown]);
+
   // Newest actions tray — only that one is rendered (see the render loop).
   const latestActionsId = React.useMemo(() => {
     for (let i = visibleMessages.length - 1; i >= 0; i--) {
@@ -965,20 +999,13 @@ export default function AiAssistant({
         contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16, gap: 6 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        // Only scroll on content size change when NOT restoring history. Previous
-        // behavior: scrolled on every message add, including bulk history restore,
-        // causing excessive auto-scroll on open. New: scroll only for new messages.
-        // The flag is cleared here on the first layout pass (after history renders),
-        // not in open()'s finally block — clearing it there would happen before the
-        // FlatList mounts, so the gate would fail and scroll would happen anyway.
-        onContentSizeChange={() => {
-          if (isRestoringHistoryRef.current) {
-            // First layout pass after history load — suppress scroll and clear flag
-            isRestoringHistoryRef.current = false;
-            return;
-          }
-          scrollRef.current?.scrollToEnd({ animated: false });
-        }}
+        // No onContentSizeChange scroll. Previous behavior: this fired
+        // scrollToEnd on EVERY content-size settle (guarded only for the very
+        // first history pass via isRestoringHistoryRef), so it competed with the
+        // timed scrollDown() calls inside reveal()/submit on every layout pass —
+        // that race is what made the chat flicker/jump on open. The single
+        // length-driven effect above is now the only steady-state scroll
+        // authority, scrolling once per genuinely-new message.
         initialNumToRender={12}
         maxToRenderPerBatch={10}
         windowSize={7}
@@ -1000,7 +1027,7 @@ export default function AiAssistant({
 
             {typing && (
               <View style={[mb.row, mb.rowThem]}>
-                <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+                <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
                 <View style={[mb.bubble, mb.bubbleThem, { flexDirection: 'row', gap: 5, paddingVertical: 14 }]}>
                   <TypingDot delay={0} /><TypingDot delay={150} /><TypingDot delay={300} />
                 </View>
@@ -1702,10 +1729,17 @@ const TextBubble = React.memo(function TextBubble({ msg }: { msg: Msg }) {
   const isSystem = msg.messageType === 'system';
   return (
     <View style={[mb.row, isSystem ? mb.rowThem : mb.rowMe]}>
-      {isSystem && <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>}
+      {/* Warm-port: the assistant avatar used to be a 🤖 emoji; the reference
+          shows a brand-orange 'H' chip (HomeInTown), matching ChatEmbedded. */}
+      {isSystem && <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>}
       <View style={[mb.bubble, isSystem ? mb.bubbleThem : mb.bubbleMe]}>
         <Text style={[mb.text, isSystem ? mb.textThem : mb.textMe]}>{msg.content}</Text>
-        <Text style={[mb.time, isSystem ? mb.timeThem : mb.timeMe]}>{fmtTime(msg.createdAt)}</Text>
+        {/* Own (user) messages get a CheckCheck "sent" tick beside the time,
+            per the reference. System (assistant) messages keep time only. */}
+        <View style={mb.metaRow}>
+          <Text style={[mb.time, isSystem ? mb.timeThem : mb.timeMe]}>{fmtTime(msg.createdAt)}</Text>
+          {!isSystem && <CheckCheck size={13} color="rgba(255,255,255,0.85)" />}
+        </View>
       </View>
     </View>
   );
@@ -1718,7 +1752,7 @@ const SummaryBubble = React.memo(function SummaryBubble({ msg, onEdit, onConfirm
   const values: { slotId: string; label: string; display: string }[] = msg.template?.options?.values || [];
   return (
     <View style={[mb.row, mb.rowThem]}>
-      <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+      <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
       <View style={sm.card}>
         <View style={sm.head}>
           <CheckCircle2 size={18} color="#fff" />
@@ -1894,7 +1928,7 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
   const shownMatches = showAllMatches ? matches : matches.slice(0, MATCH_PREVIEW_COUNT);
   return (
     <View style={[mb.row, mb.rowThem]}>
-      <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+      <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
       <View style={{ flex: 1, gap: 8 }}>
         {/* Header states what happened and that it was automatic, rather than
             just counting rows. */}
@@ -1957,7 +1991,12 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
                 <Text style={rs.loc} numberOfLines={1}>
                   {[
                     m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
-                    m.area ? `📐 ${m.area} ${m.areaUnit || 'sqft'}` : '',
+                    // Previous behaviour: `m.area ? `${m.area} ${m.areaUnit || 'sqft'}``
+                    // printed "undefined sqft" whenever m.area was the *string*
+                    // "undefined" (a stringified-undefined snapshot) — the truthiness
+                    // guard passed on that non-empty string. cleanAreaText treats those
+                    // placeholder strings as empty, so the whole 📐 segment is dropped.
+                    (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
                     m.builderName ? `👤 ${m.builderName}` : '',
                   ].filter(Boolean).join('  ')}
                 </Text>
@@ -2007,7 +2046,7 @@ const ActionsBubble = React.memo(function ActionsBubble({ msg, onNewLead, onView
   };
   return (
     <View style={[mb.row, mb.rowThem]}>
-      <View style={mb.avatar}><Text style={{ fontSize: 14 }}>🤖</Text></View>
+      <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
       <View style={ab.card}>
         {msg.content ? <Text style={ab.text}>{msg.content}</Text> : null}
         <View style={ab.actions}>
@@ -2049,13 +2088,19 @@ const mb = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   rowMe: { justifyContent: 'flex-end' },
   rowThem: { justifyContent: 'flex-start' },
-  avatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
-  bubble: { maxWidth: '80%', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, gap: 1 },
-  bubbleMe: { backgroundColor: colors.brand, borderBottomRightRadius: 4 },
-  bubbleThem: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 4 },
+  // Warm-port: was a 24px brandTint circle holding a 🤖 emoji. The reference
+  // uses a solid brand-orange chip with a white 'H', so the avatar is now a
+  // filled circle and the glyph comes from avatarText (no emoji font).
+  avatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  bubble: { maxWidth: '80%', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, gap: 1 },
+  bubbleMe: { backgroundColor: colors.brand, borderBottomRightRadius: 5 },
+  bubbleThem: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 5 },
   text: { fontSize: 12.5, lineHeight: 17 },
   textMe: { color: '#fff' },
   textThem: { color: colors.ink },
+  // Time + sent-tick sit on one right-aligned row under an own message.
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
   time: { fontSize: 8 },
   timeMe: { color: 'rgba(255,255,255,0.7)', textAlign: 'right' },
   timeThem: { color: colors.muted, textAlign: 'right' },

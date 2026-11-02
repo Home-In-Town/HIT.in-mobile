@@ -84,21 +84,35 @@ const GroupRow = React.memo(function GroupRow({ room, joined, joining, onPress, 
 // GroupChatEmbedded.tsx. Every one of these keys was measured at exactly one
 // reference, all of them in this component, so none of them are shared.
 const s = StyleSheet.create({
-  roomRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12, backgroundColor: colors.white },
-  roomRowPinned: { backgroundColor: `${colors.brand}08` },
-  roomAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
+  // Each group is now its own rounded cream card with a soft warm shadow
+  // (reference re-skin), instead of a flat white row in one long list. The warm
+  // hexes are hardcoded here on purpose — they are the friend's exact card
+  // surface (#FFFBF6 on a #EFE2D2 border) and are lighter than any theme token.
+  roomRow: {
+    flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12, marginHorizontal: 12,
+    backgroundColor: '#FFFBF6', borderRadius: 16, borderWidth: 1, borderColor: '#EFE2D2',
+    shadowColor: colors.brandDark, shadowOpacity: 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  roomRowPinned: { backgroundColor: '#FFF6EC' },
+  // 54px peach avatar circle with a warm border (was 44px brandTint, no border).
+  roomAvatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FBE9D6', borderWidth: 1, borderColor: '#F0D9BE', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   roomNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  roomName: { fontSize: 13.5, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  roomTypeChip: { flexShrink: 0, backgroundColor: colors.slateBg, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 },
-  roomTypeChipText: { fontSize: 8.5, fontWeight: '800', color: colors.slateText, letterSpacing: 0.2 },
-  roomMeta: { fontSize: 10.5, color: colors.muted2, marginTop: 1 },
-  roomMetaSecondary: { fontSize: 10.5, fontWeight: '700', color: colors.slateText, marginTop: 1 },
+  roomName: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  // "Company" tag: peach fill, brand-dark label (was a cool slate chip).
+  roomTypeChip: { flexShrink: 0, backgroundColor: '#FBE9D6', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+  roomTypeChipText: { fontSize: 10, fontWeight: '700', color: colors.brandDark, letterSpacing: 0.2 },
+  roomMeta: { fontSize: 12, color: colors.muted2, marginTop: 2 },
+  roomMetaSecondary: { fontSize: 12, fontWeight: '500', color: colors.muted2, marginTop: 1 },
   roomTrailing: { alignItems: 'flex-end', gap: 5 },
-  roomTime: { fontSize: 10, color: colors.muted },
-  unreadBadge: { minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  unreadBadgeText: { fontSize: 9.5, fontWeight: '800', color: '#fff' },
-  smallJoin: { minWidth: 76, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.brandTint, borderWidth: 1, borderColor: colors.brand },
-  smallJoinText: { fontSize: 11.5, fontWeight: '800', color: colors.brand },
+  roomTime: { fontSize: 12, color: colors.muted2 },
+  unreadBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  unreadBadgeText: { fontSize: 10.5, fontWeight: '700', color: '#fff' },
+  // "Join Group": white pill with an orange outline and a dark label (reference),
+  // ~40dp tall so it is easy to hit. Was a brandTint fill with a brand label; the
+  // white/outline look reads as a clearer call to action on the cream card. The
+  // LABEL stays "Join Group" (never "Chat Now") — see the JSX above.
+  smallJoin: { minWidth: 92, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: colors.brand },
+  smallJoinText: { fontSize: 13, fontWeight: '600', color: colors.ink },
 });
 
 export default GroupRow;

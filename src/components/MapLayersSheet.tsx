@@ -93,8 +93,12 @@ export default function MapLayersSheet({
             <View style={styles.row}>
               <Tile Icon={MapIcon} label="Default" active={base === 'default'} onPress={() => onBaseChange('default')}
                 tint={colors.slateBg} iconColor={colors.slateText} />
+              {/* Warm reskin: was tint={colors.night2}. night2 flipped from dark
+                  #292524 to pale peach, which made the white Satellite icon
+                  invisible. Pinned to ink (navy) so the dark map-type tile keeps
+                  its intent and the white icon stays readable. */}
               <Tile Icon={Satellite} label="Satellite" active={base === 'satellite'} onPress={() => onBaseChange('satellite')}
-                tint={colors.night2} iconColor={colors.white} />
+                tint={colors.ink} iconColor={colors.white} />
               <Tile Icon={Mountain} label="Terrain" active={base === 'terrain'} onPress={() => onBaseChange('terrain')}
                 tint={colors.greenBg} iconColor={colors.greenText} />
             </View>

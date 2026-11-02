@@ -6,8 +6,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ShoppingBag, Plus, Search, Tag, X,
-  MapPin, Building2, Filter,
+  MapPin, Building2, Filter, HandCoins, ChevronRight,
 } from '../../src/icons';
+import Svg, { Defs, LinearGradient as SvgGradient, Stop, Rect, Path } from 'react-native-svg';
+import { PageBackdrop, PhotoHeader, OrangeFill, GradientCircle } from '../../src/components/AuthDecor';
+import PropertyCoverPlaceholder from '../../src/components/PropertyCoverPlaceholder';
 import { marketplaceApi, MarketplaceListing, projectsApi, projectsApiExtended, Project } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
@@ -118,144 +121,191 @@ function pricePerSqFt(listing: MarketplaceListing): string | null {
 }
 
 const STATUS_C: Record<string, { bg: string; text: string }> = {
-  Active: { bg: colors.greenBg, text: colors.greenText },
+  Active: { bg: '#E3F4EA', text: '#1F6B45' },
   Paused: { bg: colors.amberBg, text: colors.amberText },
   Sold:   { bg: colors.blueBg,  text: colors.blueText },
   Closed: { bg: colors.slateBg, text: colors.slateText },
 };
 
+/** Soft leaves + bottom fade laid over the hero photo (decorative only). */
+function HeroDecor({ height }: { height: number }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {/* warm wash so a white-background product image still sits on the cream theme */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(250,214,168,0.30)' }]} />
+      <Svg width="100%" height={height} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <SvgGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#FFF9F2" stopOpacity="0" />
+            <Stop offset="1" stopColor="#FFF9F2" stopOpacity="1" />
+          </SvgGradient>
+        </Defs>
+        <Rect x="0" y={height - 90} width="100%" height="90" fill="url(#heroFade)" />
+      </Svg>
+      {/* leaves bottom-left */}
+      <View style={{ position: 'absolute', left: 0, bottom: 34 }}>
+        <Svg width={70} height={90} viewBox="0 0 70 90">
+          <Path d="M6 90 C 8 62 16 40 30 20 C 42 40 40 64 22 82 Z" fill="#D9A064" opacity={0.8} />
+          <Path d="M18 90 C 22 70 36 58 56 54 C 54 72 40 86 18 90 Z" fill="#E7B67C" opacity={0.75} />
+        </Svg>
+      </View>
+      {/* leaves bottom-right */}
+      <View style={{ position: 'absolute', right: 0, bottom: 34 }}>
+        <Svg width={70} height={90} viewBox="0 0 70 90">
+          <Path d="M64 90 C 62 62 54 40 40 20 C 28 40 30 64 48 82 Z" fill="#D9A064" opacity={0.8} />
+          <Path d="M52 90 C 48 70 34 58 14 54 C 16 72 30 86 52 90 Z" fill="#E7B67C" opacity={0.75} />
+        </Svg>
+      </View>
+    </View>
+  );
+}
+
 /* ── Listing Detail Sheet ── */
 function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing | null; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
   if (!listing) return null;
   const cover = coverUrl(listing);
   const bhk = getBhk(listing);
   const sc = STATUS_C[listing.status] || STATUS_C.Active;
   const price = (listing.project as any)?.pricing?.startingPrice ?? 0;
+  const isSelling = listing.listingType === 'selling';
+  const HERO_H = 270;
 
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: colors.cream }}>
-        {/* Cover image */}
-        {cover ? (
-          <Image source={{ uri: cover }} style={ds.cover} resizeMode="cover" />
-        ) : (
-          <View style={[ds.cover, ds.noImg]}>
-            <Building2 size={40} color={colors.muted} />
+    <Modal visible animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: '#FFF9F2' }}>
+        <PageBackdrop />
+
+        <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+          {/* Hero photo. Real cover renders as before; with no cover we show the
+              decision-2b placeholder sized to the hero — NOT a fake stock photo. */}
+          <View style={{ height: HERO_H, backgroundColor: '#F7E6CF' }}>
+            {cover ? (
+              <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            ) : (
+              <PropertyCoverPlaceholder style={StyleSheet.absoluteFill} size={56} />
+            )}
+            <HeroDecor height={HERO_H} />
           </View>
-        )}
 
-        {/* Close btn */}
-        <Pressable onPress={onClose} style={ds.closeBtn}>
-          <X size={18} color={colors.ink} />
-        </Pressable>
-
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
-          {/* Header */}
-          <View style={{ gap: 6 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={[ds.typeBadge, { backgroundColor: listing.listingType === 'selling' ? colors.greenBg : colors.blueBg }]}>
-                <Text style={{ fontSize: 9, fontWeight: '800', color: listing.listingType === 'selling' ? colors.greenText : colors.blueText }}>
-                  {listing.listingType.toUpperCase()}
-                </Text>
+          <View style={{ paddingHorizontal: 16, gap: 14, marginTop: -6 }}>
+            {/* Header */}
+            <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={[ds.typeBadge, { backgroundColor: isSelling ? '#FDEBDA' : colors.blueBg }]}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: isSelling ? colors.brand : colors.blueText }}>
+                    {listing.listingType.toUpperCase()}
+                  </Text>
+                </View>
+                <View style={[ds.statusBadge, { backgroundColor: sc.bg }]}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: sc.text }}>{listing.status}</Text>
+                </View>
               </View>
-              <View style={[ds.statusBadge, { backgroundColor: sc.bg }]}>
-                <Text style={{ fontSize: 9, fontWeight: '700', color: sc.text }}>{listing.status}</Text>
+              <Text style={ds.projectName}>{getProjectName(listing)}</Text>
+              {getCity(listing) ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <MapPin size={18} color={colors.brand} />
+                  <Text style={ds.city}>{getCity(listing)}</Text>
+                </View>
+              ) : null}
+            </View>
+
+            {/* BHK chips */}
+            {bhk.length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {bhk.map(b => (
+                  <View key={b} style={ds.chip}>
+                    <Text style={ds.chipText}>{b}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {/* Price + commission */}
+            <View style={ds.priceCard}>
+              <View style={ds.priceHalf}>
+                <View style={ds.tile}><Tag size={20} color={colors.brand} /></View>
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={ds.priceLabel}>Starting Price</Text>
+                  <Text style={ds.priceVal}>{fmtPrice(price)}</Text>
+                </View>
+              </View>
+              <View style={ds.vDivider} />
+              <View style={ds.priceHalf}>
+                <View style={ds.tile}><HandCoins size={20} color={colors.brand} /></View>
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={ds.priceLabel}>Commission</Text>
+                  <Text style={ds.commVal} numberOfLines={1}>
+                    {listing.commissionValue}{listing.commissionType === 'percentage' ? '%' : ''} {listing.commissionType}
+                  </Text>
+                </View>
               </View>
             </View>
-            <Text style={ds.projectName}>{getProjectName(listing)}</Text>
-            {getCity(listing) ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <MapPin size={13} color={colors.muted} />
-                <Text style={ds.city}>{getCity(listing)}</Text>
+
+            {/* Description */}
+            {listing.description ? (
+              <View style={ds.descCard}>
+                <Text style={ds.descLabel}>Description</Text>
+                <Text style={ds.descText}>{listing.description}</Text>
               </View>
             ) : null}
-          </View>
 
-          {/* BHK chips */}
-          {bhk.length > 0 && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {bhk.map(b => (
-                <View key={b} style={ds.chip}>
-                  <Text style={ds.chipText}>{b}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {/* Price + commission */}
-          <View style={ds.priceRow}>
-            <View>
-              <Text style={ds.priceLabel}>Starting Price</Text>
-              <Text style={ds.priceVal}>{fmtPrice(price)}</Text>
-            </View>
-            <View style={ds.commBox}>
-              <Tag size={14} color={colors.brand} />
-              <View>
-                <Text style={ds.commLabel}>Commission</Text>
-                <Text style={ds.commVal}>
-                  {listing.commissionValue}{listing.commissionType === 'percentage' ? '%' : ''} {listing.commissionType}
-                </Text>
+            {/* Listed by */}
+            <View style={ds.listedByRow}>
+              <GradientCircle size={58} letter={(listing.listedBy?.name || '?').charAt(0).toUpperCase()} fontSize={22} />
+              <View style={{ flex: 1 }}>
+                <Text style={ds.listedByName}>{listing.listedBy?.name || '—'}</Text>
+                <Text style={ds.listedByRole}>{listing.listedBy?.companyName || listing.listedBy?.role || ''}</Text>
               </View>
-            </View>
-          </View>
-
-          {/* Description */}
-          {listing.description ? (
-            <View style={ds.descCard}>
-              <Text style={ds.descLabel}>Description</Text>
-              <Text style={ds.descText}>{listing.description}</Text>
-            </View>
-          ) : null}
-
-          {/* Listed by */}
-          <View style={ds.listedByRow}>
-            <View style={ds.listedByAvatar}>
-              <Text style={ds.listedByAvatarText}>
-                {(listing.listedBy?.name || '?').charAt(0).toUpperCase()}
-              </Text>
-            </View>
-            <View>
-              <Text style={ds.listedByName}>{listing.listedBy?.name || '—'}</Text>
-              <Text style={ds.listedByRole}>{listing.listedBy?.companyName || listing.listedBy?.role || ''}</Text>
+              <ChevronRight size={22} color={colors.brand} />
             </View>
           </View>
         </ScrollView>
+
+        {/* Close btn (fixed over the hero) */}
+        <Pressable onPress={onClose} style={[ds.closeBtn, { top: insets.top + 12 }]} hitSlop={8}>
+          <X size={22} color={colors.ink} />
+        </Pressable>
       </View>
     </Modal>
   );
 }
 
 const ds = StyleSheet.create({
-  cover: { width: '100%', height: 220 },
-  noImg: { backgroundColor: colors.slateBg, alignItems: 'center', justifyContent: 'center' },
   closeBtn: {
-    position: 'absolute', top: 12, right: 12,
-    width: 34, height: 34, borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    position: 'absolute', right: 14,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.95)',
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 }, elevation: 3,
+    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 }, elevation: 4,
   },
-  typeBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  projectName: { fontSize: 21, fontWeight: '800', color: colors.ink },
-  city: { fontSize: 12, color: colors.muted2 },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: colors.slateBg, borderWidth: 1, borderColor: colors.slateBorder },
-  chipText: { fontSize: 11, fontWeight: '600', color: colors.slateText },
-  priceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 14 },
-  priceLabel: { fontSize: 10, color: colors.muted, fontWeight: '600' },
-  priceVal: { fontSize: 19, fontWeight: '800', color: colors.ink, marginTop: 2 },
-  commBox: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  commLabel: { fontSize: 10, color: colors.muted, fontWeight: '600' },
-  commVal: { fontSize: 15, fontWeight: '800', color: colors.brand, marginTop: 2 },
-  descCard: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 14, gap: 6 },
-  descLabel: { fontSize: 11, fontWeight: '700', color: colors.muted2 },
-  descText: { fontSize: 13, color: colors.ink, lineHeight: 20 },
-  listedByRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 12 },
-  listedByAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  listedByAvatarText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  listedByName: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  listedByRole: { fontSize: 11, color: colors.muted2 },
+  typeBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: '#F7D9B8' },
+  statusBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: '#CDE8D6' },
+  projectName: { fontSize: 30, fontWeight: '800', color: colors.ink },
+  city: { fontSize: 16, color: '#5F6C86', fontWeight: '500' },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: '#F7EBDA' },
+  chipText: { fontSize: 13, fontWeight: '600', color: '#6E5B43' },
+  priceCard: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8',
+    paddingVertical: 16, paddingHorizontal: 12,
+    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+  },
+  priceHalf: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tile: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#FDE6CC', alignItems: 'center', justifyContent: 'center' },
+  vDivider: { width: 1, alignSelf: 'stretch', backgroundColor: '#F0E3D0', marginHorizontal: 8 },
+  priceLabel: { fontSize: 13, color: '#5F6C86', fontWeight: '500' },
+  priceVal: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 2 },
+  commVal: { fontSize: 17, fontWeight: '800', color: colors.ink, marginTop: 4 },
+  descCard: { backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 6 },
+  descLabel: { fontSize: 13, fontWeight: '800', color: '#5F6C86' },
+  descText: { fontSize: 15, color: colors.ink, lineHeight: 22 },
+  listedByRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 14,
+    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+  },
+  listedByName: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  listedByRole: { fontSize: 14, color: '#5F6C86', marginTop: 2 },
 });
 
 /* ── Create Listing Modal ── */
@@ -565,26 +615,27 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 
   return (
     <View style={[m.root, { paddingTop: embedded ? 0 : insets.top }]}>
+      {!embedded && <PageBackdrop />}
       {/* Top bar — hidden when embedded (Overview provides the navbar).
           When embedded we still show a small create action row. */}
       {embedded ? (
         canCreate ? (
           <View style={m.embedActionRow}>
             <Pressable onPress={() => setShowCreate(true)} style={m.createBtn}>
-              <Plus size={14} color="#fff" />
+              <OrangeFill radius={12} />
               <Text style={m.createBtnText}>+ List</Text>
             </Pressable>
           </View>
         ) : null
       ) : (
-        <View style={m.topBar}>
-          <MenuButton />
+        <PhotoHeader height={82} photoWidth={210}>
+          <MenuButton color={colors.brand} />
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={m.title}>Marketplace</Text>
             <Text style={m.subtitle}>Browse verified listings and opportunities</Text>
           </View>
           <View style={{ width: 36 }} />
-        </View>
+        </PhotoHeader>
       )}
 
       {/* Website-style tab row: Browse | My Listings | Admin + Create Listing button (only when NOT embedded, since embedded already shows the List button above) */}
@@ -600,7 +651,7 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
         </ScrollView>
         {canCreate && !embedded && (
           <Pressable onPress={() => setShowCreate(true)} style={m.createBtn}>
-            <Plus size={14} color="#fff" />
+            <OrangeFill radius={12} />
             <Text style={m.createBtnText}>+ List</Text>
           </Pressable>
         )}
@@ -622,16 +673,16 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
             <View style={{ paddingTop: 10, gap: 10 }}>
               {/* ALL / BUY / SELL segmented view — website style */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 0 }}>
-                <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 3 }}>
+                <View style={{ flex: 1, flexDirection: 'row', backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 18, padding: 4 }}>
                   {(['All', 'Buy', 'Sell'] as const).map(v => (
-                    <Pressable key={v} onPress={() => setView(v)} style={[{ flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' as const }, view === v && { backgroundColor: colors.brandTint }]}>
-                      <Text style={[{ fontSize: 10, fontWeight: '800' as const, color: colors.muted, letterSpacing: 1 }, view === v && { color: colors.brand }]}>{v.toUpperCase()}</Text>
+                    <Pressable key={v} onPress={() => setView(v)} style={[{ flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center' as const }, view === v && { backgroundColor: '#FDE6CC' }]}>
+                      <Text style={[{ fontSize: 14, fontWeight: '800' as const, color: '#5F6C86', letterSpacing: 1.2 }, view === v && { color: colors.ink }]}>{v.toUpperCase()}</Text>
                     </Pressable>
                   ))}
                 </View>
                 <Pressable onPress={() => setShowFilters(f => !f)}
-                  style={[{ padding: 9, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, position: 'relative' as const }, activeFilterCount > 0 && { borderColor: colors.brand, backgroundColor: colors.brandTint }]}>
-                  <Filter size={15} color={activeFilterCount > 0 ? colors.brand : colors.muted2} />
+                  style={[{ width: 54, height: 54, alignItems: 'center' as const, justifyContent: 'center' as const, borderRadius: 16, borderWidth: 1, borderColor: '#F0E3D0', backgroundColor: '#FFFDF9', position: 'relative' as const }, activeFilterCount > 0 && { borderColor: colors.brand, backgroundColor: colors.brandTint }]}>
+                  <Filter size={22} color={colors.brand} />
                   {activeFilterCount > 0 && (
                     <View style={m.filterBadge}><Text style={m.filterBadgeText}>{activeFilterCount}</Text></View>
                   )}
@@ -640,7 +691,7 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 
               {/* Search */}
               <View style={m.searchRow}>
-                <Search size={15} color={colors.muted} />
+                <Search size={18} color={colors.brand} />
                 <TextInput value={search} onChangeText={setSearch} placeholder="Search by name, locality..."
                   placeholderTextColor={colors.muted} style={m.searchInput} />
                 {search ? <Pressable onPress={() => setSearch('')}><X size={15} color={colors.muted} /></Pressable> : null}
@@ -674,15 +725,18 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
                 </View>
               )}
 
-              <Text style={{ fontSize: 10.5, color: colors.muted2, fontWeight: '500', marginBottom: 4 }}>
-                {tab === 'mine'
-                  ? 'Your listings — manage what you have posted.'
-                  : tab === 'admin'
-                    ? 'Admin view — all marketplace listings across the platform.'
-                    : view === 'Sell'
-                      ? 'Live buyer requirements you can fulfil.'
-                      : 'Discover all prime real estate projects in your region.'}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <MapPin size={18} color={colors.brand} />
+                <Text style={{ flex: 1, fontSize: 13.5, color: '#5F6C86', fontWeight: '500', fontStyle: 'italic' }}>
+                  {tab === 'mine'
+                    ? 'Your listings — manage what you have posted.'
+                    : tab === 'admin'
+                      ? 'Admin view — all marketplace listings across the platform.'
+                      : view === 'Sell'
+                        ? 'Live buyer requirements you can fulfil.'
+                        : 'Discover all prime real estate projects in your region.'}
+                </Text>
+              </View>
             </View>
           }
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brand} />}
@@ -733,27 +787,27 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 }
 
 const m = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
+  root: { flex: 1, backgroundColor: '#FFF9F2' },
   embedActionRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  title: { fontSize: 21, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  subtitle: { fontSize: 9.5, color: colors.muted, fontWeight: '600', marginTop: 1 },
-  // Website-style tab row
-  tabsRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line, paddingRight: 12 },
-  tabsScroll: { gap: 0, paddingLeft: 4 },
+  title: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  subtitle: { fontSize: 13, color: '#5F6C86', fontWeight: '500', marginTop: 1 },
+  // Warm tab row (was opaque white on neutral line)
+  tabsRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,251,245,0.92)', borderBottomWidth: 1, borderBottomColor: '#F0E3D0', paddingRight: 14, paddingVertical: 4 },
+  tabsScroll: { gap: 0, paddingLeft: 6 },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
-  tabBtn: { paddingHorizontal: 16, paddingVertical: 11, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabBtn: { paddingHorizontal: 13, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
   tabBtnActive: { borderBottomColor: colors.brand },
-  tabText: { fontSize: 12, fontWeight: '600', color: colors.muted2 },
+  tabText: { fontSize: 15, fontWeight: '600', color: '#5F6C86' },
   tabTextActive: { color: colors.brand, fontWeight: '800' },
-  // Create Listing CTA button (website style orange)
-  createBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.brand, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  createBtnText: { color: '#fff', fontWeight: '700', fontSize: 11.5 },
+  // Create Listing CTA button (orange gradient via OrangeFill, was a flat brand fill)
+  createBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 20, height: 44, borderRadius: 12, overflow: 'hidden' },
+  createBtnText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   filterBadge: { position: 'absolute', top: -4, right: -4, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   filterBadgeText: { fontSize: 8, fontWeight: '800', color: '#fff' },
   searchWrap: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
-  searchInput: { flex: 1, fontSize: 13, color: colors.ink },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, shadowColor: '#B9803F', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  searchInput: { flex: 1, fontSize: 14, color: colors.ink, padding: 0 },
   pill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   pillText: { fontSize: 11, fontWeight: '600', color: colors.muted2 },

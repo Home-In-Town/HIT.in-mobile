@@ -16,8 +16,9 @@ import { usePathname, useRouter } from 'expo-router';
 import {
   LayoutDashboard, Building2, BarChart3, ShoppingBag,
   Users, Briefcase, Bell, User, Building, LogOut,
-  X, Shield, Settings, CreditCard, FileText,
+  X, Shield, Settings, CreditCard, FileText, ChevronRight, Home,
 } from '../icons';
+import { BottomWave } from './AuthDecor';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
 import { OVERVIEW_ROLES } from '../lib/roleRouting';
@@ -59,13 +60,14 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Marketplace',    route: '/(dashboard)/marketplace',   icon: ShoppingBag,     roles: ['admin', 'builder', 'captain'] },
   { label: 'Analytics',      route: '/(dashboard)/analytics',     icon: BarChart3,       roles: ['admin', 'builder'] },
   { label: 'Organizations',  route: '/(dashboard)/organizations', icon: Building,        roles: ['admin', 'builder'] },
-  // Was labelled 'Users'. Same route, same screen — it is now the Role
-  // Distribution screen (search + per-role counts + role changes), so the label
-  // says what it does. `roles: ['admin']` means the entry is filtered out of
-  // `items` entirely for everyone else, not rendered disabled. That hiding is
-  // PRESENTATION ONLY: the real boundary is the server's restrictTo('admin') on
-  // GET /users and PUT /users/:id/role.
-  { label: 'Role Distribution', route: '/(dashboard)/admin-users', icon: Shield,       roles: ['admin'] },
+  // Label reverted to 'Users' as part of the warm UI design brief. We had
+  // renamed it to 'Role Distribution' to describe the screen (search + per-role
+  // counts + role changes); the reskin brief explicitly asks for 'Users' back,
+  // so this is an intentional label-only revert. Route/roles/server boundary are
+  // unchanged: `roles: ['admin']` filters the entry out of `items` for everyone
+  // else (PRESENTATION ONLY — the real boundary is the server's
+  // restrictTo('admin') on GET /users and PUT /users/:id/role).
+  { label: 'Users',            route: '/(dashboard)/admin-users', icon: Shield,       roles: ['admin'] },
   { label: 'Field Check-in', route: '/(dashboard)/field',         icon: Briefcase,       roles: ['employee'] },
   { label: 'My Card',        route: '/(dashboard)/my-card',       icon: CreditCard,      roles: ['*'] },
   { label: 'Meri Quotations', route: '/(dashboard)/quotations',   icon: FileText,        roles: ['*'] },
@@ -150,11 +152,16 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
           { width: DRAWER_W, paddingTop: insets.top, transform: [{ translateX: slideX }] },
         ]}
       >
+        {/* Soft decorative wave at the bottom (reference drawer). Decorative only. */}
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+          <BottomWave width={DRAWER_W} />
+        </View>
+
         {/* Brand header */}
         <View style={st.brandHeader}>
           <View style={st.brandRow}>
             <View style={st.logoBox}>
-              <Text style={st.logoLetter}>H</Text>
+              <Home size={22} color="#fff" strokeWidth={2.4} />
             </View>
             <View>
               <Text style={st.brandName}>HomeInTown</Text>
@@ -180,6 +187,7 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
             <Text style={st.userName} numberOfLines={1}>{user?.name || 'User'}</Text>
             <Text style={st.userRole}>{role.charAt(0).toUpperCase() + role.slice(1)}</Text>
           </View>
+          <ChevronRight size={18} color={colors.muted} />
         </View>
 
         {/* Nav items */}
@@ -194,13 +202,15 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
                 onPress={() => navigate(item.route)}
                 style={[st.navItem, active && st.navItemActive]}
               >
-                <Icon size={20} color={active ? colors.brand : colors.muted2} />
+                {active && <View style={st.navActiveBar} />}
+                <Icon size={20} color={colors.brand} />
                 <Text style={[st.navLabel, active && st.navLabelActive]}>{item.label}</Text>
                 {item.route.includes('notifications') && unread > 0 && (
                   <View style={st.navBadge}>
                     <Text style={st.navBadgeText}>{unread > 9 ? '9+' : unread}</Text>
                   </View>
                 )}
+                <ChevronRight size={16} color={active ? colors.brand : colors.muted} />
               </Pressable>
             );
           })}
@@ -209,16 +219,19 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
         {/* Team + Settings + Sign out */}
         <View style={[st.footer, { paddingBottom: insets.bottom + 12 }]}>
           <Pressable onPress={openTeam} style={st.settingsBtn}>
-            <Users size={18} color={colors.muted2} />
+            <Users size={18} color={colors.brand} />
             <Text style={st.settingsText}>Team</Text>
+            <ChevronRight size={16} color={colors.muted} />
           </Pressable>
           <Pressable onPress={() => navigate('/(dashboard)/settings')} style={st.settingsBtn}>
-            <Settings size={18} color={colors.muted2} />
+            <Settings size={18} color={colors.brand} />
             <Text style={st.settingsText}>Settings</Text>
+            <ChevronRight size={16} color={colors.muted} />
           </Pressable>
           <Pressable onPress={() => { onClose(); setTimeout(() => logout(), 100); }} style={st.signOut}>
             <LogOut size={18} color={colors.red} />
             <Text style={st.signOutText}>Sign Out</Text>
+            <ChevronRight size={16} color={colors.muted} />
           </Pressable>
         </View>
       </Animated.View>
@@ -244,7 +257,7 @@ const st = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
   drawer: {
     position: 'absolute', left: 0, top: 0, bottom: 0,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
     borderRightWidth: 1, borderRightColor: colors.line,
     shadowColor: '#000', shadowOffset: { width: 4, height: 0 },
     shadowOpacity: 0.15, shadowRadius: 16, elevation: 24,
@@ -275,10 +288,11 @@ const st = StyleSheet.create({
   navItem: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
     paddingHorizontal: 20, paddingVertical: 13,
-    marginHorizontal: 8, borderRadius: 12,
+    marginHorizontal: 0, overflow: 'hidden',
   },
   navItemActive: { backgroundColor: colors.brandTint },
-  navLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.muted2 },
+  navActiveBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.brand },
+  navLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.ink },
   navLabelActive: { color: colors.brand, fontWeight: '700' },
   navBadge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   navBadgeText: { fontSize: 9, fontWeight: '800', color: '#fff' },
@@ -287,12 +301,12 @@ const st = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 20, paddingVertical: 12,
   },
-  settingsText: { fontSize: 14, fontWeight: '600', color: colors.muted2 },
+  settingsText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.ink },
   signOut: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 20, paddingVertical: 12,
   },
-  signOutText: { fontSize: 14, fontWeight: '700', color: colors.red },
+  signOutText: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.red },
 
   // Team — under development popup
   devOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 28 },

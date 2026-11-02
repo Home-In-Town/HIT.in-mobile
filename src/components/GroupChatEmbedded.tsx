@@ -28,6 +28,7 @@ import {
   Link as LinkIcon, FileText, QrCode, Image as ImageIcon, LogOut, Trash2,
   Search, MapPin, Check, Camera, Paperclip, Sparkles, Clock,
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
+  KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight,
 } from '../icons';
 import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
@@ -44,6 +45,7 @@ import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf,
 import UnitGrid from './units/UnitGrid';
 import UnitSetupForm, { UnitSetupDraft, draftFromSetup, draftToSetup, emptyUnitDraft } from './units/UnitSetupForm';
 import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftFromSetup, plotDraftToSetup } from './units/PlotSetupForm';
+import { PageBackdrop } from './AuthDecor';
 import RoomAvatar from './groupChat/RoomAvatar';
 import RoomSeparator from './groupChat/RoomSeparator';
 import GroupRow from './groupChat/GroupRow';
@@ -64,6 +66,7 @@ import MessageBubble from './groupChat/MessageBubble';
 // They now live in src/components/groupChat/ for whoever needs them next.
 import { propertyCardShared } from './groupChat/sharedStyles';
 import { fmtPrice, noop } from '../lib/groupChat/formatting';
+import { cleanAreaText } from '../lib/displayText';
 import { mediaUrls, oneUrl } from '../lib/groupChat/media';
 import { CARD_GAP, BUILDER_STRIP_AUTOSCROLL_MS, cardStride } from '../lib/groupChat/stripGeometry';
 import { normalizeMsg } from '../lib/groupChat/messages';
@@ -212,7 +215,12 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false }: {
+  // Group-list search field. Hidden by default; the hub's search icon turns it
+  // on. Previously the search box was always rendered in the list header (next
+  // to a "New" button); the reskin moves that control up to the hub's sub-row,
+  // so the field here only shows when the hub asks for it.
+  showSearch?: boolean;
   onRoomOpenChange?: (open: boolean) => void;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
@@ -286,6 +294,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [creating, setCreating] = useState(false);
   const [roomForm, setRoomForm] = useState({ name: '', city: '', location: '' });
   const [search, setSearch] = useState('');
+  // Closing the search field also clears its text, so a hidden query can never
+  // keep filtering the list behind the user's back.
+  useEffect(() => { if (!showSearch) setSearch(''); }, [showSearch]);
   // Active filter chip under the search bar. null = no chip, which is the
   // pre-chip behaviour (all three sections) — see GROUP_FILTERS above.
   const [groupFilter, setGroupFilter] = useState<GroupFilterKey>(null);
@@ -474,6 +485,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Intent chosen from the Sell/Buy/Rent quick-start, applied once AI is ready.
   const pendingAiIntentRef = useRef<'sell' | 'buy' | 'rent' | null>(null);
   const flatRef = useRef<FlatList>(null);
+  // True once the thread list has done its one scroll-to-end for the currently
+  // open room. Previous behaviour: the base thread's onContentSizeChange fired
+  // scrollToEnd on EVERY content-size change — including background `messages`
+  // updates (socket delivery, reconnect merge) that arrive while the AI Assist
+  // overlay sits on top, an off-screen scroll that added to the open-time
+  // flicker. New/sent messages already scroll explicitly via appendMessage and
+  // openRoom, so we now let onContentSizeChange scroll only on the first settle
+  // after a room opens (reset to false in openRoom).
+  const didInitialScrollRef = useRef(false);
 
   // AI Assist belongs to the AI Lead Matching room only — it is a private
   // slot-filling conversation, not a group feature. It must never run inside an
@@ -508,6 +528,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // a frame where the assistant UI paints over a property group before the
   // safety-net effect below has run.
   const aiActive = aiMode && aiAllowed;
+
+  // Decision 5a — display filter for the HEADERLESS AI room ONLY. That view (the
+  // Lead Matching pane embedded by the hub) is a feed of property inventory cards
+  // in the reference; chat text ("i need a flat in besa") and "New project"
+  // announcement cards are not shown there. This hides nothing permanently — the
+  // messages stay in the room and render in full in every OTHER view of it
+  // (Groups tab, property groups). Scoped strictly to `headerless && isAiRoom`,
+  // so normal groups and 1:1 chats keep their complete thread.
+  const threadMessages = useMemo(
+    () => (headerless && isAiRoom ? messages.filter(m => m.messageType === 'inventory_card') : messages),
+    [headerless, isAiRoom, messages],
+  );
 
   // Safety net: if the active room changes to one where AI Assist doesn't belong,
   // shut it down rather than leaving a stale assistant mounted over the thread.
@@ -959,6 +991,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     setMessages([]);
     setLoadingMsgs(true);
     setPostMode('text');
+    // Allow the thread list one scroll-to-end for this freshly opened room; see
+    // didInitialScrollRef. Later background message updates no longer scroll.
+    didInitialScrollRef.current = false;
     socket.joinGroup(room.id);
 
     // Clear the unread badge locally straight away so the list is already
@@ -2110,7 +2145,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         fields: [
           ...(inv?.propertyType ? [{ label: 'Property Type', value: inv.propertyType }] : []),
           ...(bhk ? [{ label: 'Configuration', value: bhk }] : []),
-          ...(inv?.carpetAreaRange ? [{ label: 'Area', value: inv.carpetAreaRange }] : []),
+          // Previous behaviour: the guard was `inv?.carpetAreaRange ? ...`, which
+          // passed for a literal "undefined" string and rendered it as the Area
+          // value. cleanAreaText collapses those placeholder strings to '' so the
+          // whole Area row is omitted instead of showing "undefined".
+          ...(cleanAreaText(inv?.carpetAreaRange) ? [{ label: 'Area', value: cleanAreaText(inv?.carpetAreaRange) }] : []),
           ...(inv?.possessionStatus ? [{ label: 'Possession', value: String(inv.possessionStatus).replace(/[-_]/g, ' ') }] : []),
           { label: 'Bank Loan', value: inv?.bankLoanAvailable ? 'Available' : 'Not specified' },
           ...(inv?.commissionPercent ? [{ label: 'Commission', value: `${inv.commissionPercent}%` }] : []),
@@ -2181,7 +2220,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
       const config = rows();
       config.push('Configuration', p.bhkOptions?.length ? p.bhkOptions.join(' / ') : '');
-      config.push('Carpet Area', p.carpetAreaRange);
+      // Previous behaviour: push() dropped null/''/undefined but NOT the literal
+      // string "undefined", so a stringified-undefined carpetAreaRange printed as
+      // the Carpet Area value. cleanAreaText returns '' for it so push() skips it.
+      config.push('Carpet Area', cleanAreaText(p.carpetAreaRange));
       config.push('Floor Range', p.floorRange);
       config.push('Plot Size', p.plotSizeRange);
       config.push('Facing', p.facingOptions?.length ? p.facingOptions.join(', ') : '');
@@ -2283,7 +2325,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     const p = match?.project || {};
     const group: MatchGroupInfo | null = match?.group || null;
     const bhk = (p.configuration?.bhkOptions || []).filter(Boolean).join(' / ');
-    const size = p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange || '';
+    // Previous behaviour: a stringified-undefined carpetAreaRange/plotSizeRange
+    // survived the `|| ''` chain (it is a non-empty string) and rendered as the
+    // Area value. cleanAreaText collapses those placeholders to '' so the Area
+    // row below is omitted.
+    const size = cleanAreaText(p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange);
 
     setViewProperty({
       compact: true,
@@ -2350,10 +2396,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * so the scroll doesn't compete with the modal animation. Highlight fades after 2.5s.
    */
   useEffect(() => {
-    if (viewProperty?.sourceMessageId && messages.length > 0 && flatRef.current) {
+    // Index into what the list actually renders (threadMessages), not the raw
+    // `messages` array. In the filtered AI-room view the two differ, and using
+    // the raw index would scroll to the wrong card. For every other view
+    // threadMessages === messages, so this is identical to the old behaviour.
+    if (viewProperty?.sourceMessageId && threadMessages.length > 0 && flatRef.current) {
       const srcMsgId = viewProperty.sourceMessageId;
-      const idx = messages.findIndex(m => m.id === srcMsgId);
-      if (idx >= 0 && idx < messages.length) {
+      const idx = threadMessages.findIndex(m => m.id === srcMsgId);
+      if (idx >= 0 && idx < threadMessages.length) {
         setTimeout(() => {
           if (flatRef.current) {
             flatRef.current.scrollToIndex({
@@ -2367,7 +2417,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         }, 300);
       }
     }
-  }, [viewProperty?.sourceMessageId, messages]);
+  }, [viewProperty?.sourceMessageId, threadMessages]);
 
   /**
    * Close property detail sheet.
@@ -2535,7 +2585,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       image: '',
       fields: [
         ...(card.bhkOptions?.length ? [{ label: 'Configuration', value: card.bhkOptions.join(' / ') }] : []),
-        ...(card.area ? [{ label: 'Area', value: `${card.area} ${card.areaUnit || 'sqft'}` }] : []),
+        // Previous behaviour: `card.area ? `${card.area} ${card.areaUnit || 'sqft'}``
+        // printed "undefined sqft" when card.area was the string "undefined" — the
+        // guard passed on that non-empty string. cleanAreaText drops it to '' so
+        // the Area row is omitted.
+        ...(cleanAreaText(card.area, card.areaUnit) ? [{ label: 'Area', value: cleanAreaText(card.area, card.areaUnit) }] : []),
         ...(card.builderName ? [{ label: 'Posted by', value: card.builderName }] : []),
         ...(card.postedByRole ? [{ label: 'Role', value: card.postedByRole }] : []),
         { label: 'Match Score', value: `${Math.round(card.score)}%` },
@@ -3481,41 +3535,43 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     return (
       <View style={{ flex: 1 }}>
-        {/* Header: always-visible search + New. The search used to be a magnifier
-            that expanded over the whole header, hiding the other actions while
-            typing, and a globe opened a duplicate Discover sheet. */}
-        {/* The header used to BE the search + New row. It is now a column, so the
-            filter chips can sit directly under the search field where they read
-            as narrowing that search rather than as unrelated header actions. */}
+        {/* Warm cream gradient + bottom wave + corner leaf behind the list
+            (reference). PageBackdrop is pointerEvents="none" and must be the
+            FIRST child so the header, chips and list sit above it. */}
+        <PageBackdrop />
+        {/* The header used to BE an always-visible search field next to a "New"
+            (create group) button. Two reskin changes:
+            1. The search field now only renders when the hub's search icon is on
+               (showSearch) — the hub owns that control in its sub-row, so a
+               permanent field here duplicated it.
+            2. The "New" button render was REMOVED per decision 6b. The
+               createGroup capability itself is intentionally left in place
+               (handleCreate, the Create <Modal>, and the "Create a group" button
+               in the empty state all still call setShowCreate(true)), so groups
+               can still be created — just not from this header. */}
         <View style={s.listHeaderWrap}>
-          <View style={s.listHeader}>
-            <View style={s.searchInline}>
-              <Search size={15} color={colors.muted} />
-              <TextInput
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search groups…"
-                placeholderTextColor={colors.muted}
-                style={s.searchInput}
-                onSubmitEditing={() => loadRooms(search)}
-                returnKeyType="search"
-              />
-              {!!search && (
-                <Pressable onPress={() => setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
-                  <X size={16} color={colors.muted2} />
-                </Pressable>
-              )}
+          {showSearch && (
+            <View style={s.listHeader}>
+              <View style={s.searchInline}>
+                <Search size={15} color={colors.muted} />
+                <TextInput
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search groups…"
+                  placeholderTextColor={colors.muted}
+                  style={s.searchInput}
+                  onSubmitEditing={() => loadRooms(search)}
+                  returnKeyType="search"
+                  autoFocus
+                />
+                {!!search && (
+                  <Pressable onPress={() => setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
+                    <X size={16} color={colors.muted2} />
+                  </Pressable>
+                )}
+              </View>
             </View>
-            <Pressable
-              onPress={() => setShowCreate(true)}
-              style={s.newBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Create a new group"
-            >
-              <Plus size={14} color={colors.brand} />
-              <Text style={s.newBtnText}>New</Text>
-            </Pressable>
-          </View>
+          )}
 
           {/* Single-select, and tapping the ACTIVE chip clears it. There is no
               "All" chip to go back to, so the chip itself has to be the way out —
@@ -3699,8 +3755,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     push('Type', [p.category, p.propertyType || p.type].filter(Boolean).join(' · '));
     push('Configuration', (p.bhkOptions || []).filter(Boolean).join(', '));
-    if (p.carpetAreaRange) push('Area', p.carpetAreaRange);
-    else push('Plot Size', p.plotSizeRange);
+    // Previous behaviour: `if (p.carpetAreaRange)` was true for a literal
+    // "undefined" string, so the drawer's Area row showed "undefined". cleanAreaText
+    // collapses those placeholders to '' — when carpet area is really empty we fall
+    // through to plot size, also sanitised, and push() drops it if that is empty too.
+    const carpet = cleanAreaText(p.carpetAreaRange);
+    if (carpet) push('Area', carpet);
+    else push('Plot Size', cleanAreaText(p.plotSizeRange));
     push('Price Range', p.totalPriceRange);
     push('Rate', p.pricePerSqFt ? `${fmtPrice(p.pricePerSqFt)}/sq.ft` : '');
     push('Possession', words(p.projectStatus));
@@ -3894,7 +3955,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             accessibilityRole="button"
             accessibilityLabel="Property details"
           >
-            <Building2 size={18} color={colors.ink} />
+            <Building2 size={22} color="#4A5873" />
           </Pressable>
         )}
 
@@ -3913,7 +3974,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             accessibilityRole="button"
             accessibilityLabel="Property actions"
           >
-            <MoreVertical size={18} color={colors.ink} />
+            <MoreVertical size={22} color={colors.brand} />
           </Pressable>
         )}
 
@@ -4108,10 +4169,21 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         <View style={{ flex: 1 }}>
           <FlatList
             ref={flatRef}
-            data={messages}
+            data={threadMessages}
             keyExtractor={m => m.id}
-            contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 14, gap: 10 }}
-            onContentSizeChange={() => flatRef.current?.scrollToEnd({ animated: false })}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 12, gap: 12 }}
+            // Scroll to the bottom only on the FIRST content settle after a room
+            // opens. Previous behaviour: this scrolled on every content-size
+            // change, so each background `messages` update (socket delivery,
+            // reconnect merge) snapped the hidden list to the end while the AI
+            // Assist overlay sat on top — an off-screen scroll that fed the
+            // open-time flicker. Genuine new/sent messages still scroll via
+            // appendMessage / openRoom, so nothing stops pinning to the bottom.
+            onContentSizeChange={() => {
+              if (didInitialScrollRef.current) return;
+              didInitialScrollRef.current = true;
+              flatRef.current?.scrollToEnd({ animated: false });
+            }}
             onScrollToIndexFailed={(info) => {
               // Avoid computing a negative offset when the message was deleted
               // between detail-sheet open and close (findIndex returns -1).
@@ -4159,26 +4231,32 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           assistant with that intent already answered, continuing the flow. ── */}
       {!aiActive && aiAllowed && (
         <View style={ip.stripWrap}>
-          <Text style={ip.stripLabel}>Shuru karein — tap karein</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={ip.stripRow}
-            keyboardShouldPersistTaps="handled"
-          >
+          {/* Warm-port had a "Shuru Karein — Tap Karein" promo banner card (Target
+              icon + HeaderPhoto + subtitle) above these three option cards. The
+              user asked for that banner removed, so only the Buy/Sell/Rent cards
+              remain. The `v` values are the intents handed to aiStartWithIntent
+              and must not change. Subtitles ("Find your dream home" etc.) were
+              also dropped per the same request — only the title stays, so the
+              title is vertically centred in the card now (optText has no sub). */}
+          <View style={ip.optRow}>
             {([
-              // `v` is the intent sent to the assistant — only the label is
-              // presentational, so these values must stay as they are.
-              { v: 'buy', icon: '🔑', label: 'Buy Property' },
-              { v: 'sell', icon: '🏷️', label: 'Sell Property' },
-              { v: 'rent', icon: '🏠', label: 'Rent Property' },
+              // `v` is the intent sent to the assistant — only the label and icon
+              // are presentational, so these values must stay.
+              { v: 'buy', Icon: KeyRound, label: 'Buy Property' },
+              { v: 'sell', Icon: TagIcon, label: 'Sell Property' },
+              { v: 'rent', Icon: HomeIcon, label: 'Rent Property' },
             ] as const).map((opt) => (
-              <Pressable key={opt.v} style={ip.chip} onPress={() => aiStartWithIntent(opt.v)}>
-                <Text style={ip.chipIcon}>{opt.icon}</Text>
-                <Text style={ip.chipText}>{opt.label}</Text>
+              <Pressable key={opt.v} style={ip.optCard} onPress={() => aiStartWithIntent(opt.v)}>
+                <View style={ip.optIcon}><opt.Icon size={12} color="#fff" /></View>
+                <View style={ip.optText}>
+                  {/* One line on purpose: two lines clipped "Buy Property" to
+                      "Buy" on device, so the sizes below fit the full label. */}
+                  <Text style={ip.optLabel} numberOfLines={1}>{opt.label}</Text>
+                </View>
+                <ChevronRight size={10} color={colors.muted} />
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
         </View>
       )}
 
@@ -4235,7 +4313,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             multiline
             onSubmitEditing={handleComposerSend}
           />
-          <Pressable onPress={handleComposerSend} disabled={!text.trim()} style={[s.sendBtn, !text.trim() && { opacity: 0.4 }]}>
+          <Pressable onPress={handleComposerSend} disabled={!text.trim()} style={[s.sendBtn, !text.trim() && { opacity: 0.7 }]}>
             <Send size={16} color="#fff" />
           </Pressable>
         </View>
@@ -5833,7 +5911,8 @@ const s = StyleSheet.create({
   primaryBtn: { backgroundColor: colors.brand, paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginTop: 4 },
   primaryBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
 
-  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line, zIndex: 20 },
+  // Warm-port: floating cream header card (was a flat white bar with a bottom border).
+  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 8, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#FFFDF9', borderRadius: 18, borderWidth: 1, borderColor: '#F3E8D8', shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2, zIndex: 20 },
   // Avatar + title/subtitle as ONE tap target that opens group info. It carries
   // the row layout the header itself used to provide for these two children.
   threadIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -5907,7 +5986,7 @@ const s = StyleSheet.create({
   // for fully transparent trees.
   qrExporter: { position: 'absolute', left: -1000, top: -1000, width: 352, height: 352, padding: 16, backgroundColor: '#fff' },
 
-  composer: { backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
+  composer: { backgroundColor: '#FFF9F2', borderTopWidth: 1, borderTopColor: '#F0E3D0', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
   quickRow: { flexDirection: 'row', gap: 8 },
   aiInlineBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.brandTint, borderBottomWidth: 1, borderBottomColor: `${colors.brand}33` },
   aiBackBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: `${colors.brand}33` },
@@ -5930,13 +6009,13 @@ const s = StyleSheet.create({
   modeText: { fontSize: 10.5, fontWeight: '800', color: colors.muted2 },
   modeTextActive: { color: '#fff' },
   textRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  attachBtn: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
+  attachBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: '#F3E1C6', backgroundColor: '#FBEFDD', alignItems: 'center', justifyContent: 'center' },
   attachRow: { flexDirection: 'row', gap: 10, paddingBottom: 8, paddingHorizontal: 2 },
   attachOpt: { alignItems: 'center', gap: 4 },
   attachIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   attachLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2 },
-  textInput: { flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 21, paddingHorizontal: 16, paddingVertical: 10, fontSize: 13.5, color: colors.ink, backgroundColor: colors.cream, maxHeight: 100, minHeight: 42 },
-  sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  textInput: { flex: 1, borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 23, paddingHorizontal: 18, paddingVertical: 11, fontSize: 14, color: colors.ink, backgroundColor: '#FFFDF9', maxHeight: 100, minHeight: 46 },
+  sendBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   cardBox: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 9 },
   cardTitle: { fontSize: 12, fontWeight: '800' },
   grid2: { flexDirection: 'row', gap: 8 },
@@ -6003,12 +6082,23 @@ const bp = StyleSheet.create({
 });
 
 const ip = StyleSheet.create({
-  stripWrap: { backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 9, paddingBottom: 3 },
-  stripLabel: { fontSize: 9.5, fontWeight: '800', color: colors.muted, letterSpacing: 0.4, paddingHorizontal: 12, marginBottom: 7, textTransform: 'uppercase' },
-  stripRow: { paddingHorizontal: 12, gap: 8, alignItems: 'center' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.brandTint, borderWidth: 1, borderColor: `${colors.brand}55`, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9 },
-  chipIcon: { fontSize: 14 },
-  chipText: { fontSize: 12, fontWeight: '800', color: colors.brand },
+  // Warm-port: the strip is a cream band holding the three Buy/Sell/Rent option
+  // cards. The promo banner (banner/bannerIcon/bannerTitle/bannerSub keys) used
+  // to sit above them and was removed with the banner JSX — see the strip JSX
+  // comment. The card subtitles (optSub) went with it, so optText now centres the
+  // lone title instead of top-aligning a title + subtitle pair.
+  stripWrap: { backgroundColor: colors.cream, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4, gap: 8 },
+  optRow: { flexDirection: 'row', gap: 6 },
+  optCard: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
+    paddingHorizontal: 5, paddingVertical: 9,
+  },
+  optIcon: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  // Wrapper for the title. `justifyContent: center` keeps the single line
+  // vertically centred now that the subtitle is gone.
+  optText: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  optLabel: { fontSize: 10, fontWeight: '700', color: colors.ink, lineHeight: 13 },
 });
 
 const dp = StyleSheet.create({

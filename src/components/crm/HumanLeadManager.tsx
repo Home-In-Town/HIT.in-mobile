@@ -433,11 +433,21 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
             <Text style={s.headerSub}>{filteredLeads.length} total leads</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Pressable onPress={onNavigateToLearn} style={s.advBtn}>
+            <Pressable
+              onPress={onNavigateToLearn}
+              style={({ pressed }) => [s.advBtn, pressed && s.btnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Learn about lead qualification"
+            >
               <Text style={s.advBtnText}>Learn</Text>
             </Pressable>
-            <Pressable onPress={() => setShowAddLead(true)} style={s.addBtn}>
-              <Plus size={14} color="#fff" strokeWidth={2.5} />
+            <Pressable
+              onPress={() => setShowAddLead(true)}
+              style={({ pressed }) => [s.addBtn, pressed && s.btnPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Add a new lead"
+            >
+              <Plus size={18} color="#fff" strokeWidth={2.5} />
               <Text style={s.addBtnText}>Add lead</Text>
             </Pressable>
           </View>
@@ -445,24 +455,50 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
 
         {/* Search */}
         <View style={s.searchBar}>
-          <Search size={16} color={colors.muted} />
+          <Search size={20} color={colors.muted2} />
           <TextInput
             placeholder="Search name or phone..."
             placeholderTextColor={colors.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
             style={s.searchInput}
+            returnKeyType="search"
           />
+          {/* One tap to clear the search, so nobody has to delete letter by letter. */}
+          {searchQuery.length > 0 && (
+            <Pressable
+              onPress={() => setSearchQuery('')}
+              hitSlop={8}
+              style={s.searchClear}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <X size={16} color={colors.muted2} />
+            </Pressable>
+          )}
         </View>
 
-        {/* Stage filter pills */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        {/* Stage filter pills.
+            DECISION 6: we keep the FULL `['All', ...PIPELINE_STAGES]` filter list
+            on purpose. The friend's re-skin shrank this to five quick-filter
+            buttons (All / New Lead / Contacted / Qualified / Site Visit Scheduled)
+            and dropped Won / Lost etc. from the filter row — the user explicitly
+            chose to keep every stage, so only the pill styling is re-skinned here,
+            not the list. The row scrolls horizontally because all stages no longer
+            fit on one line. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           <View style={{ flexDirection: 'row', gap: 6 }}>
             {['All', ...PIPELINE_STAGES].map((stage) => {
               const active = filterStage === stage;
               return (
-                <Pressable key={stage} onPress={() => setFilterStage(stage)} style={[s.filterPill, active ? s.pillActive : s.pillInactive]}>
-                  <Text style={[s.filterPillText, { color: active ? '#fff' : colors.muted2 }]}>{stage}</Text>
+                <Pressable
+                  key={stage}
+                  onPress={() => setFilterStage(stage)}
+                  style={({ pressed }) => [s.filterPill, active ? s.pillActive : s.pillInactive, pressed && s.btnPressed]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text numberOfLines={1} style={[s.filterPillText, { color: active ? '#fff' : colors.ink }]}>{stage}</Text>
                 </Pressable>
               );
             })}
@@ -488,20 +524,27 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
             <Pressable
               key={lead.id}
               onPress={() => setSelectedLead(lead)}
-              style={[s.leadRow, { backgroundColor: alert ? 'rgba(254,242,242,0.5)' : '#fff' }]}
+              style={({ pressed }) => [s.leadRow, alert && s.leadRowAlert, pressed && s.leadRowPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Open lead ${lead.name}`}
             >
+              {/* Orange accent bar on the left edge for a visit that needs attention
+                  (was a pink wash over the whole card). */}
+              {alert && <View style={s.alertBar} />}
+              <View style={s.cardTop}>
               <View style={s.avatar}>
                 <Text style={s.avatarText}>{lead.name.split(' ').map((n) => n[0]).join('')}</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={s.leadName} numberOfLines={1}>{lead.name}</Text>
-                  <View style={{ backgroundColor: sc.bg, borderColor: sc.border, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                    <Text style={{ color: sc.text, fontSize: 8, fontWeight: '700' }}>{lead.stage}</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                {/* Name on its own line; stage/type chips get the full width below. */}
+                <Text style={s.leadName} numberOfLines={1}>{lead.name}</Text>
+                <View style={s.chipRow}>
+                  <View style={{ backgroundColor: sc.bg, borderColor: sc.border, borderWidth: 1, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 }}>
+                    <Text style={{ color: sc.text, fontSize: 10, fontWeight: '700' }}>{lead.stage}</Text>
                   </View>
                   {(() => { const lt = leadTypeColor(lead.leadType); return (
-                    <View style={{ backgroundColor: lt.bg, borderColor: lt.border, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                      <Text style={{ color: lt.text, fontSize: 8, fontWeight: '700', textTransform: 'uppercase' }}>{lead.leadType}</Text>
+                    <View style={{ backgroundColor: lt.bg, borderColor: lt.border, borderWidth: 1, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 }}>
+                      <Text style={{ color: lt.text, fontSize: 10, fontWeight: '700', textTransform: 'uppercase' }}>{lead.leadType}</Text>
                     </View>
                   ); })()}
                 </View>
@@ -523,26 +566,36 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
                     <Text style={s.assignBtnText}>{lead.assignedAgent ? 'Reassign' : 'Assign to agent'}</Text>
                   </Pressable>
                 )}
+              </View>
+              {/* Date + chevron on the right edge, vertically centred (reference). */}
+              <View style={s.rightCol}>
+                <Text style={s.dateText}>{lead.date}</Text>
+                <ChevronRight size={18} color={colors.brand} />
+              </View>
+              </View>
 
+              {/* Site-visit alert, Schedule and check-in: full card width, indented
+                  to line up with the text beside the avatar. */}
+              <View style={s.alertWrap}>
                 {alert === 'missing' && (
                   <View style={s.alertRow}>
-                    <AlertTriangle size={12} color="#EF4444" />
+                    <AlertTriangle size={15} color="#EF4444" fill="#EF4444" stroke="#fff" />
                     <Text style={s.alertText}>Visit date/time not set!</Text>
-                    <Pressable onPress={() => setSchedulingLead(lead)} style={s.alertScheduleBtn}>
+                    <Pressable onPress={() => setSchedulingLead(lead)} hitSlop={6} style={({ pressed }) => [s.alertScheduleBtn, pressed && s.btnPressed]} accessibilityRole="button" accessibilityLabel={`Schedule site visit for ${lead.name}`}>
                       <Text style={s.alertScheduleText}>Schedule</Text>
                     </Pressable>
                   </View>
                 )}
                 {alert === 'close' && (
                   <View style={s.alertRow}>
-                    <Clock size={12} color="#EF4444" />
+                    <Clock size={15} color="#EF4444" />
                     <Text style={s.alertText}>Visit soon: {lead.siteVisitDate} at {lead.siteVisitTime}</Text>
                   </View>
                 )}
                 {lead.stage === 'Site Visit Scheduled' && !alert && lead.siteVisitDate && (
                   <View style={s.alertRow}>
-                    <Calendar size={12} color="#0E7490" />
-                    <Text style={{ fontSize: 9, fontWeight: '500', color: '#0E7490' }}>{lead.siteVisitDate} at {lead.siteVisitTime}</Text>
+                    <Calendar size={15} color="#0E7490" />
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0E7490' }}>{lead.siteVisitDate} at {lead.siteVisitTime}</Text>
                   </View>
                 )}
 
@@ -586,10 +639,6 @@ export default function HumanLeadManager({ onNavigateToLearn }: { onNavigateToLe
                     </Pressable>
                   ) : null
                 )}
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={s.dateText}>{lead.date}</Text>
-                <ChevronRight size={16} color={colors.muted} />
               </View>
             </Pressable>
           );
@@ -928,56 +977,111 @@ function OptionPills<T extends string>({ label, options, selected, onSelect, all
   );
 }
 
+// Warm "paper" palette for this screen: the header block, search field, filter
+// pills and lead cards all sit on a cream tone rather than pure white; the
+// search field is a touch deeper than the board. Hardcoded (friend's reference
+// shades, close to but not the theme tokens).
+const REF = {
+  board: '#FFF9F2',
+  boardBorder: '#EFE2D2',
+  field: '#FBF2E6',
+  fieldBorder: '#E8D9C5',
+  chip: '#FFF9F2',
+  chipBorder: '#E8D9C5',
+  card: '#FFFBF6',
+} as const;
+
 const s = StyleSheet.create({
-  outerCard: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
-  header: { padding: 16, borderBottomWidth: 1, borderBottomColor: colors.line },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  headerTitle: { fontSize: 17, fontWeight: 'bold', color: colors.ink },
-  headerSub: { fontSize: 11, color: colors.muted, marginTop: 2 },
-  advBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.line },
-  advBtnText: { fontSize: 9, fontWeight: 'bold', color: colors.muted2 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.brand, borderRadius: 8 },
-  addBtnText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
-  searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, marginBottom: 12 },
-  searchInput: { flex: 1, paddingVertical: 10, paddingHorizontal: 8, fontSize: 13, color: colors.ink },
-  filterPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  filterPillText: { fontSize: 10, fontWeight: 'bold' },
+  // No outer sheet: the header block and every lead are their own rounded cards
+  // on the cream page (was one white card wrapping a divided list).
+  outerCard: { paddingHorizontal: 12, paddingTop: 12, gap: 10 },
+  header: {
+    padding: 14, borderRadius: 18, backgroundColor: REF.board,
+    borderWidth: 1, borderColor: REF.boardBorder,
+    shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  headerTitle: { fontSize: 26, fontWeight: '700', color: colors.ink, letterSpacing: -0.3 },
+  headerSub: { fontSize: 13, color: colors.muted2, marginTop: 2 },
+  // Buttons: 40dp+ tall so they are easy to hit, clear label, pressed feedback.
+  advBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: REF.chipBorder, backgroundColor: REF.chip },
+  advBtnText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  addBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 14, backgroundColor: colors.brand, borderRadius: 12,
+    shadowColor: colors.brandDark, shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3,
+  },
+  addBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  btnPressed: { opacity: 0.7 },
+  searchBar: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: REF.field,
+    borderWidth: 1, borderColor: REF.fieldBorder, borderRadius: 13, paddingHorizontal: 12, minHeight: 44, marginBottom: 12,
+  },
+  searchInput: { flex: 1, paddingVertical: 9, paddingHorizontal: 8, fontSize: 14, fontWeight: '400', color: colors.ink },
+  searchClear: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.slateBg },
+  // We keep ALL stages (decision 6), so the row scrolls rather than fitting five
+  // buttons across; each pill is a compact orange/cream chip.
+  filterPill: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  filterPillText: { fontSize: 11, fontWeight: '700' },
   pill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  pillActive: { backgroundColor: colors.brand },
-  pillInactive: { backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line },
+  // Selected pill: solid orange with a soft orange shadow.
+  pillActive: {
+    backgroundColor: colors.brand, borderWidth: 1, borderColor: colors.brandDark,
+    shadowColor: colors.brandDark, shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3,
+  },
+  // Unselected: cream pill with a thin beige outline and navy text.
+  pillInactive: { backgroundColor: REF.chip, borderWidth: 1, borderColor: REF.chipBorder },
   pillText: { fontSize: 10, fontWeight: 'bold' },
   centerPad: { paddingVertical: 48, alignItems: 'center' },
   mutedSm: { fontSize: 13, color: colors.muted },
   brandBold: { fontSize: 11, fontWeight: 'bold', color: colors.brand },
-  leadRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 15, fontWeight: '800', color: '#fff' },
-  leadName: { fontSize: 13, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  leadProject: { fontSize: 11, color: colors.muted2, marginTop: 2 },
-  ownerLine: { fontSize: 9, color: colors.muted },
-  ownerBold: { fontWeight: 'bold', color: colors.muted2 },
-  assignBtn: { marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line },
-  assignBtnText: { fontSize: 9, fontWeight: 'bold', color: colors.muted2 },
-  alertRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  alertText: { fontSize: 9, fontWeight: 'bold', color: '#DC2626' },
-  alertScheduleBtn: { marginLeft: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: '#FEE2E2' },
-  alertScheduleText: { fontSize: 8, fontWeight: 'bold', color: '#B91C1C' },
+  // Each lead is its own cream rounded card with a soft shadow. A visit needing
+  // attention gets an orange accent bar on the left instead of a pink wash.
+  leadRow: {
+    flexDirection: 'column', alignItems: 'stretch', paddingVertical: 12, paddingHorizontal: 12, minHeight: 84,
+    backgroundColor: REF.card, borderRadius: 18, borderWidth: 1, borderColor: REF.boardBorder, overflow: 'hidden',
+    shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  leadRowAlert: { backgroundColor: '#FFFAF5' },
+  leadRowPressed: { opacity: 0.85, backgroundColor: colors.cream },
+  // Top of the card: avatar | info | date + chevron.
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Alert / Schedule / check-in row under the card body. Indented by avatar width
+  // + gap (48 + 8) so it lines up with the text.
+  alertWrap: { marginLeft: 56 },
+  alertBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: colors.brand },
+  chipRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 4 },
+  rightCol: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
+  avatar: {
+    width: 48, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center',
+    shadowColor: colors.brandDark, shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3,
+  },
+  avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  leadName: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  leadProject: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 3 },
+  ownerLine: { fontSize: 11, color: colors.muted2, lineHeight: 15 },
+  ownerBold: { fontWeight: '600', color: colors.ink },
+  assignBtn: { marginTop: 8, alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.brand },
+  assignBtnText: { fontSize: 12.5, fontWeight: '700', color: colors.brand },
+  alertRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 5 },
+  alertText: { fontSize: 11.5, fontWeight: '700', color: '#DC2626' },
+  alertScheduleBtn: { marginLeft: 2, minHeight: 30, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#FEE2E2' },
+  alertScheduleText: { fontSize: 11.5, fontWeight: '700', color: '#B91C1C' },
 
   // Site-visit auto check-in. White/cream card on the neutral line colour with a
   // brand-orange action, matching the established card palette; only the error
   // line and the completed tick carry their own colour, because those two mean
   // something.
-  checkInBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.brandTint, borderWidth: 1, borderColor: colors.brand },
-  checkInBtnText: { fontSize: 9, fontWeight: 'bold', color: colors.brand },
-  checkInBox: { marginTop: 6, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, gap: 2 },
-  checkInRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  checkInStatus: { flex: 1, fontSize: 9, fontWeight: 'bold', color: colors.muted2 },
-  checkInStopBtn: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  checkInStopText: { fontSize: 8, fontWeight: 'bold', color: colors.muted2 },
-  checkInHint: { fontSize: 8, color: colors.muted },
-  checkInError: { fontSize: 8, fontWeight: 'bold', color: colors.red },
+  checkInBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start', minHeight: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.brandTint, borderWidth: 1, borderColor: colors.brand },
+  checkInBtnText: { fontSize: 12.5, fontWeight: '700', color: colors.brand },
+  checkInBox: { marginTop: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, gap: 3 },
+  checkInRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  checkInStatus: { flex: 1, fontSize: 12, fontWeight: '700', color: colors.muted2 },
+  checkInStopBtn: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  checkInStopText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  checkInHint: { fontSize: 11, color: colors.muted2 },
+  checkInError: { fontSize: 11, fontWeight: '700', color: colors.red },
 
-  dateText: { fontSize: 9, color: colors.muted },
+  dateText: { fontSize: 11.5, fontWeight: '600', color: colors.ink },
   modalOverlayCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)', padding: 16 },
   modalOverlayBottom: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   modalCard: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, width: '100%', padding: 24 },

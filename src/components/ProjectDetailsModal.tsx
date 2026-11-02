@@ -12,6 +12,8 @@ import {
 } from '../icons';
 import { Project } from '../lib/api';
 import { colors } from '../theme';
+import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
+import { cleanAreaText } from '../lib/displayText';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -74,11 +76,12 @@ export default function ProjectDetailsModal({ project, onClose }: {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           >
-            {/* Cover */}
+            {/* Cover. Real cover renders as before; no-cover shows the decision-2b
+                placeholder sized to the cover slot — NOT a fake stock photo. */}
             {cover ? (
               <Image source={{ uri: cover }} style={m.cover} resizeMode="cover" />
             ) : (
-              <View style={[m.cover, m.noCover]}><Building2 size={36} color={colors.muted} /></View>
+              <PropertyCoverPlaceholder style={m.cover} size={44} />
             )}
 
             <View style={m.pad}>
@@ -97,7 +100,7 @@ export default function ProjectDetailsModal({ project, onClose }: {
                   </Text>
                 </View>
                 <View style={[m.badge, m.badgeNeutral]}>
-                  <Text style={[m.badgeText, { color: colors.blueText }]}>{statusLabel(project.projectStatus)}</Text>
+                  <Text style={[m.badgeText, { color: '#6E5B43' }]}>{statusLabel(project.projectStatus)}</Text>
                 </View>
                 {project.reraApproved && (
                   <View style={[m.badge, m.badgeRera]}>
@@ -130,8 +133,12 @@ export default function ProjectDetailsModal({ project, onClose }: {
                 {project.bhkOptions?.length ? (
                   <Detail icon={<BedDouble size={15} color={colors.brand} />} label="Configuration" value={project.bhkOptions.join(', ')} />
                 ) : null}
-                {project.carpetAreaRange ? (
-                  <Detail icon={<Ruler size={15} color={colors.brand} />} label="Carpet Area" value={project.carpetAreaRange} />
+                {/* Previous behaviour: `project.carpetAreaRange ?` passed for a
+                    literal "undefined" string and rendered it as the Carpet Area
+                    value. cleanAreaText collapses those placeholders to '' so the
+                    whole Detail row is omitted. */}
+                {cleanAreaText(project.carpetAreaRange) ? (
+                  <Detail icon={<Ruler size={15} color={colors.brand} />} label="Carpet Area" value={cleanAreaText(project.carpetAreaRange)} />
                 ) : null}
                 {project.gatedCommunity ? (
                   <Detail icon={<Compass size={15} color={colors.brand} />} label="Community" value="Gated Community" />
@@ -201,7 +208,7 @@ function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; 
 const m = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   backdropTouch: { ...StyleSheet.absoluteFillObject },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, height: '90%', overflow: 'hidden' },
+  sheet: { backgroundColor: '#FFF9F2', borderTopLeftRadius: 26, borderTopRightRadius: 26, height: '90%', overflow: 'hidden' },
   scroll: { flex: 1 },
   topBar: { paddingTop: 10, paddingBottom: 4, alignItems: 'center', justifyContent: 'center' },
   grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line },
@@ -209,34 +216,35 @@ const m = StyleSheet.create({
   cover: { width: '100%', height: 200 },
   noCover: { backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
   pad: { padding: 18 },
-  name: { fontSize: 21, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
+  name: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },
   loc: { fontSize: 12, color: colors.muted2, fontWeight: '600' },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
   badgeLive: { backgroundColor: colors.greenBg, borderColor: colors.greenBorder },
   badgeDraft: { backgroundColor: colors.cream, borderColor: colors.line },
-  badgeNeutral: { backgroundColor: colors.blueBg, borderColor: colors.blueBorder },
+  // Neutral status badge is now a warm beige pill (was the blue meaning chip).
+  badgeNeutral: { backgroundColor: '#F7EBDA', borderColor: '#F0E3D0' },
   badgeRera: { backgroundColor: colors.brandTint, borderColor: `${colors.brand}33` },
-  badgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3, textTransform: 'uppercase' },
-  priceCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, marginTop: 16 },
-  priceLabel: { fontSize: 9, fontWeight: '800', color: colors.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
-  priceValue: { fontSize: 21, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  priceValueSmall: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  badgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
+  priceCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F3E8D8', borderRadius: 20, padding: 16, marginTop: 16 },
+  priceLabel: { fontSize: 9, fontWeight: '700', color: colors.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
+  priceValue: { fontSize: 21, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 },
+  priceValueSmall: { fontSize: 14, fontWeight: '700', color: colors.ink },
   pricePerSqft: { marginLeft: 'auto', alignItems: 'flex-end' },
-  sectionTitle: { fontSize: 14, fontWeight: '800', color: colors.ink, marginTop: 22, marginBottom: 12 },
+  sectionTitle: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 22, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  detailBox: { width: (SCREEN_W - 18 * 2 - 10) / 2, backgroundColor: colors.cream, borderRadius: 12, borderWidth: 1, borderColor: colors.line, padding: 12 },
+  detailBox: { width: (SCREEN_W - 18 * 2 - 10) / 2, backgroundColor: '#FFFDF9', borderRadius: 16, borderWidth: 1, borderColor: '#F3E8D8', padding: 12 },
   detailHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  detailLabel: { fontSize: 9, fontWeight: '800', color: colors.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
+  detailLabel: { fontSize: 9, fontWeight: '700', color: colors.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
   detailValue: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   amenityChip: { backgroundColor: colors.brandTint, borderWidth: 1, borderColor: `${colors.brand}22`, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20 },
   amenityText: { fontSize: 11, fontWeight: '700', color: colors.brand },
   galleryImg: { width: 160, height: 110, borderRadius: 12, backgroundColor: colors.cream },
   ownerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  ownerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  ownerInitial: { color: '#fff', fontSize: 17, fontWeight: '800' },
-  ownerName: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  ownerAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  ownerInitial: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  ownerName: { fontSize: 14, fontWeight: '700', color: colors.ink },
   ownerRole: { fontSize: 11, color: colors.muted2, fontWeight: '600', marginTop: 1, textTransform: 'capitalize' },
 });

@@ -26,6 +26,7 @@ import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
 import MenuButton from '../../src/components/MenuButton';
 import { colors } from '../../src/theme';
+import { PageBackdrop, PhotoHeader, GradientCircle } from '../../src/components/AuthDecor';
 
 const ROLE_C: Record<string, string> = {
   admin: colors.redText, builder: colors.brand, captain: colors.purpleText,
@@ -154,9 +155,7 @@ export default function AdminUsersScreen() {
     return (
       <View style={s.card}>
         <Pressable style={s.cardTop} onPress={() => setPickerUser(u)}>
-          <View style={s.avatar}>
-            <Text style={s.avatarText}>{(u.name || '?').charAt(0).toUpperCase()}</Text>
-          </View>
+          <GradientCircle size={54} letter={(u.name || '?').charAt(0).toUpperCase()} fontSize={22} />
           <View style={{ flex: 1 }}>
             <Text style={s.userName}>{u.name}{isMe ? ' (you)' : ''}</Text>
             {/* Phone is never optional here: duplicate accounts differ only by
@@ -164,7 +163,7 @@ export default function AdminUsersScreen() {
             <Text style={s.userPhone}>{u.phone}</Text>
             {isDupe && (
               <View style={s.dupeRow}>
-                <AlertTriangle size={11} color={colors.amberText} />
+                <AlertTriangle size={13} color={colors.brand} />
                 <Text style={s.dupeText}>duplicate number</Text>
               </View>
             )}
@@ -180,15 +179,15 @@ export default function AdminUsersScreen() {
             disabled={acting === uid}
             style={[s.actionBtn, isBuilderVerified(u) ? s.btnGreen : s.btnSlate]}
           >
-            <CheckCircle size={13} color={isBuilderVerified(u) ? colors.greenText : colors.slateText} />
-            <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.greenText : colors.slateText }]}>
+            <CheckCircle size={15} color={isBuilderVerified(u) ? colors.greenText : colors.brand} />
+            <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.greenText : '#5C3A1A' }]}>
               {isBuilderVerified(u) ? 'Verified' : 'Verify'}
             </Text>
           </Pressable>
 
           <Pressable onPress={() => setPickerUser(u)} disabled={acting === uid} style={[s.actionBtn, s.btnBrand]}>
-            <Shield size={13} color={colors.brand} />
-            <Text style={[s.actionBtnText, { color: colors.brand }]}>Change role</Text>
+            <Shield size={15} color={colors.brand} />
+            <Text style={[s.actionBtnText, { color: '#B4510A' }]}>Change role</Text>
           </Pressable>
         </View>
       </View>
@@ -197,19 +196,20 @@ export default function AdminUsersScreen() {
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <MenuButton />
+      <PageBackdrop />
+      <PhotoHeader height={76} photoWidth={200}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <MenuButton color={colors.brand} />
           <View>
             <Text style={s.title}>Role Distribution</Text>
             <Text style={s.sub}>{users.length} users</Text>
           </View>
         </View>
-      </View>
+      </PhotoHeader>
 
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
         <View style={s.searchWrap}>
-          <Search size={15} color={colors.muted} />
+          <Search size={18} color={colors.brand} />
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -300,40 +300,39 @@ export default function AdminUsersScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
-  header: { paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  title: { fontSize: 21, fontWeight: 'bold', color: colors.ink },
-  sub: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11 },
-  searchInput: { flex: 1, fontSize: 13, color: colors.ink },
-  filterScroll: { marginTop: 10, marginBottom: 4, flexGrow: 0 },
-  pill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  title: { fontSize: 25, fontWeight: '800', color: colors.ink },
+  sub: { fontSize: 14, color: '#64718C', marginTop: 1 },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
+  searchInput: { flex: 1, fontSize: 14, color: colors.ink, padding: 0 },
+  filterScroll: { marginTop: 10, marginBottom: 6, flexGrow: 0, flexShrink: 0, height: 36 },
+  pill: { height: 34, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#EFDFC8' },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
-  pillText: { fontSize: 11, fontWeight: '600', color: colors.muted2 },
+  pillText: { fontSize: 13, fontWeight: '500', color: colors.ink },
   pillTextActive: { color: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
   empty: { alignItems: 'center', paddingVertical: 60, gap: 12 },
   emptyText: { fontSize: 14, color: colors.muted, textAlign: 'center' },
   retryBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.brand },
   retryText: { fontSize: 12.5, fontWeight: '700', color: colors.brand },
-  card: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 14, gap: 10 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  card: { backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 14, gap: 12, shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
-  userName: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  userPhone: { fontSize: 11, color: colors.muted2 },
+  userName: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  userPhone: { fontSize: 13, color: '#64718C', marginTop: 1 },
   dupeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
-  dupeText: { fontSize: 10, fontWeight: '700', color: colors.amberText },
-  roleBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  roleText: { fontSize: 10, fontWeight: '700' },
-  actionRow: { flexDirection: 'row', gap: 8 },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, borderWidth: 1 },
-  actionBtnText: { fontSize: 11, fontWeight: '700' },
+  dupeText: { fontSize: 12.5, fontWeight: '400', color: '#5F6C86' },
+  roleBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, alignSelf: 'flex-start', marginTop: 4 },
+  roleText: { fontSize: 12, fontWeight: '500' },
+  actionRow: { flexDirection: 'row', gap: 10 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 34, borderRadius: 12, borderWidth: 1 },
+  actionBtnText: { fontSize: 13, fontWeight: '500' },
   btnGreen: { backgroundColor: colors.greenBg, borderColor: colors.greenBorder },
-  btnSlate: { backgroundColor: colors.slateBg, borderColor: colors.slateBorder },
-  btnBrand: { backgroundColor: colors.brandTint, borderColor: `${colors.brand}40` },
+  btnSlate: { backgroundColor: '#FBEFDD', borderColor: '#F3E1C6' },
+  btnBrand: { backgroundColor: '#FFF7EE', borderColor: '#F7D9B8' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 32, gap: 2, maxHeight: '75%' },
+  sheet: { backgroundColor: '#FDF8F1', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32, gap: 2, maxHeight: '75%' },
   sheetTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   sheetSub: { fontSize: 12, color: colors.muted2, marginBottom: 8 },
   roleOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 8, borderRadius: 10 },

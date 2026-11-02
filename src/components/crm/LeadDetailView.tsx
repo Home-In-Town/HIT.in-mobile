@@ -709,8 +709,11 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
 }
 
 function Tag({ text, dark }: { text: string; dark?: boolean }) {
+  // Warm reskin: dark bg was colors.night2. night2 flipped from dark #292524 to
+  // pale peach, which hid the white tag text; pinned to ink (navy) so white text
+  // stays readable on the dark variant.
   return (
-    <View style={{ backgroundColor: dark ? colors.night2 : '#F5F5F4', borderColor: dark ? colors.muted2 : colors.line, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+    <View style={{ backgroundColor: dark ? colors.ink : '#F5F5F4', borderColor: dark ? colors.muted2 : colors.line, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
       <Text style={{ color: dark ? '#fff' : colors.muted2, fontSize: 9, fontWeight: '700' }}>{text}</Text>
     </View>
   );

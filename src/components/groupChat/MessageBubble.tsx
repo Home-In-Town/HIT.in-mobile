@@ -2,11 +2,18 @@ import React, { useEffect, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated, Image, Linking } from 'react-native';
 import {
   Building2, MapPin, BadgeCheck, CheckCircle2, ChevronDown, ChevronUp, FileText,
+  ArrowRight, Home, Maximize,
 } from '../../icons';
 import type { GroupMessage, InventoryCard } from '../../lib/api';
 import { colors } from '../../theme';
 import { useToast } from '../Toast';
 import { messageClock, fmtPrice } from '../../lib/groupChat/formatting';
+import { cleanAreaText } from '../../lib/displayText';
+// Decision 2b: no fake stock photos. The friend's version imported photoFor()
+// from lib/propertyPhotos to fill an empty cover with a random bundled photo;
+// that is misleading in a real-estate app, so we never port propertyPhotos.ts
+// and instead render this neutral peach/cream tile at the photo slot.
+import PropertyCoverPlaceholder from '../PropertyCoverPlaceholder';
 import { isProjectSummaryMessage } from '../../lib/groupChat/messages';
 import { unitStatusMeta } from '../../lib/groupChat/unitSummaries';
 import { isSafeHttpUrl } from '../../lib/safeUrl';
@@ -250,7 +257,11 @@ const MessageBubble = React.memo(function MessageBubble({
 
       return (
         <View style={[mbs.cardWrap, { alignSelf: 'flex-start' }]}>
-          <View style={[mbs.card, { backgroundColor: colors.brandTint, borderColor: `${colors.brand}55` }]}>
+          {/* Warm-port (decision 1a): was a solid brandTint card. The reference
+              reskins match cards to a warm cream surface on a soft beige border;
+              the brand-orange accent stays on the label, and the Join Group /
+              View Details actions are unchanged. */}
+          <View style={[mbs.card, { backgroundColor: '#FFFDF9', borderColor: '#F6ECDD' }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={[mbs.cardTag, { color: colors.brand }]}>🎯 AI Match Found · {msg.sender.name}</Text>
               {inv.score ? <Text style={[mbs.cardTag, { color: colors.brand }]}>{Math.round(inv.score)}%</Text> : null}
@@ -302,7 +313,10 @@ const MessageBubble = React.memo(function MessageBubble({
 
     const bgColor = highlightAnim.interpolate({
       inputRange: [0, 1],
-      outputRange: ['rgba(254, 243, 199, 0)', 'rgba(254, 243, 199, 1)'],
+      // Warm-port: resting colour is the card's own cream (opaque) instead of a
+      // transparent amber, so the reskinned card always reads as a filled cream
+      // surface; the amber highlight fades in on top for the scroll-to animation.
+      outputRange: ['rgba(255, 253, 249, 1)', 'rgba(254, 243, 199, 1)'],
     });
 
     // Actions must use the card's stable project id. Falling back to the active
@@ -330,15 +344,20 @@ const MessageBubble = React.memo(function MessageBubble({
     const areaLooksLikeSize = !!inv.area && /\d[\d,.]*\s*(?:sq\.?\s*ft|sqft|acre)/i.test(inv.area);
     const locality = areaLooksLikeSize ? '' : (inv.area || '');
     const location = [locality, inv.city].filter(Boolean).join(', ');
-    const areaText = inv.carpetAreaRange || (areaLooksLikeSize ? inv.area : '');
+    // Previous behaviour: `inv.carpetAreaRange || ...` kept a literal "undefined"
+    // string (it is non-empty, so `||` did not fall through), and the `!!areaText`
+    // guards in the JSX below passed on it — so the peach info pill read
+    // "undefined". cleanAreaText collapses those placeholders to '' so the pill is
+    // omitted. The size-in-locality fallback (inv.area) is sanitised the same way.
+    const areaText = cleanAreaText(inv.carpetAreaRange) || (areaLooksLikeSize ? cleanAreaText(inv.area) : '');
     const bhk = inv.bhkOptions?.filter(Boolean).join(' / ') || '';
     const propertyType = inv.propertyType || '';
 
-    // Single money line — "₹5.0 Cr | 500 sqft | Flat" — matching the agreed card
-    // spec. filter(Boolean) is what keeps a card with only a price from rendering
-    // a trailing "|". Cards that pre-date the propertyType/area snapshots fall
-    // back to their BHK data rather than fabricating "Flat".
-    const moneyParts = [priceText, areaText, propertyType || bhk].filter(Boolean);
+    // Warm-port: the old single "💰 price | area | type" money line is gone. The
+    // reference shows the price large on its own (propertyPrice) and the area in
+    // the peach info pill, so priceText and areaText are consumed directly in the
+    // JSX below. propertyType / bhk are no longer drawn on the compact card; they
+    // stay computed above for the detail sheet / future use.
 
     const possessionLabel = inv.possessionStatus === 'ready' ? 'Ready' :
       inv.possessionStatus === '6months' ? '6 Months' :
@@ -354,6 +373,19 @@ const MessageBubble = React.memo(function MessageBubble({
       inv.commissionPercent ? `💼 ${inv.commissionPercent}%` : '',
     ].filter(Boolean);
 
+    // Photo-count badge ("1/N") shown on the thumbnail. N is the real gallery
+    // size (+ cover) when the populated project carried its gallery. If the card
+    // has no populated project or no gallery, no badge is drawn rather than
+    // printing "1/1" for a project that actually has many photos. This never
+    // invents a photo — the badge only appears when a real cover exists.
+    // `galleryImages` is one of the optional wire fields the project type does
+    // not always declare (inv.project is a union whose lighter arm only carries
+    // media.coverImage), so it is read through a cast — the same pattern the rest
+    // of the file uses for such fields. Never fabricates: no cover → no badge.
+    const galleryArr = (projObj?.media as any)?.galleryImages;
+    const galleryCount = Array.isArray(galleryArr) ? galleryArr.length : 0;
+    const photoCount = coverUrl ? (galleryCount > 0 ? galleryCount + 1 : 1) : 0;
+
     // The whole card is the tap target and opens the property's own group.
     // It used to carry three buttons (View Details / Join Group / Call); the
     // product now wants one card, one action. Details (grid, gallery, brochure)
@@ -368,36 +400,45 @@ const MessageBubble = React.memo(function MessageBubble({
     return (
       <Pressable
         onPress={openCard}
-        style={({ pressed }) => [mbs.cardWrap, { alignSelf: 'flex-start' }, pressed && { opacity: 0.85 }]}
+        style={({ pressed }) => [mbs.cardWrap, mbs.inventoryWrap, pressed && { opacity: 0.85 }]}
         accessibilityRole="button"
         accessibilityLabel={cardProjectId ? `${title}. Open property group` : `${title}. View details`}
       >
         <Animated.View style={[mbs.propertyCard, { backgroundColor: bgColor }]}>
-          {/* Top strip: label + who posted it */}
-          <View style={mbs.propertyHeaderRow}>
-            <View style={mbs.propertyLabelPill}>
-              <Building2 size={11} color={colors.brand} />
-              <Text style={mbs.propertyLabel}>Inventory</Text>
+          {/* Warm-port layout (decision 1a + 2b): the reference lays the card out
+              as a left photo thumbnail beside an info column, rather than a top
+              strip + hero row. The cover thumb carries a "1/N" photo-count badge;
+              when there is NO real cover we draw PropertyCoverPlaceholder sized to
+              the same slot (never a fabricated stock photo — see the import note).
+              All data (title / location / price / status) is unchanged. */}
+          <View style={mbs.propertyRow}>
+            <View style={mbs.propertyPhotoWrap}>
+              {coverUrl ? (
+                <Image source={{ uri: coverUrl }} style={mbs.propertyThumb} resizeMode="cover" />
+              ) : (
+                <PropertyCoverPlaceholder style={mbs.propertyThumb} borderRadius={12} size={26} />
+              )}
+              {photoCount > 0 && (
+                <View style={mbs.photoBadge}>
+                  <Text style={mbs.photoBadgeText}>1/{photoCount}</Text>
+                </View>
+              )}
             </View>
-            <View style={mbs.propertySenderWrap}>
-              <Text style={mbs.propertySender} numberOfLines={1}>{senderName}</Text>
-              {isVerified && <BadgeCheck size={12} color={colors.greenText} />}
-            </View>
-          </View>
-
-          {/* Hero row: cover thumb + title / location / price. The title and
-              price were missing entirely before, which is why cards looked empty
-              when a locality was all the card had. */}
-          <View style={mbs.propertyBody}>
-            {coverUrl ? (
-              <Image source={{ uri: coverUrl }} style={mbs.propertyThumb} resizeMode="cover" />
-            ) : (
-              <View style={[mbs.propertyThumb, mbs.propertyThumbFallback]}>
-                <Building2 size={20} color={colors.brand} />
-              </View>
-            )}
 
             <View style={mbs.propertyInfo}>
+              {/* Label pill + who posted it. The verified tick stays GREEN — it
+                  carries meaning (builder verification), per decision 1a. */}
+              <View style={mbs.propertyHeaderRow}>
+                <View style={mbs.propertyLabelPill}>
+                  <Building2 size={11} color={colors.brand} />
+                  <Text style={mbs.propertyLabel}>Inventory</Text>
+                </View>
+                <View style={mbs.propertySenderWrap}>
+                  <Text style={mbs.propertySender} numberOfLines={1}>{senderName}</Text>
+                  {isVerified && <BadgeCheck size={13} color={colors.greenText} />}
+                </View>
+              </View>
+
               <Text style={mbs.propertyTitle} numberOfLines={1}>{title}</Text>
 
               {!!location && (
@@ -407,37 +448,59 @@ const MessageBubble = React.memo(function MessageBubble({
                 </View>
               )}
 
-              {moneyParts.length > 0 && (
-                <Text style={mbs.propertyMoney} numberOfLines={1}>💰 {moneyParts.join(' | ')}</Text>
-              )}
+              {/* Bottom band: a peach info pill (area | possession) and the
+                  urgency/loan pills on the left; price + an orange circular arrow
+                  on the right. The single "💰 price | area | type" money line was
+                  split so the price can be shown large on its own, matching the
+                  reference. `!!areaText` guards keep a missing area omitted
+                  (the FEAT-005 goal) without a new helper. */}
+              <View style={mbs.propertyBottomBlock}>
+                <View style={mbs.propertyLeftCol}>
+                  {(areaText || possessionLabel) ? (
+                    <View style={mbs.infoPill}>
+                      {!!areaText && <Maximize size={11} color={colors.brand} />}
+                      {!!areaText && <Text style={mbs.infoPillText} numberOfLines={1}>{areaText}</Text>}
+                      {!!areaText && !!possessionLabel && <View style={mbs.infoPillDivider} />}
+                      {/* Possession ("Ready" etc.) keeps its own meaning colour as
+                          a status pill below; here it reads as a plain fact next
+                          to the area, so it uses the neutral pill text. */}
+                      {!!possessionLabel && <Home size={11} color={colors.brand} />}
+                      {!!possessionLabel && <Text style={mbs.infoPillText} numberOfLines={1}>{possessionLabel}</Text>}
+                    </View>
+                  ) : null}
+
+                  {/* [Ready] [Normal Urgency] [Loan] [Commission] — status pills
+                      KEEP their meaning colours (decision 1a). */}
+                  <View style={mbs.propertyTagsRow}>
+                    {!!possessionLabel && (
+                      <View style={[mbs.propertyTag, mbs.propertyTagPossession]}>
+                        <Text style={[mbs.propertyTagText, { color: colors.greenText }]}>{possessionLabel}</Text>
+                      </View>
+                    )}
+                    <View style={[mbs.propertyTag, mbs.propertyTagUrgency]}>
+                      <Text style={[mbs.propertyTagText, { color: '#92400E' }]}>{urgencyLabel}</Text>
+                    </View>
+                    {extraTags.map(t => (
+                      <View key={t} style={[mbs.propertyTag, mbs.propertyTagPlain]}>
+                        <Text style={[mbs.propertyTagText, { color: colors.slateText }]}>{t}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={mbs.propertyPriceRow}>
+                  {!!priceText && <Text style={mbs.propertyPrice} numberOfLines={1}>{priceText}</Text>}
+                  <View style={mbs.propertyArrow}>
+                    <ArrowRight size={15} color="#fff" strokeWidth={2.5} />
+                  </View>
+                </View>
+              </View>
             </View>
           </View>
 
-          {!!inv.description && (
-            <Text style={mbs.propertyDesc} numberOfLines={2}>{inv.description}</Text>
-          )}
-
-          {/* [Ready] [Normal Urgency] [Loan] [Commission] */}
-          <View style={mbs.propertyTagsRow}>
-            {!!possessionLabel && (
-              <View style={[mbs.propertyTag, mbs.propertyTagPossession]}>
-                <Text style={[mbs.propertyTagText, { color: colors.greenText }]}>{possessionLabel}</Text>
-              </View>
-            )}
-            <View style={[mbs.propertyTag, mbs.propertyTagUrgency]}>
-              <Text style={[mbs.propertyTagText, { color: '#92400E' }]}>{urgencyLabel}</Text>
-            </View>
-            {extraTags.map(t => (
-              <View key={t} style={[mbs.propertyTag, mbs.propertyTagPlain]}>
-                <Text style={[mbs.propertyTagText, { color: colors.slateText }]}>{t}</Text>
-              </View>
-            ))}
-          </View>
-
-          {/* No action row: the card itself opens the project group (openCard). */}
-          {!!messageClock(msg.createdAt) && (
-            <Text style={mbs.propertyTime}>{messageClock(msg.createdAt)}</Text>
-          )}
+          {/* No action row: the card itself opens the project group (openCard).
+              The free-text description line was dropped — the reference card
+              shows only the structured fields above. */}
         </Animated.View>
       </Pressable>
     );
@@ -574,6 +637,8 @@ const mbs = StyleSheet.create({
   // expanded rows, so it must not be resized for one of them.
   unitDot: { width: 10, height: 10, borderRadius: 5 },
   cardWrap: { width: '92%', maxWidth: 380, minWidth: 0 },
+  // Warm-port: inventory cards run the full list width in the reference.
+  inventoryWrap: { width: '100%', maxWidth: '100%', alignSelf: 'stretch' },
   card: { borderWidth: 1, borderRadius: 16, padding: 12, gap: 4 },
   cardTag: { fontSize: 10, fontWeight: '800' },
   cardMain: { fontSize: 13, fontWeight: '800', color: colors.ink },
@@ -584,16 +649,22 @@ const mbs = StyleSheet.create({
   // Same surface as the AI Assist match card: a white card on a neutral border,
   // with brand accents. The card used to be green end to end, which read as a
   // status colour on a card that carries no status.
+  // Warm-port (decision 1a): was a plain white card on colors.line. The
+  // reference reskins it to a warm cream surface (#FFFDF9, set via the
+  // Animated bgColor interpolation) on a soft beige border, no shadow — the
+  // soft halo in earlier drafts is deliberately removed.
   propertyCard: {
     width: '100%',
     minWidth: 0,
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
+    borderColor: '#F6ECDD',
+    borderRadius: 16,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
     gap: 6,
+    elevation: 0,
+    shadowOpacity: 0,
   },
   propertyHeaderRow: {
     minWidth: 0,
@@ -631,33 +702,56 @@ const mbs = StyleSheet.create({
     fontWeight: '700',
     color: colors.muted2,
   },
-  // Hero row: cover thumbnail beside the title block.
-  propertyBody: {
-    flexDirection: 'row',
-    gap: 10,
-    minWidth: 0,
-  },
+  // Warm-port row: a fixed-size photo on the left, the info column on the right.
+  // Fixed sizes on purpose — sizing the photo and the card off each other (with
+  // '100%' + alignSelf:'stretch') blew the card up to ~450dp tall on device.
+  propertyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, minWidth: 0 },
+  propertyPhotoWrap: { width: 88, height: 104, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.brandTint, flexShrink: 0 },
+  // The thumb (real cover Image OR the PropertyCoverPlaceholder tile) fills the
+  // photo slot so the "1/N" badge can sit over its bottom-left corner.
   propertyThumb: {
-    width: 62,
-    height: 62,
-    borderRadius: 10,
+    position: 'absolute', left: 0, top: 0, right: 0, bottom: 0,
+    width: undefined, height: undefined,
+    borderRadius: 12,
     backgroundColor: colors.brandTint,
   },
-  propertyThumbFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.line,
+  // "1/N" photo-count pill, bottom-left of the photo.
+  photoBadge: {
+    position: 'absolute', left: 6, bottom: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: 'rgba(23,35,58,0.72)', borderRadius: 8,
+    paddingHorizontal: 7, paddingVertical: 3,
   },
+  photoBadgeText: { color: '#fff', fontSize: 9.5, fontWeight: '700' },
   propertyInfo: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    minHeight: 104,
+    gap: 3,
   },
+  // Bottom band of the info column: info pill + status tags (left), price +
+  // arrow (right). `marginTop:'auto'` pins it to the bottom of the 104dp column.
+  propertyBottomBlock: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 6, minWidth: 0, marginTop: 'auto' },
+  propertyLeftCol: { flex: 1, minWidth: 0, gap: 4 },
+  propertyPriceRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  propertyPrice: { fontSize: 15, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  propertyArrow: {
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: colors.brand,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  // Peach info pill (area | possession) under the location line.
+  infoPill: {
+    alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FDEBDA', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4,
+  },
+  infoPillText: { fontSize: 10, fontWeight: '600', color: '#3B2F20', flexShrink: 1 },
+  infoPillDivider: { width: 1, height: 12, backgroundColor: '#E8B98A', marginHorizontal: 3 },
   propertyTitle: {
-    fontSize: 13.5,
+    fontSize: 14.5,
     fontWeight: '800',
     color: colors.ink,
+    letterSpacing: -0.2,
   },
   propertyLine: {
     flexDirection: 'row',

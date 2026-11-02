@@ -6,25 +6,26 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell, CheckCheck, TrendingUp, MessageSquare, ShoppingBag,
-  Zap, Users, Star, Settings, AlertCircle,
+  Zap, Users, Star, Settings, AlertCircle, ChevronRight,
 } from '../../src/icons';
 import { notificationsApi, AppNotification } from '../../src/lib/api';
 import { SkeletonRow } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';
 import MenuButton from '../../src/components/MenuButton';
 import { colors } from '../../src/theme';
+import { PageBackdrop, PhotoHeader } from '../../src/components/AuthDecor';
 
-/* ── Type config ── */
+/* ── Type config — larger icons; lead_match warmed to a peach pill. ── */
 const TYPE_CONFIG: Record<string, { icon: React.ReactNode; bg: string; accent: string; label: string }> = {
-  lead_stage_change:  { icon: <TrendingUp size={16} color={colors.blueText} />,   bg: colors.blueBg,   accent: colors.blueText,   label: 'Lead Update' },
-  lead_assigned:      { icon: <Users size={16} color={colors.indigoText} />,       bg: colors.indigoBg, accent: colors.indigoText,  label: 'Lead Assigned' },
-  lead_follow_up:     { icon: <AlertCircle size={16} color={colors.amberText} />, bg: colors.amberBg,  accent: colors.amberText,   label: 'Follow-up' },
-  new_chat_message:   { icon: <MessageSquare size={16} color={colors.cyanText} />, bg: colors.cyanBg,  accent: colors.cyanText,   label: 'Message' },
-  marketplace_action: { icon: <ShoppingBag size={16} color={colors.purpleText} />, bg: colors.purpleBg, accent: colors.purpleText, label: 'Marketplace' },
-  commission_update:  { icon: <Star size={16} color={colors.greenText} />,         bg: colors.greenBg, accent: colors.greenText,   label: 'Commission' },
-  new_listing:        { icon: <ShoppingBag size={16} color={colors.pinkText} />,   bg: colors.pinkBg,  accent: colors.pinkText,    label: 'New Listing' },
-  lead_match:         { icon: <Zap size={16} color={colors.brand} />,              bg: colors.brandTint, accent: colors.brand,     label: 'Lead Match' },
-  system:             { icon: <Settings size={16} color={colors.slateText} />,     bg: colors.slateBg,  accent: colors.slateText,  label: 'System' },
+  lead_stage_change:  { icon: <TrendingUp size={24} color={colors.blueText} />,   bg: colors.blueBg,   accent: colors.blueText,   label: 'Lead Update' },
+  lead_assigned:      { icon: <Users size={24} color={colors.indigoText} />,       bg: colors.indigoBg, accent: colors.indigoText,  label: 'Lead Assigned' },
+  lead_follow_up:     { icon: <AlertCircle size={24} color={colors.amberText} />, bg: colors.amberBg,  accent: colors.amberText,   label: 'Follow-up' },
+  new_chat_message:   { icon: <MessageSquare size={24} color={colors.cyanText} />, bg: colors.cyanBg,  accent: colors.cyanText,   label: 'Message' },
+  marketplace_action: { icon: <ShoppingBag size={24} color={colors.purpleText} />, bg: colors.purpleBg, accent: colors.purpleText, label: 'Marketplace' },
+  commission_update:  { icon: <Star size={24} color={colors.greenText} />,         bg: colors.greenBg, accent: colors.greenText,   label: 'Commission' },
+  new_listing:        { icon: <ShoppingBag size={24} color={colors.pinkText} />,   bg: colors.pinkBg,  accent: colors.pinkText,    label: 'New Listing' },
+  lead_match:         { icon: <Zap size={26} color={colors.brand} />,              bg: '#FDEBDA', accent: '#7A3E0C',          label: 'Lead Match' },
+  system:             { icon: <Settings size={24} color={colors.slateText} />,     bg: colors.slateBg,  accent: colors.slateText,  label: 'System' },
 };
 
 function getTypeConfig(type: string) {
@@ -105,21 +106,22 @@ export default function NotificationsScreen() {
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
+      <PageBackdrop />
       {/* Header */}
-      <View style={s.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-          <MenuButton />
+      <PhotoHeader height={76} photoWidth={200} style={{ justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
+          <MenuButton color={colors.brand} />
           <View>
             <Text style={s.title}>Notifications</Text>
             <Text style={s.sub}>{unread > 0 ? `${unread} unread` : 'All caught up'}</Text>
           </View>
         </View>
         <Pressable onPress={handleMarkAll} disabled={unread === 0 || markingAll}
-          style={[s.markAllBtn, unread === 0 && { opacity: 0.4 }]}>
-          <CheckCheck size={15} color={unread === 0 ? colors.muted : colors.brand} />
-          <Text style={[s.markAllText, { color: unread === 0 ? colors.muted : colors.brand }]}>Mark all</Text>
+          style={[s.markAllBtn, unread === 0 && { opacity: 0.5 }]}>
+          <CheckCheck size={18} color={unread === 0 ? colors.muted : colors.brand} />
+          <Text style={[s.markAllText, { color: unread === 0 ? colors.muted : '#7A3E0C' }]}>Mark all</Text>
         </Pressable>
-      </View>
+      </PhotoHeader>
 
       {loading ? (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
@@ -161,12 +163,15 @@ export default function NotificationsScreen() {
                       {/* Content */}
                       <View style={{ flex: 1 }}>
                         <View style={s.cardTop}>
-                          <View style={[s.typePill, { backgroundColor: `${cfg.accent}15` }]}>
-                            <Text style={[s.typeText, { color: cfg.accent }]}>{cfg.label}</Text>
+                          <View style={[s.typePill, { backgroundColor: '#FDEBDA' }]}>
+                            <Text style={[s.typeText, { color: '#7A3E0C' }]}>{cfg.label}</Text>
                           </View>
-                          <Text style={s.timeText}>{timeAgo(n.createdAt)}</Text>
+                          <View style={s.timeWrap}>
+                            <Text style={s.timeText}>{timeAgo(n.createdAt)}</Text>
+                            {!n.read && <View style={s.unreadDot} />}
+                          </View>
                         </View>
-                        <Text style={[s.cardTitle, !n.read && { fontWeight: '700' }]} numberOfLines={1}>
+                        <Text style={s.cardTitle} numberOfLines={2}>
                           {n.title || 'Notification'}
                         </Text>
                         {n.message ? (
@@ -174,8 +179,7 @@ export default function NotificationsScreen() {
                         ) : null}
                       </View>
 
-                      {/* Unread dot */}
-                      {!n.read && <View style={[s.unreadDot, { backgroundColor: cfg.accent }]} />}
+                      <View style={s.chev}><ChevronRight size={20} color={colors.brand} /></View>
                     </Pressable>
                   );
                 })}
@@ -189,28 +193,37 @@ export default function NotificationsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  title: { fontSize: 21, fontWeight: '800', color: colors.ink },
-  sub: { fontSize: 11, color: colors.muted, marginTop: 1 },
-  markAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.line },
-  markAllText: { fontSize: 11, fontWeight: '700' },
+  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  title: { fontSize: 25, fontWeight: '800', color: colors.ink },
+  sub: { fontSize: 13.5, color: '#64718C', marginTop: 1 },
+  markAllBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 11,
+    borderRadius: 22, borderWidth: 1, borderColor: '#F0DFC8', backgroundColor: '#FFFDF9',
+    shadowColor: '#B9803F', shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  markAllText: { fontSize: 15, fontWeight: '800' },
 
   // Date group
-  groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
-  groupLine: { flex: 1, height: 1, backgroundColor: colors.line },
-  groupLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2, textTransform: 'uppercase', letterSpacing: 0.6 },
-  groupItems: { paddingHorizontal: 16, gap: 8 },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 22, paddingBottom: 12 },
+  groupLine: { flex: 1, height: 1, backgroundColor: '#E9D5B8' },
+  groupLabel: { fontSize: 13.5, fontWeight: '800', color: colors.ink, textTransform: 'uppercase', letterSpacing: 0.4 },
+  groupItems: { paddingHorizontal: 16, gap: 14 },
 
-  // Card
-  card: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 13 },
-  cardUnread: { backgroundColor: '#FAFAF8', borderColor: `${colors.brand}30` },
-  iconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
-  typePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
-  typeText: { fontSize: 9, fontWeight: '700' },
-  timeText: { fontSize: 9, color: colors.muted },
-  cardTitle: { fontSize: 12, fontWeight: '600', color: colors.ink },
-  cardMsg: { fontSize: 11, color: colors.muted2, marginTop: 2, lineHeight: 17 },
-  unreadDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4, flexShrink: 0 },
+  // Card. Unread no longer tints the card; a warm dot in the time row marks it.
+  card: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 14, backgroundColor: '#FFFDF9', borderRadius: 20,
+    borderWidth: 1, borderColor: '#F3E8D8', paddingVertical: 16, paddingLeft: 16, paddingRight: 40,
+    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+  },
+  cardUnread: { backgroundColor: '#FFFDF9', borderColor: '#F3E8D8' },
+  iconBox: { width: 62, height: 62, borderRadius: 18, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  typePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 },
+  typeText: { fontSize: 12.5, fontWeight: '700' },
+  timeWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  timeText: { fontSize: 12.5, color: '#64718C' },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: colors.ink, lineHeight: 22 },
+  cardMsg: { fontSize: 13.5, color: '#5F6C86', marginTop: 5, lineHeight: 21 },
+  unreadDot: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.brand, flexShrink: 0 },
+  chev: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
 });

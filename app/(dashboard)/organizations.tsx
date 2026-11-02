@@ -6,6 +6,7 @@ import { organizationsApi, Organization } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import MenuButton from '../../src/components/MenuButton';
 import { colors } from '../../src/theme';
+import { PageBackdrop, PhotoHeader, OrangeFill } from '../../src/components/AuthDecor';
 
 export default function OrganizationsScreen() {
   const insets = useSafeAreaInsets();
@@ -65,19 +66,21 @@ export default function OrganizationsScreen() {
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-          <MenuButton />
+      <PageBackdrop />
+      <PhotoHeader height={76} photoWidth={200} style={{ justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
+          <MenuButton color={colors.brand} />
           <View>
             <Text style={s.title}>Organizations</Text>
             <Text style={s.sub}>{orgs.length} total</Text>
           </View>
         </View>
         <Pressable onPress={() => setShowCreate(true)} style={s.addBtn}>
-          <Plus size={16} color="#fff" />
+          <OrangeFill radius={12} />
+          <Plus size={18} color="#fff" />
           <Text style={s.addBtnText}>New</Text>
         </Pressable>
-      </View>
+      </PhotoHeader>
 
       {loading ? (
         <View style={s.center}><ActivityIndicator color={colors.brand} size="large" /></View>
@@ -176,12 +179,13 @@ export default function OrganizationsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
+  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  // header style kept for reference; the warm PhotoHeader supplies the header now.
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  title: { fontSize: 21, fontWeight: 'bold', color: colors.ink },
-  sub: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.brand, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
-  addBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  title: { fontSize: 25, fontWeight: '800', color: colors.ink },
+  sub: { fontSize: 14, color: '#64718C', marginTop: 1 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 18, height: 46, borderRadius: 12, overflow: 'hidden' },
+  addBtnText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', paddingVertical: 60, gap: 12 },
   emptyText: { fontSize: 14, color: colors.muted },
@@ -189,17 +193,17 @@ const s = StyleSheet.create({
   cardActive: { borderColor: colors.brand, borderWidth: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'center' },
   cardName: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  cardDesc: { fontSize: 11, color: colors.muted2, marginTop: 2 },
+  cardDesc: { fontSize: 13.5, color: '#64718C', marginTop: 2 },
   deleteBtn: { padding: 6 },
   metaRow: { flexDirection: 'row', gap: 14 },
-  metaText: { fontSize: 11, color: colors.muted2, fontWeight: '600' },
+  metaText: { fontSize: 13.5, color: '#6E5B43', fontWeight: '600' },
   detail: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10, gap: 10 },
   detailLabel: { fontSize: 11, fontWeight: '700', color: colors.muted2, textTransform: 'uppercase', marginBottom: 4 },
   detailItem: { fontSize: 12, color: colors.ink, paddingVertical: 2 },
   agentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  agentChip: { backgroundColor: colors.brandTint, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  agentChip: { backgroundColor: '#FDEBDA', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
   agentChipText: { fontSize: 11, fontWeight: '600', color: colors.brand },
-  modal: { flex: 1, backgroundColor: colors.cream },
+  modal: { flex: 1, backgroundColor: '#FFF9F2' },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   modalTitle: { fontSize: 17, fontWeight: 'bold', color: colors.ink },
   fieldLabel: { fontSize: 12, fontWeight: '600', color: colors.ink },
