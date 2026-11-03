@@ -28,7 +28,7 @@ import {
   Link as LinkIcon, FileText, QrCode, Image as ImageIcon, LogOut, Trash2,
   Search, MapPin, Check, Camera, Paperclip, Sparkles, Clock,
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
-  KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight,
+  KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight, IdCard,
 } from '../icons';
 import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
@@ -74,7 +74,9 @@ import { normalizeMsg } from '../lib/groupChat/messages';
 // useMemo, and handed to each bubble as a prop. unitStatusMeta went with
 // MessageBubble, which is the only thing that renders a status label.
 import { buildUnitDayGroups } from '../lib/groupChat/unitSummaries';
-import { GROUP_FILTERS, GROUP_FILTER_LABELS, isOrphanedPropertyGroup, isPropertyRoomType, roomDisplayName } from '../lib/groupChat/rooms';
+import { GROUP_FILTERS, GROUP_FILTER_LABELS, canUseGroupCardActions, isOrphanedPropertyGroup, isPropertyRoomType, quotationParamsForRoom, roomDisplayName } from '../lib/groupChat/rooms';
+import { visitingCardSendError } from '../lib/groupChat/visitingCard';
+import VisitingCardSendSheet from './groupChat/VisitingCardSendSheet';
 // MatchGroupInfo moved to lib/groupChat/rooms because it has a reader on each
 // side of the phase-3 split: handlePreviewMatch here and GroupMatchCard in
 // src/components/groupChat/. A child module must never import from its parent,
@@ -328,6 +330,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const qrRef = useRef<any>(null);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // "Visiting Card bhejo" confirm sheet, its in-flight send, and the builder
+  // room's ⋮ dropdown that carries the two group card actions (decision 1c).
+  const [showCardSend, setShowCardSend] = useState(false);
+  const [sendingCard, setSendingCard] = useState(false);
+  const [showGroupMenu, setShowGroupMenu] = useState(false);
   // AI Assist mode — when on, the composer + a private inline panel drive the
   // existing AI Lead Matching assistant instead of posting to the group.
   const [aiMode, setAiMode] = useState(false);
@@ -571,6 +578,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     const ownerId = activeRoom.project?.owner?.id;
     return !!ownerId && ownerId === user.id;
   }, [role, activeRoom, user?.id]);
+
+  // "Visiting Card bhejo" / "Quotation banao" — builder and project groups only
+  // (decision 4b); never area rooms, the universal room or the AI Assist room.
+  // Any member may use them (every allowed role may share their own card), so
+  // this is independent of canUploadMedia.
+  const cardActionsAllowed = canUseGroupCardActions(activeRoom, isAiRoom);
 
   /**
    * Who may change the group's profile picture on screen.
@@ -951,6 +964,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       // the next project room the user opened.
       setPropertyDrawerVisible(false);
       setPropertyDetailsVisible(false);
+      // Same for the card sheet and the builder ⋮ menu: both act on this room.
+      setShowCardSend(false);
+      setShowGroupMenu(false);
       toast.show(data.message || 'This group was deleted', 'info');
     });
     return unsub;
@@ -1189,6 +1205,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // next project room.
     setPropertyDrawerVisible(false);
     setPropertyDetailsVisible(false);
+    setShowCardSend(false);
+    setShowGroupMenu(false);
   };
 
   /**
@@ -1289,6 +1307,56 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       return;
     }
     sendText();
+  };
+
+  // Visiting card: the body is ONLY the type. The server builds the card from
+  // the sender's own User document (backend contract), so nothing the client
+  // holds can change what the group sees. Same REST + appendMessage path as the
+  // other structured sends: the socket echo dedups by id and the reconnect
+  // refetch merges by id. Not optimistic, matching D4 (no local_ bubble).
+  const sendVisitingCard = async () => {
+    if (!activeRoom || sendingCard) return;
+    const roomId = activeRoom.id;
+    setSendingCard(true);
+    try {
+      const res = await groupChatApi.postMessage(roomId, { messageType: 'visiting_card' });
+      if (res?.message && activeRoomIdRef.current === roomId) appendMessage(normalizeMsg(res.message, roomId));
+      setShowCardSend(false);
+      toast.show('Visiting card bhej diya 📇', 'success');
+    } catch (e) {
+      // The sheet stays open so the user can retry; the toast says why. A
+      // backend without the new type answers 500 (enum validation), which
+      // visitingCardSendError turns into "Server pe abhi live nahi hai".
+      toast.show(visitingCardSendError(e), 'error');
+    } finally {
+      setSendingCard(false);
+    }
+  };
+
+  const openCardSend = () => {
+    setShowAttachMenu(false);
+    setShowGroupMenu(false);
+    setPropertyDrawerVisible(false);
+    setShowCardSend(true);
+  };
+
+  // Decision 3b: open the existing wizard; nothing is posted to the group. A
+  // project room preselects its project, a builder room passes no params.
+  const openQuotationForRoom = () => {
+    setShowAttachMenu(false);
+    setShowGroupMenu(false);
+    setPropertyDrawerVisible(false);
+    onBeforeNavigate?.();
+    const params = quotationParamsForRoom(activeRoom);
+    router.push((params
+      ? { pathname: '/(dashboard)/quotation-new', params }
+      : { pathname: '/(dashboard)/quotation-new' }) as any);
+  };
+
+  const openMyCardFromSheet = () => {
+    setShowCardSend(false);
+    onBeforeNavigate?.();
+    router.push('/(dashboard)/my-card' as any);
   };
 
   const sendText = async () => {
@@ -3978,13 +4046,32 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           </Pressable>
         )}
 
+        {/* Builder (company) room ⋮ — back, because it now has content: the two
+            group card actions (decision 1c). It was removed earlier because the
+            only items left for a builder room would have opened an empty sheet
+            (see the note below). Project rooms get the same two items inside
+            the Actions drawer that their ⋮ above opens, not a second ⋮. */}
+        {activeRoom.roomType === 'builder' && cardActionsAllowed && (
+          <Pressable
+            onPress={() => setShowGroupMenu(v => !v)}
+            style={s.headerAiDots}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Group actions"
+          >
+            <MoreVertical size={22} color={colors.brand} />
+          </Pressable>
+        )}
+
         {/* The temporary orange "📸 Test" button that opened the profile-picture
             sheet from here has been removed. It was debug scaffolding from when
             the save path was broken; the real entry point is the WhatsApp-style
             avatar tap inside the group-info sheet, reached by tapping this
             header. */}
 
-        {/* There is deliberately no group 3-dot in the thread header any more.
+        {/* (History, kept for context; a builder-room ⋮ is now back above with
+            the visiting-card / quotation actions.)
+            There is deliberately no group 3-dot in the thread header any more.
             It used to carry Exit / Delete Group for builder and area rooms; those
             moved into the group-info sheet, and the only items left (Share link /
             PDF / QR / Gallery) all act on a linked project, which builder and area
@@ -4009,6 +4096,21 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               </Pressable>
               <Pressable style={s.menuItem} onPress={() => { setShowAiMenu(false); aiExitChat(); }}>
                 <LogOut size={15} color={colors.muted2} /><Text style={s.menuText}>Exit Chat</Text>
+              </Pressable>
+            </View>
+          </>
+        )}
+
+        {/* Builder room ⋮ dropdown — same pattern as the AI menu above. */}
+        {showGroupMenu && cardActionsAllowed && activeRoom.roomType === 'builder' && (
+          <>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowGroupMenu(false)} />
+            <View style={s.menu}>
+              <Pressable style={s.menuItem} onPress={openCardSend} accessibilityRole="button">
+                <IdCard size={15} color={colors.brand} /><Text style={s.menuText}>Visiting Card bhejo</Text>
+              </Pressable>
+              <Pressable style={s.menuItem} onPress={openQuotationForRoom} accessibilityRole="button">
+                <FileText size={15} color={colors.brand} /><Text style={s.menuText}>Quotation banao</Text>
               </Pressable>
             </View>
           </>
@@ -4269,26 +4371,46 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       {!(aiActive && aiOwnsInput({ inputType: aiInputType })) && (
       <View style={s.composer}>
         {/* Attachment options: Camera / Gallery / Files (group mode only) */}
-        {!aiActive && showAttachMenu && canUploadMedia && (
-          <View style={s.attachRow}>
-            <Pressable onPress={pickFromCamera} disabled={uploading} style={s.attachOpt}>
-              <View style={[s.attachIcon, { backgroundColor: '#EFF6FF' }]}><Camera size={17} color="#2563EB" /></View>
-              <Text style={s.attachLabel}>Camera</Text>
-            </Pressable>
-            <Pressable onPress={pickFromGallery} disabled={uploading} style={s.attachOpt}>
-              <View style={[s.attachIcon, { backgroundColor: '#F0FDF4' }]}><ImageIcon size={17} color={colors.greenText} /></View>
-              <Text style={s.attachLabel}>Gallery</Text>
-            </Pressable>
-            <Pressable onPress={pickFile} disabled={uploading} style={s.attachOpt}>
-              <View style={[s.attachIcon, { backgroundColor: '#FFF8F0' }]}><FileText size={17} color={colors.brand} /></View>
-              <Text style={s.attachLabel}>PDF</Text>
-            </Pressable>
+        {/* Previously the whole row (and the paperclip) needed canUploadMedia,
+            so a plain member had no 📎 at all. The media options keep that gate
+            (the server refuses their uploads anyway); the two card actions only
+            need a builder/project room, so the row now opens for either. */}
+        {!aiActive && showAttachMenu && (canUploadMedia || cardActionsAllowed) && (
+          <View style={[s.attachRow, { flexWrap: 'wrap' }]}>
+            {canUploadMedia && (
+              <>
+                <Pressable onPress={pickFromCamera} disabled={uploading} style={s.attachOpt}>
+                  <View style={[s.attachIcon, { backgroundColor: '#EFF6FF' }]}><Camera size={17} color="#2563EB" /></View>
+                  <Text style={s.attachLabel}>Camera</Text>
+                </Pressable>
+                <Pressable onPress={pickFromGallery} disabled={uploading} style={s.attachOpt}>
+                  <View style={[s.attachIcon, { backgroundColor: '#F0FDF4' }]}><ImageIcon size={17} color={colors.greenText} /></View>
+                  <Text style={s.attachLabel}>Gallery</Text>
+                </Pressable>
+                <Pressable onPress={pickFile} disabled={uploading} style={s.attachOpt}>
+                  <View style={[s.attachIcon, { backgroundColor: '#FFF8F0' }]}><FileText size={17} color={colors.brand} /></View>
+                  <Text style={s.attachLabel}>PDF</Text>
+                </Pressable>
+              </>
+            )}
+            {cardActionsAllowed && (
+              <>
+                <Pressable onPress={openCardSend} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button">
+                  <View style={[s.attachIcon, { backgroundColor: colors.brandTint }]}><IdCard size={17} color={colors.brand} /></View>
+                  <Text style={[s.attachLabel, { textAlign: 'center' }]}>Visiting Card bhejo</Text>
+                </Pressable>
+                <Pressable onPress={openQuotationForRoom} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button">
+                  <View style={[s.attachIcon, { backgroundColor: '#FFF8F0' }]}><FileText size={17} color={colors.brand} /></View>
+                  <Text style={[s.attachLabel, { textAlign: 'center' }]}>Quotation banao</Text>
+                </Pressable>
+              </>
+            )}
           </View>
         )}
 
         <View style={s.textRow}>
           {!aiActive ? (
-            canUploadMedia ? (
+            (canUploadMedia || cardActionsAllowed) ? (
               <Pressable
                 onPress={() => setShowAttachMenu(v => !v)}
                 disabled={uploading}
@@ -5010,6 +5132,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           }}
         />
       )}
+      {/* "Visiting Card bhejo" confirm sheet. Gated on cardActionsAllowed as
+          well as the flag, so it can never open over an area or AI room. */}
+      <VisitingCardSendSheet
+        visible={showCardSend && !!activeRoom && cardActionsAllowed}
+        sending={sendingCard}
+        onClose={() => setShowCardSend(false)}
+        onConfirm={sendVisitingCard}
+        onEditCard={openMyCardFromSheet}
+      />
 
       {/* ── Disappearing messages options (WhatsApp-style) ── */}
       <Modal visible={showDisappear} transparent animationType="slide" onRequestClose={() => setShowDisappear(false)}>
@@ -5264,6 +5395,23 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   Details and the unit grid and had to label itself. The View
                   stays: it carries the section's horizontal padding. */}
               <View style={pd.drawerSection}>
+                {/* Group card actions (decision 1c): this drawer IS the project
+                    room's ⋮ menu. They do not depend on the project fetch, so
+                    they sit above its error banner and always render. */}
+                {cardActionsAllowed && (
+                  <>
+                    <Pressable style={pd.drawerActionRow} onPress={openCardSend} accessibilityRole="button">
+                      <IdCard size={20} color={colors.brand} />
+                      <Text style={pd.drawerActionLabel}>Visiting Card bhejo</Text>
+                      <ChevronLeft size={16} color={colors.muted} style={{ transform: [{ rotate: '180deg' }], marginLeft: 'auto' }} />
+                    </Pressable>
+                    <Pressable style={pd.drawerActionRow} onPress={openQuotationForRoom} accessibilityRole="button">
+                      <FileText size={20} color={colors.brand} />
+                      <Text style={pd.drawerActionLabel}>Quotation banao</Text>
+                      <ChevronLeft size={16} color={colors.muted} style={{ transform: [{ rotate: '180deg' }], marginLeft: 'auto' }} />
+                    </Pressable>
+                  </>
+                )}
                 {/* Failed fetch, said out loud — the same banner-over-the-rows
                     treatment the Details section got, for the same reason.
                     Previous behaviour: `drawerError` is set for EITHER drawer by

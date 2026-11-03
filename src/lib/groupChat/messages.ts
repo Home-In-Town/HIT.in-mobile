@@ -90,6 +90,10 @@ export function normalizeMsg(m: any, roomId: string): GroupMessage {
     projectAnnouncement: m.projectAnnouncement
       ? { ...m.projectAnnouncement, project: String(m.projectAnnouncement.project?._id || m.projectAnnouncement.project || '') }
       : undefined,
+    // Server-built card snapshot. Mapped here (not only in one caller) so a card
+    // that arrives live, as a post echo, or from history all draw the same
+    // bubble; an unmapped payload would fall through to the text bubble.
+    visitingCard: m.visitingCard && typeof m.visitingCard === 'object' ? { ...m.visitingCard } : undefined,
     createdAt: m.createdAt || new Date().toISOString(),
   };
 }

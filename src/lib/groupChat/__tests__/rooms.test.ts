@@ -3,7 +3,7 @@
 // `.filter(Boolean).join(' · ')` — so what is really pinned here is which
 // segments are ABSENT: a project count the server has not sent yet, and a
 // project that failed to populate must never reach the row as 'undefined'.
-import { roomDisplayName, roomLines, roomTypeLabel } from '../rooms';
+import { canUseGroupCardActions, quotationParamsForRoom, roomDisplayName, roomLines, roomTypeLabel } from '../rooms';
 import type { GroupRoom } from '../../api';
 
 const member = (id: string): GroupRoom['members'][number] => ({
@@ -171,5 +171,41 @@ describe('roomTypeLabel', () => {
     // writer and this is the branch that catches a type it adds later.
     const unknown = room({ roomType: 'lead' as unknown as GroupRoom['roomType'] });
     expect(roomTypeLabel(unknown)).toBe('');
+  });
+});
+
+// Decision 4b: Visiting Card / Quotation only in builder and project groups.
+describe('canUseGroupCardActions', () => {
+  it('allows builder and project rooms', () => {
+    expect(canUseGroupCardActions(room({ roomType: 'builder' }))).toBe(true);
+    expect(canUseGroupCardActions(room({ roomType: 'project' }))).toBe(true);
+  });
+  it('refuses area and universal rooms', () => {
+    expect(canUseGroupCardActions(room({ roomType: 'area' }))).toBe(false);
+    expect(canUseGroupCardActions(room({ roomType: 'universal', isUniversal: true }))).toBe(false);
+  });
+  it('refuses a universal-flagged room whatever its roomType (server gate parity)', () => {
+    expect(canUseGroupCardActions(room({ roomType: 'builder', isUniversal: true }))).toBe(false);
+  });
+  it('refuses the AI Assist room and a missing room', () => {
+    expect(canUseGroupCardActions(room({ roomType: 'project' }), true)).toBe(false);
+    expect(canUseGroupCardActions(null)).toBe(false);
+    expect(canUseGroupCardActions(undefined)).toBe(false);
+  });
+});
+
+describe('quotationParamsForRoom', () => {
+  const project = { id: 'p42', projectName: 'Green Valley' } as GroupRoom['project'];
+  it('preselects the project of a project room', () => {
+    expect(quotationParamsForRoom(room({ roomType: 'project', project }))).toEqual({ projectId: 'p42' });
+  });
+  it('passes nothing for a project room whose project did not populate', () => {
+    expect(quotationParamsForRoom(room({ roomType: 'project' }))).toBeUndefined();
+    expect(quotationParamsForRoom(room({ roomType: 'project', project: { id: '', projectName: '' } as GroupRoom['project'] }))).toBeUndefined();
+  });
+  it('passes nothing for builder and area rooms', () => {
+    expect(quotationParamsForRoom(room({ roomType: 'builder', project }))).toBeUndefined();
+    expect(quotationParamsForRoom(room({ roomType: 'area' }))).toBeUndefined();
+    expect(quotationParamsForRoom(null)).toBeUndefined();
   });
 });

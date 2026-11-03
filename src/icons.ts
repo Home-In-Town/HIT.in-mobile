@@ -57,6 +57,7 @@ export { default as HardHat } from 'lucide-react-native/dist/esm/icons/hard-hat'
 export { default as Hash } from 'lucide-react-native/dist/esm/icons/hash';
 export { default as HelpCircle } from 'lucide-react-native/dist/esm/icons/circle-help';
 export { default as Home } from 'lucide-react-native/dist/esm/icons/house';
+export { default as IdCard } from 'lucide-react-native/dist/esm/icons/id-card';
 export { default as Image } from 'lucide-react-native/dist/esm/icons/image';
 export { default as ImagePlus } from 'lucide-react-native/dist/esm/icons/image-plus';
 export { default as IndianRupee } from 'lucide-react-native/dist/esm/icons/indian-rupee';

@@ -118,6 +118,28 @@ export function isPropertyRoomType(room: GroupRoom): boolean {
   return room.roomType === 'project' || room.roomType === 'builder';
 }
 
+/**
+ * May this room show "Visiting Card bhejo" / "Quotation banao"? Only builder
+ * (company) groups and project (property) groups — user decision 4b. Area
+ * rooms, the universal room and the AI Assist room never do. `isUniversal` is
+ * checked separately from roomType because the server's own gate refuses any
+ * universal room whatever its roomType, and the menu must not offer an action
+ * the server will reject. Same rule as HIT_Backend isVisitingCardAllowedInRoom.
+ */
+export function canUseGroupCardActions(room?: GroupRoom | null, isAiRoom = false): boolean {
+  return !!room && !isAiRoom && !room.isUniversal && isPropertyRoomType(room);
+}
+
+/**
+ * Route params for the quotation wizard opened from a group. A project room
+ * preselects (and the wizard locks) its own project; a builder room passes
+ * nothing, so the wizard shows its own project list (decision 3b — builder
+ * filtering was optional and the wizard has no param for it).
+ */
+export function quotationParamsForRoom(room?: GroupRoom | null): { projectId: string } | undefined {
+  return room?.roomType === 'project' && room.project?.id ? { projectId: room.project.id } : undefined;
+}
+
 // Display name override: the universal / "HIT Community" room shows as "AI Lead Matching".
 export function roomDisplayName(room?: GroupRoom | null): string {
   if (!room) return '';

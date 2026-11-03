@@ -21,6 +21,7 @@ import type { UnitDayGroup } from '../../lib/groupChat/unitSummaries';
 import Tag from './Tag';
 import CardActions from './CardActions';
 import GroupMatchCard from './GroupMatchCard';
+import VisitingCardBubble from './VisitingCardBubble';
 
 // ── Message bubble ──
 // Memoised: without this, every keystroke in the composer (whose state lives in
@@ -240,6 +241,15 @@ const MessageBubble = React.memo(function MessageBubble({
         </Pressable>
       </View>
     );
+  }
+
+  // Visiting card shared by a member (builder/project rooms). Rendered by its own
+  // memoised child, which keeps its sheet state, so this bubble gains no props
+  // and no inline hooks. Same `&& payload` conjunct as the other typed branches:
+  // a card message with no snapshot falls through to the text bubble, which
+  // shows the server's "📇 Visiting card: <name>" content.
+  if (msg.messageType === 'visiting_card' && msg.visitingCard) {
+    return <VisitingCardBubble msg={msg} isMe={isMe} />;
   }
 
   if (msg.messageType === 'inventory_card' && msg.inventoryCard) {

@@ -1081,6 +1081,31 @@ export interface VisitingCardData {
   role: string;
 }
 
+/**
+ * The card snapshot carried by a 'visiting_card' group message (HIT_Backend
+ * GroupCardMessageService, feat/group-card-message). Same whitelist as the
+ * public card plus `published`; no `role`. Null strings may come back as null
+ * or be absent, so every field is optional here and read through
+ * cardDataFromSnapshot().
+ */
+export interface GroupVisitingCard {
+  code?: string | null;
+  template?: CardTemplate | string;
+  name?: string | null;
+  designation?: string | null;
+  companyName?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  website?: string | null;
+  reraAgentNo?: string | null;
+  social?: Partial<Record<'instagram' | 'facebook' | 'youtube', string | null>> | null;
+  photoUrl?: string | null;
+  logoUrl?: string | null;
+  address?: Partial<Record<'line' | 'city' | 'state' | 'pinCode', string | null>> | null;
+  verified?: boolean;
+  published?: boolean;
+}
+
 /** Only the keys present are changed; empty string or null clears a field. */
 export interface VisitingCardPatch {
   designation?: string | null;
@@ -2412,8 +2437,15 @@ export interface GroupMessage {
    * older of the two gaps — the server has posted it for a while and the client
    * had no branch at all, so it rendered as a stray text bubble.
    */
-  messageType: 'text' | 'requirement_card' | 'inventory_card' | 'system' | 'image' | 'file' | 'unit_update' | 'site_visit' | 'project_announcement';
+  messageType: 'text' | 'requirement_card' | 'inventory_card' | 'system' | 'image' | 'file' | 'unit_update' | 'site_visit' | 'project_announcement' | 'visiting_card';
   content: string;
+  /**
+   * Sender's visiting card, snapshotted by the SERVER from their own User
+   * document when they tap "Visiting Card bhejo" (builder/project rooms only).
+   * The client sends only `{ messageType: 'visiting_card' }`; it never supplies
+   * these fields. Present only on 'visiting_card' messages.
+   */
+  visitingCard?: GroupVisitingCard;
   attachment?: { name?: string; mimeType?: string; size?: number; key?: string };
   requirementCard?: any;
   inventoryCard?: InventoryCard;
