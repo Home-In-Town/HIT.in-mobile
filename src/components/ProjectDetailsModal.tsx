@@ -10,10 +10,20 @@ import {
   X, MapPin, IndianRupee, BedDouble, Ruler, CheckCircle,
   Building2, Layers, Compass, Landmark,
 } from '../icons';
+import MapView, { Overlay, PROVIDER_GOOGLE } from 'react-native-maps';
+import { useRouter } from 'expo-router';
 import { Project } from '../lib/api';
-import { colors } from '../theme';
+import { colors, radius, spacing } from '../theme';
+import { Eye, Share2 } from '../icons';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import { cleanAreaText } from '../lib/displayText';
+import { usePlotLayoutOverlay } from '../hooks/usePlotLayoutOverlay';
+import { chooseOverlayImage } from '../lib/overlayImage';
+import { cornersToGroundOverlay, overlayGeometry, regionForLayout, plotLayoutUrl } from '../lib/plotLayout';
+
+// Share is imported from react-native separately so the lint rule that wants
+// the icon `Share2` and the API `Share` kept distinct stays satisfied.
+import { Share as RNShare } from 'react-native';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -53,6 +63,11 @@ export default function ProjectDetailsModal({ project, onClose }: {
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  // Inline plot-layout preview (R9.2, R9.14): same public layout response as the
+  // full viewer. null overlay (or a draft / failed fetch) → no card, no button,
+  // no share, and no error is shown.
+  const plotLayout = usePlotLayoutOverlay(project && project.isPublished ? project.slug : null);
   if (!project) return null;
 
   const cover = coverOf(project);
@@ -109,6 +124,21 @@ export default function ProjectDetailsModal({ project, onClose }: {
                   </View>
                 )}
               </View>
+
+              {/* Plot layout preview: non-interactive lite map, always the Preview_Copy. */}
+              {!!plotLayout?.overlay && (
+                <PlotLayoutPreview
+                  layout={plotLayout}
+                  onOpen={() => {
+                    onClose();
+                    router.push({ pathname: '/(dashboard)/plot-layout', params: { slug: project.slug || '', projectId: project.id } } as any);
+                  }}
+                  onShare={() => {
+                    const url = plotLayoutUrl(project.slug || '');
+                    RNShare.share({ message: `${project.name} plot layout: ${url}` }).catch(() => {});
+                  }}
+                />
+              )}
 
               {/* Price highlight */}
               <View style={m.priceCard}>
@@ -196,6 +226,67 @@ export default function ProjectDetailsModal({ project, onClose }: {
   );
 }
 
+function PlotLayoutPreview({ layout, onOpen, onShare }: {
+  layout: NonNullable<ReturnType<typeof usePlotLayoutOverlay>>;
+  onOpen: () => void;
+  onShare: () => void;
+}) {
+  const ov = layout.overlay!;
+  const g = cornersToGroundOverlay(ov.corners) || overlayGeometry(ov);
+  // Always the Preview_Copy (never zoomed in here); a legacy overlay falls back
+  // to the full image, a failed preview is not retried in this small card.
+  const uri = chooseOverlayImage({
+    previewUrl: ov.previewUrl, detailUrl: ov.detailUrl, fullUrl: ov.imageUrl,
+    previewWidthPx: null, overlayWidthPx: 0, detailReady: false, previewFailed: false, detailFailed: false,
+  });
+  const region = regionForLayout({ lat: layout.lat, lng: layout.lng, boundary: layout.boundary, plots: layout.plots })
+    ?? { latitude: ov.center.lat, longitude: ov.center.lng, latitudeDelta: 0.003, longitudeDelta: 0.003 };
+  // Frame the overlay itself: it is the subject of the card.
+  const overlayRegion = {
+    latitude: ov.center.lat,
+    longitude: ov.center.lng,
+    latitudeDelta: Math.max((g.bounds.north - g.bounds.south) * 1.6, region.latitudeDelta * 0.2, 0.0015),
+    longitudeDelta: Math.max((g.bounds.east - g.bounds.west) * 1.6, region.longitudeDelta * 0.2, 0.0015),
+  };
+  return (
+    <View style={m.plotCard}>
+      <View style={m.plotMapWrap} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <MapView
+          style={StyleSheet.absoluteFillObject}
+          provider={PROVIDER_GOOGLE}
+          liteMode
+          mapType="satellite"
+          initialRegion={overlayRegion}
+          scrollEnabled={false}
+          zoomEnabled={false}
+          rotateEnabled={false}
+          pitchEnabled={false}
+          toolbarEnabled={false}
+        >
+          {!!uri && (
+            <Overlay
+              image={{ uri }}
+              bounds={[[g.bounds.south, g.bounds.west], [g.bounds.north, g.bounds.east]]}
+              bearing={g.bearing}
+              opacity={ov.opacity}
+            />
+          )}
+        </MapView>
+      </View>
+      <View style={m.plotActions}>
+        <Pressable style={m.plotPrimary} onPress={onOpen} accessibilityRole="button" accessibilityLabel="View plot layout">
+          <Eye size={16} color={colors.white} />
+          <Text style={m.plotPrimaryText}>View Plot Layout</Text>
+        </Pressable>
+        <Pressable style={m.plotOutline} onPress={onShare} accessibilityRole="button" accessibilityLabel="Share plot layout">
+          <Share2 size={16} color={colors.brand} />
+          <Text style={m.plotOutlineText}>Share</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <View style={m.detailBox}>
@@ -242,6 +333,14 @@ const m = StyleSheet.create({
   amenityChip: { backgroundColor: colors.brandTint, borderWidth: 1, borderColor: `${colors.brand}22`, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20 },
   amenityText: { fontSize: 11, fontWeight: '700', color: colors.brand },
   galleryImg: { width: 160, height: 110, borderRadius: 12, backgroundColor: colors.cream },
+  // Plot layout preview card: white on a neutral border with brand-orange actions.
+  plotCard: { marginTop: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, overflow: 'hidden' },
+  plotMapWrap: { height: 160, backgroundColor: colors.cream },
+  plotActions: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md },
+  plotPrimary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: radius.md, backgroundColor: colors.brand },
+  plotPrimaryText: { fontSize: 13, fontWeight: '800', color: colors.white },
+  plotOutline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.white, borderWidth: 1, borderColor: `${colors.brand}55` },
+  plotOutlineText: { fontSize: 13, fontWeight: '800', color: colors.brand },
   ownerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   ownerAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   ownerInitial: { color: '#fff', fontSize: 17, fontWeight: '700' },

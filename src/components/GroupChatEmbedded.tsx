@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
-import { canShowPlotLayout } from '../lib/plotLayout';
+import { canShowPlotLayout, plotLayoutUrl } from '../lib/plotLayout';
+import { usePlotLayoutOverlay } from '../hooks/usePlotLayoutOverlay';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
@@ -377,6 +378,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [myProjects, setMyProjects] = useState<any[]>([]); // backend published projects (source of truth)
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [viewProperty, setViewProperty] = useState<any | null>(null); // View Property detail sheet
+  // "Share plot layout" on the property sheet (R9.23): only when the public
+  // layout has an overlay. Null overlay / failed fetch → no row, no error.
+  const sheetPlotLayout = usePlotLayoutOverlay(canShowPlotLayout(viewProperty) ? String(viewProperty.slug) : null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   // Properties of the builder whose company group is open. Loaded per room, so
   // switching groups never shows the previous builder's inventory.
@@ -4835,6 +4839,23 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     <MapPin size={18} color={colors.brand} />
                     <Text style={pd.actionLabel}>View Plot Layout</Text>
                     <Eye size={14} color={colors.muted} style={{ marginLeft: 'auto' }} />
+                  </Pressable>
+                )}
+
+                {/* R9.23: the homeintown.in Public_Plot_Page link, only when an overlay exists. */}
+                {!!sheetPlotLayout && (
+                  <Pressable
+                    style={pd.actionRow}
+                    onPress={() => {
+                      const url = plotLayoutUrl(String(viewProperty.slug));
+                      const name = String(viewProperty.name || sheetPlotLayout.projectName || '').trim();
+                      Share.share({ message: name ? `${name} plot layout: ${url}` : url }).catch(() => {});
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share plot layout"
+                  >
+                    <Share2 size={18} color={colors.brand} />
+                    <Text style={pd.actionLabel}>Share plot layout</Text>
                   </Pressable>
                 )}
 
