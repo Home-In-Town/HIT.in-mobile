@@ -180,7 +180,12 @@ describe('normalizePublicLayout', () => {
       media: { coverImage: { url: 'https://x/c.jpg' }, galleryImages: ['https://x/g.jpg', { url: 'https://x/h.jpg' }, null] },
     });
     expect(l.counts.total).toBe(6);
-    expect(l.overlay).toEqual({ imageUrl: 'https://x/o.png', center: { lat: 21, lng: 79 }, widthM: 120, heightM: 80, rotationDeg: 10, opacity: 0.85 });
+    // previewUrl/detailUrl/imageSize/corners are the Phase 1 additions (R10.2);
+    // a legacy overlay without them reads as null for each (R23.3).
+    expect(l.overlay).toEqual({
+      imageUrl: 'https://x/o.png', previewUrl: null, detailUrl: null, imageSize: null, corners: null,
+      center: { lat: 21, lng: 79 }, widthM: 120, heightM: 80, rotationDeg: 10, opacity: 0.85,
+    });
     expect(l.media.coverImage).toBe('https://x/c.jpg');
     expect(l.media.galleryImages).toEqual(['https://x/g.jpg', 'https://x/h.jpg']);
   });

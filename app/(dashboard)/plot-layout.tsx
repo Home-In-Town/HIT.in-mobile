@@ -16,7 +16,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, Pressable, StyleSheet, TextInput, ActivityIndicator, Modal, ScrollView,
-  Image, Linking, Share, Platform, AppState, useWindowDimensions,
+  Image, Linking, Share, Platform, AppState, PixelRatio, useWindowDimensions,
 } from 'react-native';
 import MapView, { Marker, Overlay, Polygon, Polyline, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import * as Location from 'expo-location';
@@ -24,24 +24,29 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ChevronLeft, Search, X, Image as ImageIcon, FileText, Info, Navigation, Locate, Share2, Mountain, Eye,
+  MapIcon, Satellite, Layers,
 } from '../../src/icons';
 import { projectsApiExtended, ApiError } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useSocket } from '../../src/hooks/useSocket';
 import { useToast } from '../../src/components/Toast';
-import { canEditUnits } from '../../src/lib/units';
 import { isSafeHttpUrl } from '../../src/lib/safeUrl';
 import { colors, radius, spacing } from '../../src/theme';
 import PlotDetailSheet, { PLOT_STATUS_LABEL } from '../../src/components/plots/PlotDetailSheet';
 import {
-  applyOptimisticStatus, rollbackStatus, centroid, directionsUrl, hexWithAlpha, isAreaLabelZoom,
-  isLabelZoom, layoutCenter, overlayGeometry, plotShareUrl, plotStatusColor, regionForLayout,
+  applyOptimisticStatus, centroid, directionsUrl, hexWithAlpha, isAreaLabelZoom,
+  isLabelZoom, layoutCenter, overlayGeometry, cornersToGroundOverlay, plotLayoutUrl, plotStatusColor, regionForLayout,
   searchPlots, PLOT_STATUS_COLORS, countPlots,
   feedbackTarget, noticeForPlot, statusErrorNotice, statusSuccessNotice, PLOT_NOTICE_MS,
 } from '../../src/lib/plotLayout';
 import type { LatLngLit, LayoutPlot, PlotNotice, PlotStatus, PublicLayout } from '../../src/lib/plotLayout';
+import { statusControlMode, classifyStatusError, loadCanEditStatus, type StatusLastError } from '../../src/lib/statusControl';
+import { chooseOverlayImage } from '../../src/lib/overlayImage';
 
 const POLL_MS = 30_000;
+const LOAD_TIMEOUT_MS = 15_000;
+// Session-only overlay opacity steps (R9.7, D11: never saved).
+const OPACITY_STEPS = [0.25, 0.5, 0.75, 1];
 const toLL = (p: LatLngLit) => ({ latitude: p.lat, longitude: p.lng });
 const firstParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
 
@@ -74,7 +79,12 @@ export default function PlotLayoutScreen() {
   const [notice, setNotice] = useState<PlotNotice | null>(null);
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [canEdit, setCanEdit] = useState(false);
+  // Status-control gate (R9.17–R9.19). canEditStatus comes from the signed-in
+  // project GET; lastStatusError records a 401/403 that must hide the control
+  // for the rest of the session. The actual edit/read-only decision is the pure
+  // statusControlMode (src/lib/statusControl.ts), tested in 15.8.
+  const [canEditStatus, setCanEditStatus] = useState<boolean | undefined>(undefined);
+  const [lastStatusError, setLastStatusError] = useState<StatusLastError>('none');
   const [tilted, setTilted] = useState(false);
   const [gpsOn, setGpsOn] = useState(false);
   const [panel, setPanel] = useState<'gallery' | 'info' | null>(null);
@@ -82,7 +92,19 @@ export default function PlotLayoutScreen() {
   const load = useCallback(async (force: boolean) => {
     if (!slug) return;
     try {
-      const next = await projectsApiExtended.getLayout(slug, { force });
+      // 15 s ceiling on the FIRST load (task 15.6): a stalled request turns into
+      // a Retry state instead of an endless spinner. A background refetch with a
+      // map already on screen is left to the fetch's own failure handling.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new ApiError('Taking too long. Check your connection and retry.', 0)), LOAD_TIMEOUT_MS);
+      });
+      let next: PublicLayout;
+      try {
+        next = await Promise.race([projectsApiExtended.getLayout(slug, { force }), timeout]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       setLayout(next);
       setLoadError(null);
     } catch (e: any) {
@@ -112,25 +134,25 @@ export default function PlotLayoutScreen() {
     return () => { offLayout(); offUnits(); };
   }, [projectId, load, socket.onProjectLayoutUpdated, socket.onProjectUnitsUpdated, socket.ready]);
 
-  // D8: "Status badlo" only for team + builder. The public layout carries no
-  // team ids, so they come from GET /projects/:id. A failure (403 / offline)
-  // simply leaves the button hidden; the PATCH is the real boundary anyway.
+  // R9.17–R9.18: the status control is for a signed-in Status_Editor only. Read
+  // the server's canEditStatus from GET /projects/:id, but ONLY when signed in
+  // (R9.9 — a Customer makes no authenticated layout call). loadCanEditStatus
+  // short-circuits for a signed-out user, so no GET leaves the device; a failed
+  // read resolves to undefined → read-only. The PATCH is still the real boundary.
+  //
+  // Previously this used canEditUnits over team ids fetched from the same GET,
+  // which was a client-side re-derivation of a rule the server already answers;
+  // canEditStatus is the server's own flag and the one R9.17 names.
   useEffect(() => {
     let alive = true;
-    if (!projectId || !user) { setCanEdit(false); return; }
-    projectsApiExtended.getById(projectId)
-      .then(p => {
-        if (!alive) return;
-        setCanEdit(canEditUnits(user, {
-          ownerId: p.owner?.id || '',
-          builderId: p.builderId || '',
-          coCaptains: p.coCaptains || [],
-          assignedAgentId: p.assignedAgent?.id || '',
-        }));
-      })
-      .catch(() => { if (alive) setCanEdit(false); });
+    const signedIn = !!user;
+    loadCanEditStatus(signedIn, projectId, (id) => projectsApiExtended.getById(id))
+      .then((v) => { if (alive) setCanEditStatus(v); })
+      .catch(() => { if (alive) setCanEditStatus(undefined); });
     return () => { alive = false; };
   }, [projectId, user]);
+
+  const statusMode = statusControlMode({ signedIn: !!user, canEditStatus, lastError: lastStatusError });
 
   // Plot-number labels: native views snapshotted with tracksViewChanges off.
   // Same pattern as PropertyMap's trackMarkers: tracking is on for a moment
@@ -143,10 +165,23 @@ export default function PlotLayoutScreen() {
     return () => clearTimeout(t);
   }, [layout?.plots, zoom.plots, zoom.areas]);
 
+  // On-screen width of the overlay in device px at the current zoom (D10). Kept
+  // as a rounded number so the screen re-renders only when it meaningfully
+  // changes; chooseOverlayImage compares it with the preview's pixel width.
+  const [overlayWidthPx, setOverlayWidthPx] = useState(0);
   const onRegionChangeComplete = useCallback((r: Region) => {
     const next = { plots: isLabelZoom(r.latitudeDelta), areas: isAreaLabelZoom(r.latitudeDelta) };
     setZoom(z => (z.plots === next.plots && z.areas === next.areas ? z : next));
-  }, []);
+    const ov = layoutRef.current?.overlay;
+    if (ov && r.longitudeDelta > 0) {
+      // metres per device px = (longitudeDelta° × metres per ° of longitude) / screen px.
+      const mPerDegLng = (Math.PI / 180) * 6371008.8 * Math.cos((r.latitude * Math.PI) / 180);
+      const mPerPx = (r.longitudeDelta * mPerDegLng) / width;
+      // `width` is in dp; the D10 test is against DEVICE pixels, hence PixelRatio.
+      const px = mPerPx > 0 ? Math.round((ov.widthM / mPerPx) * PixelRatio.get()) : 0;
+      setOverlayWidthPx(prev => (prev === px ? prev : px));
+    }
+  }, [width]);
 
   const initialRegion = useMemo(() => (layout ? regionForLayout(layout) : null), [layout?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -178,28 +213,36 @@ export default function PlotLayoutScreen() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  // Optimistic: the polygon and the legend change on tap, the PATCH confirms,
-  // and a failure rolls back (unless a refetch already brought newer truth —
-  // see rollbackStatus) and explains why (in the sheet, see `report`).
+  // Non-optimistic (R9.17): the pill shows the STORED status from the PATCH
+  // response, never a guessed value. On failure the previously stored status
+  // stays on screen (nothing was changed locally) and the error is explained in
+  // the sheet; a 401/403 also hides the control for the session (R9.19) via
+  // setLastStatusError. network/5xx keep the control so the user can retry.
+  //
+  // Previously this applied an optimistic flip and rolled back on failure, which
+  // could briefly show a status the server never stored — R9.17 wants the
+  // response's status, so the flip was removed.
   const changeStatus = useCallback(async (plot: LayoutPlot, next: PlotStatus) => {
     const current = layoutRef.current;
     if (!current || !projectId || busyId) return;
-    const { layout: optimistic, previous } = applyOptimisticStatus(current, plot.id, next);
-    if (!previous || previous === next) return;
-    setLayout(optimistic);
+    if (plot.status === next) return;
     setBusyId(plot.id);
     try {
       const res = await projectsApiExtended.patchPlotStatus(projectId, plot.id, next);
+      // Apply the server's stored status (res.plot.status), not `next`.
       setLayout(l => {
         if (!l) return l;
         const confirmed = applyOptimisticStatus(l, plot.id, res.plot.status).layout;
         const sc = res.counts;
         return sc && Number.isFinite(sc.total) ? { ...confirmed, counts: sc } : confirmed;
       });
+      setLastStatusError('none');
       report(statusSuccessNotice(plot.id, plot.plotNumber, PLOT_STATUS_LABEL[res.plot.status]));
     } catch (e: any) {
-      setLayout(l => (l ? rollbackStatus(l, plot.id, next, previous) : l));
-      const { notice: n, reload } = statusErrorNotice(plot.id, e instanceof ApiError ? e.status : 0, e?.message);
+      const httpStatus = e instanceof ApiError ? e.status : 0;
+      setLastStatusError(classifyStatusError(httpStatus));
+      // Keep the previously stored status: no local change was made to roll back.
+      const { notice: n, reload } = statusErrorNotice(plot.id, httpStatus, e?.message);
       report(n);
       if (reload) load(true);
     } finally {
@@ -228,9 +271,12 @@ export default function PlotLayoutScreen() {
     }
   }, [toast]);
 
+  // R9.23: shares the homeintown.in Public_Plot_Page link. Previously this
+  // shared plotShareUrl (homeintown.ai/plots?slug=), a page D16 says we never
+  // build; the share control is also only shown when there is an overlay.
   const handleShare = useCallback(() => {
     if (!slug) return;
-    const url = plotShareUrl(slug);
+    const url = plotLayoutUrl(slug);
     Share.share({ message: layout?.projectName ? `${layout.projectName} plot layout: ${url}` : url }).catch(() => {});
   }, [slug, layout?.projectName]);
 
@@ -246,20 +292,83 @@ export default function PlotLayoutScreen() {
     setTilted(next);
     mapRef.current?.animateCamera({ pitch: next ? 45 : 0 }, { duration: 500 });
   }, [tilted]);
-  // Overlay: UNROTATED bounds + bearing. react-native-maps 1.18 Android
+  // Overlay placement: UNROTATED bounds + bearing. react-native-maps 1.18 Android
   // (MapOverlay.java) reads bounds[0] as SW and bounds[1] as NE — the TS doc's
   // "top-left / bottom-right" is wrong for Android — and hands `bearing` to
   // GroundOverlay.setBearing, which turns the image clockwise around its centre.
-  const overlay = useMemo(() => {
-    if (!layout?.overlay) return null;
-    const g = overlayGeometry(layout.overlay);
+  //
+  // Placed from the 4 SERVER corners (cornersToGroundOverlay, design 7.4) so the
+  // phone lands on the same four points as the web editor; a legacy response
+  // with no corners falls back to overlayGeometry on centre/size/rotation, which
+  // is the same model (R23.3), so such overlays do not move.
+  const placement = useMemo(() => {
+    const ov = layout?.overlay;
+    if (!ov) return null;
+    const g = cornersToGroundOverlay(ov.corners) || overlayGeometry(ov);
     return {
-      uri: layout.overlay.imageUrl,
       bounds: [[g.bounds.south, g.bounds.west], [g.bounds.north, g.bounds.east]] as [[number, number], [number, number]],
       bearing: g.bearing,
-      opacity: layout.overlay.opacity,
+      corners: ov.corners,
     };
   }, [layout?.overlay]);
+
+  // Session-only overlay controls (R9.7, D11): never saved anywhere.
+  const [mapKind, setMapKind] = useState<'satellite' | 'standard'>('satellite');
+  const [opacityOverride, setOpacityOverride] = useState<number | null>(null);
+
+  // Copy selection (D10, R21.3, R21.7). The preview is the default; the detail
+  // copy is prefetched once the user zooms in and swapped in only after it has
+  // loaded, so the overlay never blinks blank. A copy that fails to prefetch is
+  // marked failed and chooseOverlayImage falls back per R21.7.
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [detailFailed, setDetailFailed] = useState(false);
+  const [detailReady, setDetailReady] = useState(false);
+  const ovPreview = layout?.overlay?.previewUrl || null;
+  const ovDetail = layout?.overlay?.detailUrl || null;
+  useEffect(() => { setPreviewFailed(false); setDetailFailed(false); setDetailReady(false); }, [ovPreview, ovDetail]);
+  useEffect(() => {
+    if (!ovPreview) return;
+    let alive = true;
+    Image.prefetch(ovPreview).catch(() => { if (alive) setPreviewFailed(true); });
+    return () => { alive = false; };
+  }, [ovPreview]);
+  // The preview's pixel width: imageSize is the FULL image; the preview keeps
+  // the aspect and is at most 2048 px on its longest side.
+  const previewWidthPx = useMemo(() => {
+    const sz = layout?.overlay?.imageSize;
+    if (!sz) return null;
+    const scale = Math.min(1, 2048 / Math.max(sz.width, sz.height));
+    return Math.round(sz.width * scale);
+  }, [layout?.overlay?.imageSize]);
+  const wantsDetail = !!ovDetail && !!previewWidthPx && overlayWidthPx / previewWidthPx > 1;
+  useEffect(() => {
+    if (!wantsDetail || !ovDetail || detailReady || detailFailed) return;
+    let alive = true;
+    Image.prefetch(ovDetail)
+      .then(ok => { if (alive) { if (ok) setDetailReady(true); else setDetailFailed(true); } })
+      .catch(() => { if (alive) setDetailFailed(true); });
+    return () => { alive = false; };
+  }, [wantsDetail, ovDetail, detailReady, detailFailed]);
+
+  const overlayUri = useMemo(() => {
+    const ov = layout?.overlay;
+    if (!ov) return null;
+    return chooseOverlayImage({
+      previewUrl: ov.previewUrl, detailUrl: ov.detailUrl, fullUrl: ov.imageUrl,
+      previewWidthPx, overlayWidthPx, detailReady, previewFailed, detailFailed,
+    });
+  }, [layout?.overlay, previewWidthPx, overlayWidthPx, detailReady, previewFailed, detailFailed]);
+  const overlayOpacity = opacityOverride ?? layout?.overlay?.opacity ?? 0.85;
+
+  // Fit the camera to the 4 server corners once per layout (task 15.6).
+  const fittedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!layout || !placement?.corners || fittedFor.current === layout.id) return;
+    fittedFor.current = layout.id;
+    mapRef.current?.fitToCoordinates(placement.corners.map(toLL), {
+      edgePadding: { top: 140, right: 40, bottom: 110, left: 40 }, animated: false,
+    });
+  }, [layout, placement]);
 
   const plotShapes = useMemo(() => (layout?.plots || []).map(p => {
     const c = plotStatusColor(p.status, statusOn);
@@ -342,6 +451,11 @@ export default function PlotLayoutScreen() {
         <Text style={s.title} numberOfLines={1}>{layout?.projectName || 'Plot Layout'}</Text>
         {!!layout && <Text style={s.sub} numberOfLines={1}>{[layout.location, layout.city].filter(Boolean).join(', ') || `${counts.total} plots`}</Text>}
       </View>
+      {!!layout?.overlay && (
+        <Pressable onPress={handleShare} hitSlop={10} style={s.iconBtn} accessibilityRole="button" accessibilityLabel="Share plot layout">
+          <Share2 size={20} color={colors.ink} />
+        </Pressable>
+      )}
     </View>
   );
 
@@ -354,7 +468,7 @@ export default function PlotLayoutScreen() {
           {!slug ? <Text style={s.emptyText}>This plot layout link is incomplete.</Text>
             : loadError ? (
               <>
-                <Text style={s.emptyText}>{notFound ? 'This project has no public plot layout yet.' : loadError.message}</Text>
+                <Text style={s.emptyText}>{notFound ? 'Layout not available' : loadError.message}</Text>
                 {!notFound && (
                   <Pressable style={s.retryBtn} onPress={() => { setLoadError(null); load(true); }} accessibilityRole="button">
                     <Text style={s.retryText}>Retry</Text>
@@ -384,7 +498,8 @@ export default function PlotLayoutScreen() {
     { key: 'info', label: 'Info', icon: <Info size={18} color={colors.brand} />, onPress: () => setPanel('info'), show: true },
     { key: 'locate', label: 'Locate', icon: <Navigation size={18} color={colors.brand} />, onPress: () => openDirections(selected ? centroid(selected.path) : center), show: true },
     { key: 'gps', label: 'GPS', icon: <Locate size={18} color={gpsOn ? colors.white : colors.brand} />, onPress: handleGps, active: gpsOn, show: true },
-    { key: 'share', label: 'Share', icon: <Share2 size={18} color={colors.brand} />, onPress: handleShare, show: true },
+    { key: 'maptype', label: mapKind === 'satellite' ? 'Map' : 'Satellite', icon: mapKind === 'satellite' ? <MapIcon size={18} color={colors.brand} /> : <Satellite size={18} color={colors.brand} />, onPress: () => setMapKind(k => (k === 'satellite' ? 'standard' : 'satellite')), show: true },
+    { key: 'opacity', label: `Opacity ${Math.round(overlayOpacity * 100)}%`, icon: <Layers size={18} color={colors.brand} />, onPress: () => setOpacityOverride(cur => { const o = cur ?? overlayOpacity; return OPACITY_STEPS.find(v => v > o + 0.001) ?? OPACITY_STEPS[0]; }), show: !!overlayUri },
     { key: '3d', label: '3D', icon: <Mountain size={18} color={tilted ? colors.white : colors.brand} />, onPress: toggle3d, active: tilted, show: true },
   ];
   return (
@@ -393,7 +508,7 @@ export default function PlotLayoutScreen() {
         ref={mapRef}
         style={StyleSheet.absoluteFillObject}
         provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
-        mapType="satellite"
+        mapType={mapKind}
         initialRegion={initialRegion}
         onRegionChangeComplete={onRegionChangeComplete}
         showsUserLocation={gpsOn}
@@ -403,8 +518,8 @@ export default function PlotLayoutScreen() {
         pitchEnabled
         mapPadding={{ top: insets.top + 130, right: 0, bottom: 90, left: 0 }}
       >
-        {overlay && (
-          <Overlay image={{ uri: overlay.uri }} bounds={overlay.bounds} bearing={overlay.bearing} opacity={overlay.opacity} />
+        {placement && overlayUri && (
+          <Overlay image={{ uri: overlayUri }} bounds={placement.bounds} bearing={placement.bearing} opacity={overlayOpacity} />
         )}
         {areaShapes}
         {plotShapes}
@@ -480,7 +595,7 @@ export default function PlotLayoutScreen() {
           key={selected.id}
           plot={selected}
           layout={layout}
-          canEdit={canEdit && !!projectId}
+          statusMode={!!projectId ? statusMode : 'readonly'}
           busy={busyId === selected.id}
           notice={noticeForPlot(notice, selected.id)}
           onClose={() => setSelectedId(null)}
