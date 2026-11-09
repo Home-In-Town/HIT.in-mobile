@@ -190,6 +190,244 @@ export function overlayGeometry(o: OverlayInput): OverlayGeometry {
   };
 }
 
+// ── Shared Overlay_Transform (design 7.3) ────────────────────────────────
+//
+// The SAME maths as HIT_Backend/services/overlayTransform.js and the
+// HIT_Frontend layoutTools.mjs port, pinned by one golden fixture
+// (src/lib/__tests__/fixtures/*.json, R23.9). Written here so the mobile
+// viewer places a layout corner within ~1e-9° of the web editor. The operand
+// order matches the backend bit-for-bit (the overlayGeometry above already
+// uses the same model, so stored overlays keep their position, R23.3); keep
+// them identical. imageToGeo/geoToImage/solveTwoPoint are not used by the
+// Phase 1 viewer itself, but they are the shared contract the golden test
+// asserts, and 15.3 ships them so a later task does not re-derive the maths.
+
+// Metres per degree of latitude — same expression order as the backend so the
+// double is bit-identical.
+const M_PER_DEG_LAT = (Math.PI / 180) * EARTH_RADIUS_M;
+// R6.3 refusal limits (shared with the backend solver).
+const MIN_IMAGE_SEPARATION_PX = 20;
+const MIN_GEO_SEPARATION_M = 2;
+const OVERLAY_MIN_M = 1;
+const OVERLAY_MAX_M = 5000;
+const MAX_RECENTRE_PASSES = 5;
+const RECENTRE_TOLERANCE_M = 1e-6;
+
+const toDeg = (r: number): number => (r * 180) / Math.PI;
+const isFiniteNumber = (v: any): v is number => typeof v === 'number' && Number.isFinite(v);
+
+export interface Transform {
+  center: LatLngLit;
+  widthM: number;
+  heightM: number;
+  rotationDeg?: number | null;
+}
+export interface ImageSize { width: number; height: number }
+export interface Point { x: number; y: number }
+
+function mPerDegLng(lat: number): number {
+  return M_PER_DEG_LAT * Math.cos(toRad(lat));
+}
+
+/** Geo point → plane metres around centre `c` (x east, y north). */
+export function toPlane(c: LatLngLit, p: LatLngLit): Point {
+  return {
+    x: (p.lng - c.lng) * mPerDegLng(c.lat),
+    y: (p.lat - c.lat) * M_PER_DEG_LAT,
+  };
+}
+
+/** Plane metres around centre `c` → geo. Inverse of toPlane; guards a pole. */
+export function fromPlane(c: LatLngLit, q: Point): LatLngLit {
+  const mLng = mPerDegLng(c.lat);
+  return {
+    lat: c.lat + q.y / M_PER_DEG_LAT,
+    lng: c.lng + (mLng ? q.x / mLng : 0),
+  };
+}
+
+// Overlay-local metres (a right of centre, b up of centre, before rotation)
+// → geo. Clockwise rotation by the bearing, same operand order as the backend.
+function localToGeo(transform: Transform, a: number, b: number): LatLngLit {
+  const t = toRad(normalizeBearing(Number(transform.rotationDeg) || 0));
+  const cos = Math.cos(t);
+  const sin = Math.sin(t);
+  const x = a * cos + b * sin;
+  const y = -a * sin + b * cos;
+  return fromPlane(transform.center, { x, y });
+}
+
+/** Image_Space pixel → geo point (origin top-left, y down). */
+export function imageToGeo(transform: Transform, imageSize: ImageSize, pt: Point): LatLngLit {
+  const a = (pt.x / imageSize.width - 0.5) * transform.widthM;
+  const b = (0.5 - pt.y / imageSize.height) * transform.heightM;
+  return localToGeo(transform, a, b);
+}
+
+/** Geo point → Image_Space pixel. Exact algebraic inverse of imageToGeo. */
+export function geoToImage(transform: Transform, imageSize: ImageSize, p: LatLngLit): Point {
+  const { x, y } = toPlane(transform.center, p);
+  const t = toRad(normalizeBearing(Number(transform.rotationDeg) || 0));
+  const cos = Math.cos(t);
+  const sin = Math.sin(t);
+  const a = x * cos - y * sin;
+  const b = x * sin + y * cos;
+  return {
+    x: (a / transform.widthM + 0.5) * imageSize.width,
+    y: (0.5 - b / transform.heightM) * imageSize.height,
+  };
+}
+
+/** The 4 corners NW, NE, SE, SW (image TL, TR, BR, BL). Depend only on size. */
+export function corners(transform: Transform): LatLngLit[] {
+  const halfW = Math.max(0, Number(transform.widthM) || 0) / 2;
+  const halfH = Math.max(0, Number(transform.heightM) || 0) / 2;
+  return [
+    localToGeo(transform, -halfW, halfH),
+    localToGeo(transform, halfW, halfH),
+    localToGeo(transform, halfW, -halfH),
+    localToGeo(transform, -halfW, -halfH),
+  ];
+}
+
+/** Great-circle distance in metres, same earth radius as the plane. */
+export function haversineM(g1: LatLngLit, g2: LatLngLit): number {
+  const dLat = toRad(g2.lat - g1.lat);
+  const dLng = toRad(g2.lng - g1.lng);
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(g1.lat)) * Math.cos(toRad(g2.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// Minimal complex arithmetic on { re, im } — same as the backend solver.
+interface Complex { re: number; im: number }
+const cSub = (p: Complex, q: Complex): Complex => ({ re: p.re - q.re, im: p.im - q.im });
+const cAdd = (p: Complex, q: Complex): Complex => ({ re: p.re + q.re, im: p.im + q.im });
+const cMul = (p: Complex, q: Complex): Complex => ({ re: p.re * q.re - p.im * q.im, im: p.re * q.im + p.im * q.re });
+const cDiv = (p: Complex, q: Complex): Complex => {
+  const d = q.re * q.re + q.im * q.im;
+  return { re: (p.re * q.re + p.im * q.im) / d, im: (p.im * q.re - p.re * q.im) / d };
+};
+
+export type TwoPointCheck = 'INVALID_INPUT' | 'IMAGE_POINTS_TOO_CLOSE' | 'GEO_POINTS_TOO_CLOSE' | 'SIZE_OUT_OF_RANGE';
+export interface TwoPointInput { image: Point; geo: LatLngLit }
+export type TwoPointResult =
+  | { ok: true; transform: { center: LatLngLit; widthM: number; heightM: number; rotationDeg: number } }
+  | { ok: false; check: TwoPointCheck; message: string };
+
+const refuse = (check: TwoPointCheck, message: string): TwoPointResult => ({ ok: false, check, message });
+const isPointXY = (p: any): p is Point => !!p && isFiniteNumber(p.x) && isFiniteNumber(p.y);
+const isGeo = (g: any): g is LatLngLit =>
+  !!g && isFiniteNumber(g.lat) && isFiniteNumber(g.lng) && g.lat >= -90 && g.lat <= 90;
+
+/**
+ * Two-point alignment (R6.2): the similarity transform (no reflection) mapping
+ * both image points onto both geo points. Byte-for-byte the backend solver.
+ */
+export function solveTwoPoint(imageSize: ImageSize, p1: TwoPointInput, p2: TwoPointInput): TwoPointResult {
+  if (!imageSize || !(imageSize.width > 0) || !(imageSize.height > 0)
+    || !isFiniteNumber(imageSize.width) || !isFiniteNumber(imageSize.height)
+    || !p1 || !p2 || !isPointXY(p1.image) || !isPointXY(p2.image) || !isGeo(p1.geo) || !isGeo(p2.geo)) {
+    return refuse('INVALID_INPUT', 'Image size and both control points must be finite numbers');
+  }
+
+  const W = imageSize.width;
+  const H = imageSize.height;
+  const g1 = p1.geo;
+  const g2 = p2.geo;
+
+  const imageSep = Math.hypot(p2.image.x - p1.image.x, p2.image.y - p1.image.y);
+  if (imageSep < MIN_IMAGE_SEPARATION_PX) {
+    return refuse('IMAGE_POINTS_TOO_CLOSE',
+      `The two image points must be at least ${MIN_IMAGE_SEPARATION_PX} px apart`);
+  }
+  if (haversineM(g1, g2) < MIN_GEO_SEPARATION_M) {
+    return refuse('GEO_POINTS_TOO_CLOSE',
+      `The two map points must be at least ${MIN_GEO_SEPARATION_M} m apart`);
+  }
+
+  const P1: Complex = { re: p1.image.x, im: -p1.image.y };
+  const P2: Complex = { re: p2.image.x, im: -p2.image.y };
+  const C: Complex = { re: W / 2, im: -H / 2 };
+  const dP = cSub(P2, P1);
+
+  let c: LatLngLit = { lat: (g1.lat + g2.lat) / 2, lng: (g1.lng + g2.lng) / 2 };
+  let z: Complex = { re: 0, im: 0 };
+  for (let pass = 0; pass < MAX_RECENTRE_PASSES; pass += 1) {
+    const q1 = toPlane(c, g1);
+    const q2 = toPlane(c, g2);
+    const Q1: Complex = { re: q1.x, im: q1.y };
+    const Q2: Complex = { re: q2.x, im: q2.y };
+    z = cDiv(cSub(Q2, Q1), dP);
+    const t = cSub(Q1, cMul(z, P1));
+    const Qc = cAdd(cMul(z, C), t);
+    if (Math.hypot(Qc.re, Qc.im) < RECENTRE_TOLERANCE_M) break;
+    c = fromPlane(c, { x: Qc.re, y: Qc.im });
+  }
+
+  const s = Math.hypot(z.re, z.im);
+  const widthM = s * W;
+  const heightM = s * H;
+  if (!(widthM >= OVERLAY_MIN_M && widthM <= OVERLAY_MAX_M
+    && heightM >= OVERLAY_MIN_M && heightM <= OVERLAY_MAX_M)) {
+    return refuse('SIZE_OUT_OF_RANGE',
+      `The computed overlay size must be between ${OVERLAY_MIN_M} and ${OVERLAY_MAX_M} m`);
+  }
+
+  let rotationDeg = normalizeBearing(-toDeg(Math.atan2(z.im, z.re)));
+  if (rotationDeg >= 360 || rotationDeg === 0) rotationDeg = 0;
+
+  return { ok: true, transform: { center: c, widthM, heightM, rotationDeg } };
+}
+
+export interface GroundOverlayPlacement {
+  center: LatLngLit;
+  /** UNROTATED footprint; react-native-maps Overlay places here and turns by `bearing`. */
+  bounds: { south: number; west: number; north: number; east: number };
+  bearing: number;
+}
+
+/**
+ * Reconstruct a react-native-maps <Overlay> placement from the 4 server corners
+ * (design 7.4). The server's `corners` are NW, NE, SE, SW; this recovers the
+ * centre, the unrotated width/height in metres and the clockwise bearing so the
+ * Android GroundOverlay (positionFromBounds + setBearing) lands within the 2 m
+ * tolerance (R9.6). Returns null when the corners are missing/degenerate.
+ *
+ * WHY from corners and not from the stored transform: the public layout gives
+ * corners as the one shared geometry; deriving the placement from them keeps
+ * the mobile viewer pinned to the same four points the web editor shows.
+ */
+export function cornersToGroundOverlay(cs: LatLngLit[] | null | undefined): GroundOverlayPlacement | null {
+  const pts = (cs || []).filter(isPoint);
+  if (pts.length !== 4) return null;
+  const [nw, ne, , sw] = pts;
+  // Centre is the midpoint of the NW–SE diagonal (design 7.4: center = midpoint(NW, SE)).
+  const center: LatLngLit = { lat: (nw.lat + pts[2].lat) / 2, lng: (nw.lng + pts[2].lng) / 2 };
+  const qNW = toPlane(center, nw);
+  const qNE = toPlane(center, ne);
+  const qSW = toPlane(center, sw);
+  const widthM = Math.hypot(qNE.x - qNW.x, qNE.y - qNW.y);
+  const heightM = Math.hypot(qSW.x - qNW.x, qSW.y - qNW.y);
+  if (!(widthM > 0) || !(heightM > 0)) return null;
+  // Clockwise bearing of the top edge (NW→NE), same normalisation as the server.
+  const bearing = normalizeBearing(-toDeg(Math.atan2(qNE.y - qNW.y, qNE.x - qNW.x)));
+  const mLat = M_PER_DEG_LAT;
+  const mLng = mPerDegLng(center.lat);
+  const dLat = (heightM / 2) / mLat;
+  const dLng = mLng ? (widthM / 2) / mLng : 0;
+  return {
+    center,
+    bounds: {
+      south: center.lat - dLat,
+      north: center.lat + dLat,
+      west: center.lng - dLng,
+      east: center.lng + dLng,
+    },
+    bearing,
+  };
+}
+
 /**
  * Plot-number search: trimmed, case-insensitive, exact matches first then
  * prefix matches. Returns EVERY match — the editor numbers plots `count + 1`,
@@ -289,11 +527,22 @@ export interface LayoutPlot {
 
 export interface LayoutOverlay {
   imageUrl: string;
+  // Reduced copies (R21.2). previewUrl ≤ 2048 px, detailUrl ≤ 4096 px. Both
+  // null for a legacy overlay saved before this feature; the viewer then falls
+  // back to imageUrl once (R21.7). imageSize is the full Layout_Image's pixel
+  // size, used by the zoom test that decides when to swap to detailUrl (D10).
+  previewUrl: string | null;
+  detailUrl: string | null;
+  imageSize: ImageSize | null;
   center: LatLngLit;
   widthM: number;
   heightM: number;
   rotationDeg: number;
   opacity: number;
+  // The 4 server corners NW, NE, SE, SW, when present. The viewer places the
+  // Android GroundOverlay from these via cornersToGroundOverlay; when absent it
+  // falls back to overlayGeometry on center/size/rotation.
+  corners: LatLngLit[] | null;
 }
 
 export interface PublicLayout {
@@ -362,15 +611,25 @@ export function normalizePublicLayout(raw: any): PublicLayout {
 
   const ov = r.overlay;
   const overlayUrl = urlOf(ov?.image);
+  const imgSize = ov && ov.imageSize && Number(ov.imageSize.width) > 0 && Number(ov.imageSize.height) > 0
+    ? { width: Number(ov.imageSize.width), height: Number(ov.imageSize.height) }
+    : null;
+  const ovCorners = Array.isArray(ov?.corners) && ov.corners.filter(isPoint).length === 4
+    ? ov.corners.map((p: LatLngLit) => ({ lat: p.lat, lng: p.lng }))
+    : null;
   const overlay: LayoutOverlay | null =
     ov && overlayUrl && isPoint(ov.center) && Number(ov.widthM) > 0 && Number(ov.heightM) > 0
       ? {
           imageUrl: overlayUrl,
+          previewUrl: strOrNull(ov.previewUrl),
+          detailUrl: strOrNull(ov.detailUrl),
+          imageSize: imgSize,
           center: { lat: ov.center.lat, lng: ov.center.lng },
           widthM: Number(ov.widthM),
           heightM: Number(ov.heightM),
           rotationDeg: normalizeBearing(Number(ov.rotationDeg) || 0),
           opacity: Number.isFinite(ov.opacity) ? Math.min(1, Math.max(0, ov.opacity)) : 0.85,
+          corners: ovCorners,
         }
       : null;
 
@@ -544,6 +803,17 @@ export function countSavedPlots(entities: any): number {
 
 export function plotShareUrl(slug: string): string {
   return `https://homeintown.ai/plots?slug=${encodeURIComponent(slug)}`;
+}
+
+/**
+ * The public Plot_Page URL shared from the app (R9.23). Always the homeintown.in
+ * Public_Plot_Page `/plots/<slug>` (path segment, not a query), and the slug is
+ * percent-encoded so a slug with a space or a slash cannot break the URL. This
+ * replaces plotShareUrl's older homeintown.ai query form for the share sheet;
+ * plotShareUrl is kept where the ai host is still the intended target.
+ */
+export function plotLayoutUrl(slug: string): string {
+  return `https://homeintown.in/plots/${encodeURIComponent(String(slug ?? ''))}`;
 }
 
 // ── "Status badlo" feedback inside the detail sheet ──────────────────────

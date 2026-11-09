@@ -1,0 +1,5 @@
+# Shared overlay golden fixtures are byte-identical across HIT_Backend,
+# HIT_Frontend and HIT_Mobile, and their SHA-256 is asserted in each repo
+# (interactive-plot-layout design 7.3, R23.9). Pin them to LF so a Windows
+# checkout's autocrlf cannot flip the bytes and break the hash assertion.
+src/lib/__tests__/fixtures/*.json -text
