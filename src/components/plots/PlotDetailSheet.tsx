@@ -20,6 +20,7 @@ import {
   PLOT_STATUSES, PLOT_STATUS_COLORS, plotDetailRows, plotSummaryText, plotTitle, hexWithAlpha,
 } from '../../lib/plotLayout';
 import type { LayoutPlot, PlotNotice, PlotStatus, PublicLayout } from '../../lib/plotLayout';
+import type { StatusControlMode } from '../../lib/statusControl';
 
 export const PLOT_STATUS_LABEL: Record<PlotStatus, string> = {
   available: 'Available',
@@ -34,7 +35,8 @@ const TOUCH = 44;
 interface Props {
   plot: LayoutPlot | null;
   layout: Pick<PublicLayout, 'projectName' | 'cta'>;
-  canEdit: boolean;
+  /** From statusControlMode: the status control renders only in 'edit' (R9.17–R9.19). */
+  statusMode: StatusControlMode;
   busy: boolean;
   /** Status / CTA feedback for this plot. Rendered here because the root toast is hidden under this Modal on Android. */
   notice?: PlotNotice | null;
@@ -44,7 +46,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-export default function PlotDetailSheet({ plot, layout, canEdit, busy, notice, onClose, onChangeStatus, onLocate, onError }: Props) {
+export default function PlotDetailSheet({ plot, layout, statusMode, busy, notice, onClose, onChangeStatus, onLocate, onError }: Props) {
   const [picking, setPicking] = useState(false);
   if (!plot) return null;
 
@@ -131,7 +133,7 @@ export default function PlotDetailSheet({ plot, layout, canEdit, busy, notice, o
           </Pressable>
         </View>
 
-        {canEdit && (
+        {statusMode === 'edit' && (
           picking ? (
             <View style={st.pickRow}>
               {PLOT_STATUSES.map(s => {

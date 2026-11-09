@@ -1587,6 +1587,11 @@ export interface Project {
   // Saved, non-deleted layout subplots — exactly what the public layout endpoint
   // returns. Only used to hide "View Plot Layout" when it would open an empty map.
   layoutPlotCount?: number;
+  // Server-computed permission flags from GET /api/projects/:id (backend task
+  // 3.2): canEditStatus gates the plot-layout viewer's status control (R9.17).
+  // Only present on the getById response; undefined elsewhere / when signed out.
+  canEdit?: boolean;
+  canEditStatus?: boolean;
   // Flat unit inventory (server-generated; see HIT_Backend UnitInventoryService).
   units?: ProjectUnit[];
   createdAt?: string;
@@ -1748,6 +1753,9 @@ function transformProject(p: any): Project {
     // a populated value never stringifies to "[object Object]".
     builderId: refId(p?.builder),
     layoutPlotCount: countSavedPlots(p?.layoutEntities),
+    // Pass through the server's permission flags when present (getById only).
+    canEdit: typeof p?.canEdit === 'boolean' ? p.canEdit : undefined,
+    canEditStatus: typeof p?.canEditStatus === 'boolean' ? p.canEditStatus : undefined,
     units: Array.isArray(p?.units) ? p.units.map(transformUnit) : [],
     createdAt: p?.createdAt,
   };
