@@ -2,33 +2,64 @@ import * as SecureStore from 'expo-secure-store';
 
 const TOKEN_KEY = 'hit_auth_token';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 // Secure token storage for mobile.
 // Web (Next.js) uses httpOnly cookies; mobile uses SecureStore + Authorization header.
+//
+// Previous behaviour: every SecureStore call was wrapped in a silent `catch {}`.
+// On vc6 (1.0.4) the login API returned 200, tokenStorage.set failed (or the
+// value could not be read back), get() returned null, getSession() skipped the
+// network call and the app bounced to /login with a 'Welcome back!' toast and no
+// trace of why. Now: failures are logged, and the token is also kept in memory
+// and (only when SecureStore fails) in AsyncStorage, so a broken Keystore can no
+// longer silently log the user out right after a successful sign-in.
+let memoryToken: string | null = null;
+
 export const tokenStorage = {
   async get(): Promise<string | null> {
     try {
-      return await SecureStore.getItemAsync(TOKEN_KEY);
-    } catch {
+      const v = await SecureStore.getItemAsync(TOKEN_KEY);
+      if (v) return v;
+    } catch (e) {
+      console.warn('[tokenStorage] SecureStore.get failed', e);
+    }
+    if (memoryToken) return memoryToken;
+    try {
+      return await AsyncStorage.getItem(TOKEN_KEY);
+    } catch (e) {
+      console.warn('[tokenStorage] AsyncStorage.get failed', e);
       return null;
     }
   },
   async set(token: string): Promise<void> {
+    memoryToken = token;
     try {
       await SecureStore.setItemAsync(TOKEN_KEY, token);
-    } catch {
-      // ignore
+      return;
+    } catch (e) {
+      console.warn('[tokenStorage] SecureStore.set failed, falling back to AsyncStorage', e);
+    }
+    try {
+      await AsyncStorage.setItem(TOKEN_KEY, token);
+    } catch (e) {
+      console.warn('[tokenStorage] AsyncStorage.set failed, token is memory-only', e);
     }
   },
   async clear(): Promise<void> {
+    memoryToken = null;
     try {
       await SecureStore.deleteItemAsync(TOKEN_KEY);
-    } catch {
-      // ignore
+    } catch (e) {
+      console.warn('[tokenStorage] SecureStore.clear failed', e);
+    }
+    try {
+      await AsyncStorage.removeItem(TOKEN_KEY);
+    } catch (e) {
+      console.warn('[tokenStorage] AsyncStorage.clear failed', e);
     }
   },
 };
-
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const POST_DRAFT_KEY = 'hit_ai_post_draft';   // the current in-progress draft
 const POSTED_LIST_KEY = 'hit_ai_posted_list'; // all properties the user has posted
