@@ -1,16 +1,23 @@
 // Bottom sheet for one tapped plot on the plot-layout viewer.
 //
-// Card palette follows the app-wide decision: white card on a neutral
-// (colors.line) border, brand-orange actions. Only the status pill and the
-// status picker use status colours, because those colours carry meaning
-// (same rule as the Ready / urgency pills elsewhere).
-import React, { useMemo, useState } from 'react';
+// Warm palette (task 15.2), matching VisitingCardBubble's sheet on main: cream
+// sheet surface, the facts in a white card on a neutral (colors.line) border,
+// brand-orange actions (one filled primary, the rest white with a soft orange
+// outline). Only the status pill and the status picker use status colours,
+// because those colours carry meaning (same rule as the Ready / urgency pills
+// elsewhere): available green, booked/sold red, on-hold yellow.
+//
+// Previously the whole sheet was white, missing facts printed "—", a missing
+// plot number printed "Plot ?", and the buttons / close icon were ~36-38 px
+// tall. Now missing rows are left out (plotDetailRows) and every touch target
+// is at least 44 px.
+import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Modal, ActivityIndicator, Linking } from 'react-native';
 import { MessageCircle, Phone, Send, Navigation, X, Pencil } from '../../icons';
 import { colors, radius, spacing } from '../../theme';
 import { waUrl } from '../../lib/phone';
 import {
-  PLOT_STATUSES, PLOT_STATUS_COLORS, plotFacts, plotSummaryText, hexWithAlpha,
+  PLOT_STATUSES, PLOT_STATUS_COLORS, plotDetailRows, plotSummaryText, plotTitle, hexWithAlpha,
 } from '../../lib/plotLayout';
 import type { LayoutPlot, PlotNotice, PlotStatus, PublicLayout } from '../../lib/plotLayout';
 
@@ -21,8 +28,8 @@ export const PLOT_STATUS_LABEL: Record<PlotStatus, string> = {
   'on-hold': 'On hold',
 };
 
-const fmt = (n: number, d = 1) => n.toLocaleString('en-IN', { maximumFractionDigits: d, minimumFractionDigits: d });
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Minimum touch target (Android/Material and the spec's 44 px rule). */
+const TOUCH = 44;
 
 interface Props {
   plot: LayoutPlot | null;
@@ -39,9 +46,9 @@ interface Props {
 
 export default function PlotDetailSheet({ plot, layout, canEdit, busy, notice, onClose, onChangeStatus, onLocate, onError }: Props) {
   const [picking, setPicking] = useState(false);
-  const facts = useMemo(() => (plot ? plotFacts(plot) : null), [plot]);
-  if (!plot || !facts) return null;
+  if (!plot) return null;
 
+  const rows = plotDetailRows(plot);
   const summary = plotSummaryText(plot, layout.projectName);
   const wa = layout.cta.whatsappNumber;
   const call = layout.cta.callNumber;
@@ -55,6 +62,7 @@ export default function PlotDetailSheet({ plot, layout, canEdit, busy, notice, o
     else if (call) open(`sms:${call.replace(/[^0-9+]/g, '')}?body=${encodeURIComponent(enquiry)}`, 'messages');
   };
   const statusColor = PLOT_STATUS_COLORS[plot.status];
+  const projectName = String(layout.projectName || '').trim();
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -62,27 +70,29 @@ export default function PlotDetailSheet({ plot, layout, canEdit, busy, notice, o
       <View style={st.sheet}>
         <View style={st.handle} />
         <View style={st.head}>
-          <View style={{ flex: 1 }}>
-            <Text style={st.title}>Plot {plot.plotNumber || '?'}</Text>
-            {!!layout.projectName && <Text style={st.sub} numberOfLines={1}>{layout.projectName}</Text>}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={st.title} numberOfLines={1}>{plotTitle(plot)}</Text>
+            {!!projectName && <Text style={st.sub} numberOfLines={1}>{projectName}</Text>}
           </View>
-          <View style={[st.pill, { backgroundColor: hexWithAlpha(statusColor, 0.15), borderColor: statusColor }]}>
+          <View
+            style={[st.pill, { backgroundColor: hexWithAlpha(statusColor, 0.15), borderColor: statusColor }]}
+            accessibilityLabel={`Status ${PLOT_STATUS_LABEL[plot.status]}`}
+          >
             <View style={[st.dot, { backgroundColor: statusColor }]} />
-            <Text style={[st.pillText, { color: colors.ink }]}>{PLOT_STATUS_LABEL[plot.status]}</Text>
+            <Text style={st.pillText}>{PLOT_STATUS_LABEL[plot.status]}</Text>
           </View>
-          <Pressable onPress={onClose} hitSlop={10} style={{ marginLeft: spacing.sm }} accessibilityRole="button" accessibilityLabel="Close">
-            <X size={20} color={colors.ink} />
+          <Pressable onPress={onClose} style={st.close} accessibilityRole="button" accessibilityLabel="Close">
+            <X size={18} color={colors.ink} />
           </Pressable>
         </View>
-        <View style={st.card}>
-          <Row label="Area" value={facts.areaSqm > 0 ? `${fmt(facts.areaSqft, 0)} sq ft · ${fmt(facts.areaSqm)} m²` : '—'} />
-          <Row
-            label="Sides"
-            value={facts.sidesM.length ? facts.sidesM.map(m => `${fmt(m)} m`).join(' · ') : '—'}
-          />
-          <Row label="Facing" value={plot.facing ? cap(plot.facing) : '—'} />
-          {!!plot.label && <Row label="Note" value={plot.label} />}
-        </View>
+
+        {rows.length > 0 && (
+          <View style={st.card}>
+            {rows.map((r, i) => (
+              <Row key={r.label} label={r.label} value={r.value} last={i === rows.length - 1} />
+            ))}
+          </View>
+        )}
 
         {!!notice && (
           // Same live region + alert role as the root Toast, so TalkBack still
@@ -104,18 +114,18 @@ export default function PlotDetailSheet({ plot, layout, canEdit, busy, notice, o
             </Pressable>
           )}
           {!!wa && (
-            <Pressable style={st.cta} onPress={() => open(waUrl(wa, summary), 'WhatsApp')} accessibilityRole="button" accessibilityLabel={`WhatsApp about ${summary}`}>
+            <Pressable style={[st.cta, st.ctaOutline]} onPress={() => open(waUrl(wa, summary), 'WhatsApp')} accessibilityRole="button" accessibilityLabel={`WhatsApp about ${summary}`}>
               <MessageCircle size={16} color={colors.brand} />
               <Text style={st.ctaText}>WhatsApp</Text>
             </Pressable>
           )}
           {!!call && (
-            <Pressable style={st.cta} onPress={() => open(`tel:${call.replace(/[^0-9+]/g, '')}`, 'dialer')} accessibilityRole="button" accessibilityLabel={`Call about ${summary}`}>
+            <Pressable style={[st.cta, st.ctaOutline]} onPress={() => open(`tel:${call.replace(/[^0-9+]/g, '')}`, 'dialer')} accessibilityRole="button" accessibilityLabel={`Call about ${summary}`}>
               <Phone size={16} color={colors.brand} />
               <Text style={st.ctaText}>Call</Text>
             </Pressable>
           )}
-          <Pressable style={st.cta} onPress={() => onLocate(plot)} accessibilityRole="button" accessibilityLabel="Directions to this plot">
+          <Pressable style={[st.cta, st.ctaOutline]} onPress={() => onLocate(plot)} accessibilityRole="button" accessibilityLabel="Directions to this plot">
             <Navigation size={16} color={colors.brand} />
             <Text style={st.ctaText}>Locate</Text>
           </Pressable>
@@ -154,9 +164,9 @@ export default function PlotDetailSheet({ plot, layout, canEdit, busy, notice, o
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, last }: { label: string; value: string; last: boolean }) {
   return (
-    <View style={st.row}>
+    <View style={[st.row, last && st.rowLast]}>
       <Text style={st.rowLabel}>{label}</Text>
       <Text style={st.rowValue}>{value}</Text>
     </View>
@@ -164,27 +174,46 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 const st = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: spacing.lg, paddingBottom: 28, paddingTop: spacing.sm, borderWidth: 1, borderColor: colors.line },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet: {
+    backgroundColor: colors.cream, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
+    paddingHorizontal: spacing.lg, paddingBottom: 28, paddingTop: spacing.sm,
+    borderWidth: 1, borderBottomWidth: 0, borderColor: colors.line,
+  },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: spacing.sm },
-  head: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   title: { fontSize: 20, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 12, color: colors.muted2, marginTop: 2 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.full, borderWidth: 1 },
-  pillText: { fontSize: 12, fontWeight: '700' },
+  pillText: { fontSize: 12, fontWeight: '700', color: colors.ink },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, paddingHorizontal: spacing.md, backgroundColor: colors.white },
-  row: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, gap: spacing.md },
+  close: {
+    width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
+  },
+  card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, paddingHorizontal: spacing.md, backgroundColor: colors.white },
+  row: { flexDirection: 'row', paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, gap: spacing.md },
+  rowLast: { borderBottomWidth: 0 },
   rowLabel: { width: 64, fontSize: 12, color: colors.muted2, fontWeight: '600' },
-  rowValue: { flex: 1, fontSize: 13, color: colors.ink, fontWeight: '600' },
+  rowValue: { flex: 1, fontSize: 13, color: colors.ink, fontWeight: '700' },
   ctaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  cta: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.white },
+  cta: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    minHeight: TOUCH, paddingHorizontal: 14, borderRadius: radius.md,
+  },
   ctaPrimary: { backgroundColor: colors.brand },
-  ctaText: { fontSize: 13, fontWeight: '700', color: colors.brand },
-  ctaPrimaryText: { fontSize: 13, fontWeight: '700', color: colors.white },
-  editBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: spacing.md, paddingVertical: 11, borderRadius: radius.md, borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.brandTint },
+  ctaOutline: { backgroundColor: colors.white, borderWidth: 1, borderColor: `${colors.brand}55` },
+  ctaText: { fontSize: 13, fontWeight: '800', color: colors.brand },
+  ctaPrimaryText: { fontSize: 13, fontWeight: '800', color: colors.white },
+  editBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: spacing.md,
+    minHeight: TOUCH, borderRadius: radius.md, borderWidth: 1, borderColor: `${colors.brand}55`, backgroundColor: colors.brandTint,
+  },
   pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  pick: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.full, borderWidth: 1.5, backgroundColor: colors.white },
+  pick: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH, paddingHorizontal: 14,
+    borderRadius: radius.full, borderWidth: 1.5, backgroundColor: colors.white,
+  },
   pickText: { fontSize: 13, fontWeight: '700', color: colors.ink },
   notice: { marginTop: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1 },
   noticeError: { backgroundColor: colors.redBg, borderColor: colors.redBorder },

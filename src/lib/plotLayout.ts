@@ -14,6 +14,9 @@
 // able to compute it from the path.
 
 import { haversineMeters } from './mapLayers';
+// Pure, dependency-free placeholder filter ('undefined' / 'null' / 'NaN' → '')
+// shared with the listing cards; used only by the detail-sheet view model.
+import { priceOrEmpty } from './displayText';
 
 export interface LatLngLit { lat: number; lng: number }
 
@@ -429,6 +432,36 @@ export function normalizePublicLayout(raw: any): PublicLayout {
 export function plotFacts(plot: Pick<LayoutPlot, 'path' | 'areaSqm'>): { areaSqm: number; areaSqft: number; sidesM: number[] } {
   const m2 = plot.areaSqm && plot.areaSqm > 0 ? plot.areaSqm : areaSqm(plot.path);
   return { areaSqm: m2, areaSqft: sqmToSqft(m2), sidesM: sideLengthsM(plot.path) };
+}
+
+const fmtIN = (n: number, d: number) => n.toLocaleString('en-IN', { maximumFractionDigits: d, minimumFractionDigits: d });
+
+/**
+ * Rows for the detail sheet, with missing values left out. Before this the
+ * sheet printed "—" for a missing area, sides or facing, and a raw
+ * `label` / `facing` string of 'undefined' or 'null' (from old saves) went
+ * straight to the screen. Now a row only exists when it has a real value;
+ * text goes through priceOrEmpty, which rejects those placeholder strings.
+ */
+export function plotDetailRows(plot: Pick<LayoutPlot, 'path' | 'areaSqm' | 'facing' | 'label'>): { label: string; value: string }[] {
+  const facts = plotFacts(plot);
+  const rows: { label: string; value: string }[] = [];
+  if (Number.isFinite(facts.areaSqm) && facts.areaSqm > 0 && Number.isFinite(facts.areaSqft)) {
+    rows.push({ label: 'Area', value: `${fmtIN(facts.areaSqft, 0)} sq ft · ${fmtIN(facts.areaSqm, 1)} m²` });
+  }
+  const sides = facts.sidesM.filter(m => Number.isFinite(m) && m > 0);
+  if (sides.length) rows.push({ label: 'Sides', value: sides.map(m => `${fmtIN(m, 1)} m`).join(' · ') });
+  const facing = priceOrEmpty(plot.facing);
+  if (facing) rows.push({ label: 'Facing', value: facing.charAt(0).toUpperCase() + facing.slice(1) });
+  const note = priceOrEmpty(plot.label);
+  if (note) rows.push({ label: 'Note', value: note });
+  return rows;
+}
+
+/** "Plot 12", or just "Plot" when the number is missing (was "Plot ?"). */
+export function plotTitle(plot: { plotNumber?: string | number | null }): string {
+  const n = priceOrEmpty(plot?.plotNumber);
+  return n ? `Plot ${n}` : 'Plot';
 }
 
 /** Where the map opens: the project pin, else the boundary, else the plots. */

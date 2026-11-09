@@ -5,7 +5,7 @@ import {
   RECT_16x9, centroid, sideLengthsM, areaSqm, sqmToSqft, overlayGeometry, normalizeBearing,
   searchPlots, plotStatusColor, PLOT_OFF_FILL, PLOT_OFF_STROKE, hexWithAlpha, plotSummaryText,
   directionsUrl, isLabelZoom, isAreaLabelZoom, normalizePublicLayout, plotFacts, regionForLayout,
-  layoutCenter, countSavedPlots, plotShareUrl,
+  layoutCenter, countSavedPlots, plotShareUrl, plotDetailRows, plotTitle,
 } from '../plotLayout';
 
 const M_PER_DEG_LAT = (Math.PI / 180) * 6371008.8;
@@ -219,5 +219,38 @@ describe('countSavedPlots', () => {
       null,
     ])).toBe(1);
     expect(countSavedPlots(undefined)).toBe(0);
+  });
+});
+
+// Task 15.2: the detail sheet leaves out missing facts instead of printing
+// "—", "Plot ?", or a stored 'undefined' / 'null' string.
+describe('plotDetailRows / plotTitle', () => {
+  const BAD = /undefined|null|NaN|—/;
+
+  it('full plot: area, sides, facing (capitalised) and note', () => {
+    const rows = plotDetailRows({ path: RECT_16x9, areaSqm: 144, facing: 'east', label: 'Corner plot' });
+    expect(rows.map(r => r.label)).toEqual(['Area', 'Sides', 'Facing', 'Note']);
+    expect(rows[0].value).toBe('1,550 sq ft · 144.0 m²');
+    expect(rows[2].value).toBe('East');
+    rows.forEach(r => expect(r.value).not.toMatch(BAD));
+  });
+
+  it('drops rows with no real value, including placeholder strings', () => {
+    const rows = plotDetailRows({ path: [], areaSqm: null, facing: 'undefined', label: 'null' });
+    expect(rows).toEqual([]);
+  });
+
+  it('degenerate path with no stored area shows no area row', () => {
+    const p = RECT_16x9[0];
+    const rows = plotDetailRows({ path: [p, p, p], areaSqm: 0, facing: null, label: null });
+    expect(rows.find(r => r.label === 'Area')).toBeUndefined();
+    rows.forEach(r => expect(r.value).not.toMatch(BAD));
+  });
+
+  it('title hides a missing plot number', () => {
+    expect(plotTitle({ plotNumber: '12' })).toBe('Plot 12');
+    expect(plotTitle({ plotNumber: '' })).toBe('Plot');
+    expect(plotTitle({ plotNumber: 'undefined' })).toBe('Plot');
+    expect(plotTitle({ plotNumber: null })).toBe('Plot');
   });
 });
