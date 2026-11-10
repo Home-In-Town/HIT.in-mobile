@@ -5,7 +5,6 @@
 
 import Constants from 'expo-constants';
 import { tokenStorage } from './storage';
-import { loginDebug, hostOf } from './loginDebug';
 import { normalizeMsg } from './groupChat/messages';
 import { classifySessionStatus } from './sessionRetry';
 import { countSavedPlots, normalizePublicLayout } from './plotLayout';
@@ -189,26 +188,14 @@ async function fetchSessionWithTimeout(url: string, headers: Record<string, stri
 // ── Auth API ────────────────────────────────────────────────
 export const authApi = {
   async login(phone: string, mpin: string): Promise<{ user: AuthUser; token?: string }> {
-    loginDebug.log(`1 api host=${hostOf(API_URL)}`);
     const response = await fetch(`${API_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone, mpin }),
     });
-    loginDebug.log(`2 login http=${response.status}`);
-    let data: { user: AuthUser; token?: string };
-    try {
-      data = await handleResponse<{ user: AuthUser; token?: string }>(response, { authFlow: true });
-    } catch (e: any) {
-      loginDebug.log(`2 login handleResponse threw ${e?.name}: ${e?.message}`);
-      throw e;
-    }
-    loginDebug.log(
-      `2 login token=${!!data.token} tokenLen=${data.token ? data.token.length : 0} dataKeys=[${Object.keys(data || {}).join(',')}] userKeys=[${Object.keys((data as any)?.user || {}).join(',')}] role=${(data as any)?.user?.role}`,
-    );
+    const data = await handleResponse<{ user: AuthUser; token?: string }>(response, { authFlow: true });
     if (data.token) {
       await tokenStorage.set(data.token);
-      loginDebug.log(`3 after set: ${await tokenStorage.debugLayers()}`);
       // Previous behaviour: a token that could not be stored was silent, so the
       // user saw 'Welcome back!' and was bounced to /login with no explanation.
       if (!(await tokenStorage.get())) {
@@ -312,12 +299,9 @@ export const authApi = {
     transient?: boolean;
   }> {
     const token = await tokenStorage.get();
-    loginDebug.log(`4 getSession called tokenPresent=${!!token}`);
     if (!token) return { authenticated: false, user: null };
     try {
-      loginDebug.log('4 getSession fetching /auth/session');
       const response = await fetchSessionWithTimeout(`${API_URL}/auth/session`, await authHeaders());
-      loginDebug.log(`4 getSession /auth/session http=${response.status}`);
       if (!response.ok) {
         // A 429 means "ask again later", not "you are logged out". The old code
         // treated ANY !response.ok as a dead session: it fired a SECOND request
@@ -350,13 +334,11 @@ export const authApi = {
         return { authenticated: true, user: transformUser(me) };
       }
       const data = await response.json();
-      loginDebug.log(`4 getSession json keys=[${Object.keys(data || {}).join(',')}] authenticated=${data?.authenticated}`);
       return {
         authenticated: !!data.authenticated,
         user: data.user ? transformUser(data.user) : null,
       };
-    } catch (e: any) {
-      loginDebug.log(`4 getSession threw ${e?.name}: ${e?.message}`);
+    } catch {
       // Network failure, timeout abort or an unparsable body: we never got an
       // answer, so this is transient. tokenStorage is deliberately not touched.
       return { authenticated: false, user: null, transient: true };

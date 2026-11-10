@@ -7,7 +7,6 @@ import { setSessionExpiredHandler } from './api';
 import { createSessionExpiryGate } from './sessionExpiry';
 import { useToast } from '../components/Toast';
 import { nextSessionAction } from './sessionRetry';
-import { loginDebug } from './loginDebug';
 
 export type User = AuthUser;
 
@@ -71,7 +70,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setStatus('loading');
       const session = await authApi.getSession();
-      loginDebug.log(`4 session result authenticated=${session.authenticated} hasUser=${!!session.user} rateLimited=${!!session.rateLimited} transient=${!!session.transient}`);
 
       // Rate limited: the session is probably fine, we just could not ask. The
       // old code dropped straight to 'unauthenticated' here, which _layout.tsx
@@ -121,18 +119,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUserState(null);
         setStatus('unauthenticated');
       }
-    } catch (e: any) {
-      loginDebug.log(`4 runSessionCheck threw ${e?.name}: ${e?.message}`);
+    } catch {
       userIdRef.current = null;
       setUserState(null);
       setStatus('unauthenticated');
     }
   }, [commitUser]);
-
-  // TEMPORARY vc9 login diagnostic: every status transition, whoever sets it.
-  useEffect(() => {
-    loginDebug.log(`4 auth status=${status}`);
-  }, [status]);
 
   const checkAuth = useCallback(async () => {
     // An explicit call is a fresh intent (mount, or the login screen after a

@@ -69,14 +69,6 @@ export const tokenStorage = {
       console.warn('[tokenStorage] AsyncStorage.set failed, token is memory-only', e);
     }
   },
-  // TEMPORARY (vc9 login diagnostic): which layers hold a token. Lengths only.
-  async debugLayers(): Promise<string> {
-    let ss = 'err';
-    let as = 'err';
-    try { const v = await SecureStore.getItemAsync(TOKEN_KEY); ss = v ? `len${v.length}` : 'null'; } catch (e: any) { ss = `throw:${e?.message}`; }
-    try { const v = await AsyncStorage.getItem(TOKEN_FALLBACK_KEY); as = v ? `len${v.length}` : 'null'; } catch (e: any) { as = `throw:${e?.message}`; }
-    return `memory=${memoryToken ? `len${memoryToken.length}` : 'null'} securestore=${ss} asyncstorage=${as} secureUnreliable=${secureUnreliable}`;
-  },
   async clear(): Promise<void> {
     memoryToken = null;
     secureUnreliable = false;

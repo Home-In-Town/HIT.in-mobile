@@ -7,7 +7,6 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   ActivityIndicator,
   StyleSheet,
   useWindowDimensions,
@@ -18,7 +17,6 @@ import * as Location from 'expo-location';
 import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck, Home, Check, Eye, EyeOff, HardHat, Building2 } from '../src/icons';
 import { authApi, employeeApi } from '../src/lib/api';
 import { tokenStorage } from '../src/lib/storage';
-import { loginDebug } from '../src/lib/loginDebug';
 import { useAuth } from '../src/lib/authContext';
 import { useToast } from '../src/components/Toast';
 import { colors } from '../src/theme';
@@ -110,7 +108,6 @@ export default function LoginScreen() {
   const onLogin = async () => {
     if (!validatePhone(phone)) return toast.error('Enter a valid phone number (e.g. 9970119846)');
     if (!validateMpin(mpin)) return toast.error('MPIN should be 4-6 digits');
-    loginDebug.reset();
     try {
       setLoading(true);
       const formatted = formatPhone(phone);
@@ -141,19 +138,11 @@ export default function LoginScreen() {
         }
       }
       toast.success('Welcome back!');
-      loginDebug.log('4 calling checkAuth');
       await checkAuth();
-      loginDebug.log('4 checkAuth returned');
       // '/' (app/index.tsx) owns role routing: employee → Field, others →
       // Overview. Hard-coding /(dashboard)/crm here sent employees to Overview.
       router.replace('/');
-      // TEMPORARY vc9 diagnostic: wait for the redirects to run so their log
-      // lines are included, then show the whole trace.
-      await new Promise((r) => setTimeout(r, 1500));
-      Alert.alert('Login debug', loginDebug.text());
     } catch (e: any) {
-      loginDebug.log(`onLogin threw ${e?.name}: ${e?.message}`);
-      Alert.alert('Login debug (error)', loginDebug.text());
       toast.error(e?.message || 'Invalid phone or MPIN');
       setLoading(false);
     }
