@@ -5,6 +5,7 @@ import { useAuth } from '../src/lib/authContext';
 import { colors } from '../src/theme';
 import OfflineRetryScreen from '../src/components/OfflineRetryScreen';
 import { homeRouteForRole } from '../src/lib/roleRouting';
+import { loginDebug } from '../src/lib/loginDebug';
 
 // Entry route — redirects to the role-appropriate home tab.
 export default function Index() {
@@ -25,6 +26,7 @@ export default function Index() {
   }
 
   if (status === 'unauthenticated') {
+    loginDebug.log(`5 app/index Redirect -> /login (status=${status})`);
     return <Redirect href="/login" />;
   }
 

@@ -8,6 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '../src/lib/authContext';
 import { ToastProvider } from '../src/components/Toast';
 import { colors } from '../src/theme';
+import { loginDebug } from '../src/lib/loginDebug';
 
 // Keep the splash visible until we're mounted, then hide it. If this throws
 // (e.g. already hidden), ignore it — never let it block startup.
@@ -52,6 +53,7 @@ function RootNavigator() {
 
     if (status === 'unauthenticated' && inDashboard) {
       // Logged out while inside the dashboard → back to login
+      loginDebug.log(`5 _layout guard -> /login (status=${status}, segment=${String(segments[0])})`);
       router.replace('/login');
     } else if ((status === 'authenticated' || status === 'unassigned') && inLogin) {
       // Logged in while on login screen → into the dashboard, via '/' so
