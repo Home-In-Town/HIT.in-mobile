@@ -1,66 +1,89 @@
 import * as SecureStore from 'expo-secure-store';
 
 const TOKEN_KEY = 'hit_auth_token';
+const TOKEN_FALLBACK_KEY = 'hit_token_fallback';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Secure token storage for mobile.
 // Web (Next.js) uses httpOnly cookies; mobile uses SecureStore + Authorization header.
 //
-// Previous behaviour: every SecureStore call was wrapped in a silent `catch {}`.
-// On vc6 (1.0.4) the login API returned 200, tokenStorage.set failed (or the
-// value could not be read back), get() returned null, getSession() skipped the
-// network call and the app bounced to /login with a 'Welcome back!' toast and no
-// trace of why. Now: failures are logged, and the token is also kept in memory
-// and (only when SecureStore fails) in AsyncStorage, so a broken Keystore can no
-// longer silently log the user out right after a successful sign-in.
+// Previous behaviour (vc5-vc7): the token lived in SecureStore, and AsyncStorage
+// was only used when SecureStore THREW. On phones with a broken Keystore/Keymaster
+// (RMX5032: `IKMHal_sendCmd failed -28`) SecureStore can resolve set/get without
+// throwing yet get() returns null, so the fallback never ran, getSession() saw no
+// token, skipped the network call and the app bounced to /login right after the
+// 'Welcome back!' toast.
+//
+// Now the token is written to memory FIRST, then SecureStore, then ALWAYS also to
+// AsyncStorage, and get() never returns null while any of the three holds it.
+// SECURITY TRADE-OFF (accepted): AsyncStorage is not encrypted, so the token also
+// sits there in plain text. This unblocks login on phones with a broken Keystore.
 let memoryToken: string | null = null;
+// Set when a SecureStore write could not be read back; SecureStore is then not
+// trusted for the rest of this session.
+let secureUnreliable = false;
 
 export const tokenStorage = {
   async get(): Promise<string | null> {
-    try {
-      const v = await SecureStore.getItemAsync(TOKEN_KEY);
-      if (v) return v;
-    } catch (e) {
-      console.warn('[tokenStorage] SecureStore.get failed', e);
-    }
     if (memoryToken) return memoryToken;
+    if (!secureUnreliable) {
+      try {
+        const v = await SecureStore.getItemAsync(TOKEN_KEY);
+        if (v) {
+          memoryToken = v;
+          return v;
+        }
+      } catch (e) {
+        console.warn('[tokenStorage] SecureStore.get failed', e);
+      }
+    }
     try {
-      return await AsyncStorage.getItem(TOKEN_KEY);
+      const v = await AsyncStorage.getItem(TOKEN_FALLBACK_KEY);
+      if (v) {
+        memoryToken = v;
+        return v;
+      }
     } catch (e) {
       console.warn('[tokenStorage] AsyncStorage.get failed', e);
-      return null;
     }
+    return null;
   },
   async set(token: string): Promise<void> {
     memoryToken = token;
+    secureUnreliable = false;
     try {
       await SecureStore.setItemAsync(TOKEN_KEY, token);
-      return;
+      const back = await SecureStore.getItemAsync(TOKEN_KEY);
+      if (back !== token) {
+        console.warn('[tokenStorage] securestore readback mismatch');
+        secureUnreliable = true;
+      }
     } catch (e) {
-      console.warn('[tokenStorage] SecureStore.set failed, falling back to AsyncStorage', e);
+      console.warn('[tokenStorage] SecureStore.set failed', e);
+      secureUnreliable = true;
     }
     try {
-      await AsyncStorage.setItem(TOKEN_KEY, token);
+      await AsyncStorage.setItem(TOKEN_FALLBACK_KEY, token);
     } catch (e) {
       console.warn('[tokenStorage] AsyncStorage.set failed, token is memory-only', e);
     }
   },
   async clear(): Promise<void> {
     memoryToken = null;
+    secureUnreliable = false;
     try {
       await SecureStore.deleteItemAsync(TOKEN_KEY);
     } catch (e) {
       console.warn('[tokenStorage] SecureStore.clear failed', e);
     }
     try {
-      await AsyncStorage.removeItem(TOKEN_KEY);
+      await AsyncStorage.removeItem(TOKEN_FALLBACK_KEY);
     } catch (e) {
       console.warn('[tokenStorage] AsyncStorage.clear failed', e);
     }
   },
 };
-
 const POST_DRAFT_KEY = 'hit_ai_post_draft';   // the current in-progress draft
 const POSTED_LIST_KEY = 'hit_ai_posted_list'; // all properties the user has posted
 

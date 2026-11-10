@@ -194,7 +194,14 @@ export const authApi = {
       body: JSON.stringify({ phone, mpin }),
     });
     const data = await handleResponse<{ user: AuthUser; token?: string }>(response, { authFlow: true });
-    if (data.token) await tokenStorage.set(data.token);
+    if (data.token) {
+      await tokenStorage.set(data.token);
+      // Previous behaviour: a token that could not be stored was silent, so the
+      // user saw 'Welcome back!' and was bounced to /login with no explanation.
+      if (!(await tokenStorage.get())) {
+        throw new Error('Login token save nahi hua. Phone restart karke dobara try karein.');
+      }
+    }
     return { ...data, user: transformUser(data.user) };
   },
 
