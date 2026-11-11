@@ -96,6 +96,7 @@ function DashboardShell() {
         <Stack.Screen name="quotation-new" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="plot-layout" />
+        <Stack.Screen name="web-view" options={{ headerShown: false }} />
       </Stack>
 
       {/* Slide-in sidebar overlays everything */}

@@ -35,7 +35,8 @@ import {
 import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
-import { postedListStorage, disappearStorage } from '../lib/storage';
+import { postedListStorage, disappearStorage, tokenStorage } from '../lib/storage';
+import { injectAuthCookie } from '../../app/(dashboard)/web-view';
 import { waUrl } from '../lib/phone';
 import { isSafeHttpUrl } from '../lib/safeUrl';
 import { useAuth } from '../lib/authContext';
@@ -4599,10 +4600,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   3-dot menu pattern. Non-admins see no Edit button at all. */}
               {user?.role === 'admin' && viewProperty?.shareProjectId && (
                 <Pressable
-                  onPress={() => {
-                    // Was sales.homeintown.in, which no longer hosts the dashboard.
-                    const editUrl = `https://www.homeintown.in/dashboard/projects/${viewProperty.shareProjectId}/edit`;
-                    Linking.openURL(editUrl).catch(() => toast.show('Could not open edit page', 'error'));
+                  onPress={async () => {
+                    // Previous behaviour: opened system browser via Linking.openURL.
+                    // The backend's httpOnly cookie is on the Cloud Run domain, which
+                    // the system browser had no session for — so the user landed on a
+                    // login page (the "login bounce bug"). Fix: inject the token as
+                    // the backend cookie, then open in-app WebView.
+                    const token = await tokenStorage.get();
+                    if (token) await injectAuthCookie(token);
+                    router.push({ pathname: '/(dashboard)/web-view', params: {
+                      url: `https://www.homeintown.in/dashboard/projects/${viewProperty.shareProjectId}/edit`,
+                      title: 'Edit Project',
+                    } } as any);
                   }}
                   style={[pd.shareBtn, { marginRight: 8 }]}
                   hitSlop={6}
@@ -4929,10 +4938,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 {viewProperty?.projectId && canManageRoomAvatar && (
                   <Pressable
                     style={pd.actionRow}
-                    onPress={() => {
-                      // Was sales.homeintown.in, which no longer hosts the dashboard.
-                      const editUrl = `https://www.homeintown.in/dashboard/projects/${viewProperty.projectId}/edit`;
-                      Linking.openURL(editUrl).catch(() => toast.show('Could not open editor', 'error'));
+                    onPress={async () => {
+                      // Previous behaviour: opened system browser via Linking.openURL.
+                      // The backend's httpOnly cookie is on the Cloud Run domain, which
+                      // the system browser had no session for — so the user landed on a
+                      // login page (the "login bounce bug"). Fix: inject the token as
+                      // the backend cookie, then open in-app WebView.
+                      const token = await tokenStorage.get();
+                      if (token) await injectAuthCookie(token);
+                      router.push({ pathname: '/(dashboard)/web-view', params: {
+                        url: `https://www.homeintown.in/dashboard/projects/${viewProperty.projectId}/edit`,
+                        title: 'Edit Project',
+                      } } as any);
                     }}
                   >
                     <Pencil size={18} color={colors.brand} />

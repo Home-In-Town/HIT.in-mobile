@@ -3,6 +3,8 @@ import {
   View, Text, ScrollView, Pressable, StyleSheet,
   RefreshControl, TextInput, FlatList, Share, Modal, Linking, Alert, ActivityIndicator,
 } from 'react-native';
+import { tokenStorage } from '../../src/lib/storage';
+import { injectAuthCookie } from './web-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Building2, Plus, Search,
@@ -591,22 +593,33 @@ export default function ProjectsScreen() {
 
   // ── 3-dot menu actions ──
   // Edit Details, Layout Editor and per-project Analytics reuse the EXISTING web
-  // dashboard implementations (there is no native RN screen for these). We open
-  // the same authenticated routes the website uses, via the browser — the same
-  // pattern the app already uses for the CRM "Advanced" panel and visit links.
-  // Publish (draft → live) lives inside the web edit form, so it is preserved
-  // there. Web dashboard host: https://www.homeintown.in
-  const openWeb = async (path: string) => {
-    try { await Linking.openURL(`${WEB_DASHBOARD}${path}`); }
-    catch { toast.show('Could not open link', 'error'); }
+  // dashboard implementations (there is no native RN screen for these).
+  //
+  // Previous behaviour: openWeb() called Linking.openURL, which opened the system
+  // browser. The backend issues a Secure SameSite=None httpOnly cookie on its own
+  // Cloud Run domain. The browser had a different session, so every tap landed the
+  // user on a login page — the "login bounce bug".
+  //
+  // Fix: inject the app's token as the backend cookie onto the WebView's cookie
+  // store BEFORE navigating, then push the web-view screen. The WebView shares its
+  // cookie jar with @react-native-cookies/cookies, so the backend sees the cookie
+  // on the first request and skips the login redirect.
+  const openInWebView = async (path: string, title: string) => {
+    const token = await tokenStorage.get();
+    // Token presence is logged (not the value) only in development.
+    if (__DEV__) console.log('[openInWebView] token present:', !!token);
+    if (token) await injectAuthCookie(token);
+    const url = `${WEB_DASHBOARD}${path}`;
+    router.push({ pathname: '/(dashboard)/web-view', params: { url, title } } as any);
   };
+
   // These six rows LEAVE the screen (browser, share sheet or a native dialog), so
   // each closes the sheet itself. Previously the menu row did `onClose()` for them
   // and then fired the action 60 ms later — the same stacking that killed the two
   // assignment rows.
-  const handleEdit = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/edit`); };
-  const handleLayout = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/layout-editor`); };
-  const handleAnalytics = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/analytics/${p.id}`); };
+  const handleEdit = (p: Project) => { setMenuProject(null); openInWebView(`/dashboard/projects/${p.id}/edit`, 'Edit Project'); };
+  const handleLayout = (p: Project) => { setMenuProject(null); openInWebView(`/dashboard/projects/${p.id}/layout-editor`, 'Layout Editor'); };
+  const handleAnalytics = (p: Project) => { setMenuProject(null); openInWebView(`/dashboard/analytics/${p.id}`, 'Analytics'); };
   const handleQuotation = (p: Project) => {
     setMenuProject(null);
     router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: p.id } } as any);

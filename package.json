@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "1.23.1",
+    "@react-native-cookies/cookies": "6.2.1",
     "expo": "~52.0.0",
     "expo-asset": "~11.0.5",
     "expo-clipboard": "7.0.1",
@@ -58,6 +59,7 @@
     "react-native-svg": "15.8.0",
     "react-native-view-shot": "~4.0.3",
     "react-native-web": "~0.19.13",
+    "react-native-webview": "13.12.5",
     "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
