@@ -1,0 +1,23 @@
+{
+  "formatAreaSqFt": [
+    { "input": 50, "expected": "538.19 sq ft" },
+    { "input": 0, "expected": null },
+    { "input": null, "expected": null }
+  ],
+  "formatPriceLine_per_plot": [
+    { "plot": { "areaSqm": 50, "price": 5000000 }, "layout": { "priceMode": "per-plot" }, "expected": "\u20b9 50,00,000" }
+  ],
+  "formatPriceLine_hidden": [
+    { "plot": { "areaSqm": 50, "price": 100 }, "layout": { "priceMode": "hidden" }, "expected": null }
+  ],
+  "formatWhatsAppText": [
+    { "projectName": "Green Park", "plotNumber": "12A", "expected": "Namaste, mujhe Green Park ka Plot 12A ke baare me jaankari chahiye." }
+  ],
+  "searchPlots_empty": { "query": "", "expected": [] },
+  "normalisePlotNumber": [
+    { "input": "12a", "expected": "12A" },
+    { "input": "abc123!@#", "expected": "ABC123" },
+    { "input": "", "expected": "" },
+    { "input": "aaaaaaaaaaaaaaaaaaaaa", "expected": null }
+  ]
+}

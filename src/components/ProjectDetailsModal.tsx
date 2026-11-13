@@ -1,19 +1,50 @@
 // Full project details popup — opens from the Projects list (grid + list views).
 // Shows cover, gallery, pricing, configuration, amenities, RERA and status.
+//
+// Plot Layout section (task 34.4e): when project.slug is present, shows:
+//   - An inline MapView liteMode preview card (previewUrl from the overlay)
+//   - A 'View Plot Layout' button navigating to app/(dashboard)/plot-layout
+//   - A 'Share plot layout' action
+// All three are hidden (no error shown) when project.slug is absent or the
+// project has no overlay — the layout screen handles its own "not available"
+// state. R9.3 / design review Finding 13.
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal, View, Text, ScrollView, Pressable, Image, StyleSheet, Dimensions,
+  TouchableOpacity, Share,
 } from 'react-native';
+import MapView, { Overlay, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   X, MapPin, IndianRupee, BedDouble, Ruler, CheckCircle,
-  Building2, Layers, Compass, Landmark,
+  Building2, Layers, Compass, Landmark, LayoutTemplate, Share2,
 } from '../icons';
+import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import { Project } from '../lib/api';
-import { colors } from '../theme';
+import { colors, radius, spacing } from '../theme';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import { cleanAreaText } from '../lib/displayText';
+import { corners, cornersToGroundOverlay, plotLayoutUrl } from '../lib/plotLayout';
+import type { PublicLayout } from '../types/plots';
+
+const API_URL =
+  ((Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl) ??
+  'https://sales-website-backend-624770114041.asia-south1.run.app/api';
+
+/** Lightweight fetch of plot layout metadata — used only to check for overlay presence. */
+async function tryFetchLayout(slug: string): Promise<PublicLayout | null> {
+  try {
+    const res = await fetch(
+      `${API_URL}/public/projects/${encodeURIComponent(slug)}/layout`,
+    );
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
+}
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -53,6 +84,34 @@ export default function ProjectDetailsModal({ project, onClose }: {
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  // Fetch layout metadata to check for overlay presence.
+  // The result is null until loaded; both button and preview are hidden while null
+  // and permanently hidden if the project has no overlay. R9.3 / Finding 13.
+  const [plotLayout, setPlotLayout] = useState<PublicLayout | null | 'none'>('none');
+
+  useEffect(() => {
+    if (!project?.slug) {
+      setPlotLayout('none');
+      return;
+    }
+    setPlotLayout(null); // loading
+    tryFetchLayout(project.slug).then((layout) => {
+      setPlotLayout(layout ?? 'none');
+    });
+  }, [project?.slug]);
+
+  const hasOverlay =
+    plotLayout !== null &&
+    plotLayout !== 'none' &&
+    !!(plotLayout as PublicLayout).overlay;
+
+  const layoutWithOverlay =
+    hasOverlay && plotLayout !== null
+      ? (plotLayout as PublicLayout)
+      : null;
+
   if (!project) return null;
 
   const cover = coverOf(project);
@@ -175,6 +234,80 @@ export default function ProjectDetailsModal({ project, onClose }: {
                 </>
               ) : null}
 
+              {/* Plot Layout — only shown when project has an overlay (R9.3 / Finding 13).
+                  Hidden entirely when overlay === null; no error message shown. */}
+              {layoutWithOverlay?.overlay?.transform ? (
+                <>
+                  <Text style={m.sectionTitle}>Plot Layout</Text>
+                  {/* Inline liteMode preview map */}
+                  <MapView
+                    style={m.liteMap}
+                    provider={PROVIDER_GOOGLE}
+                    liteMode
+                    mapType="satellite"
+                    scrollEnabled={false}
+                    zoomEnabled={false}
+                    rotateEnabled={false}
+                    initialRegion={{
+                      latitude: layoutWithOverlay.overlay!.transform!.center.lat,
+                      longitude: layoutWithOverlay.overlay!.transform!.center.lng,
+                      latitudeDelta: 0.005,
+                      longitudeDelta: 0.005,
+                    }}
+                  >
+                    {layoutWithOverlay.overlay?.previewUrl ? (
+                      <Overlay
+                        image={{ uri: layoutWithOverlay.overlay.previewUrl }}
+                        bounds={
+                          cornersToGroundOverlay(
+                            corners(layoutWithOverlay.overlay.transform!),
+                          ).bounds as any
+                        }
+                        bearing={
+                          cornersToGroundOverlay(
+                            corners(layoutWithOverlay.overlay.transform!),
+                          ).bearing
+                        }
+                        opacity={0.75}
+                      />
+                    ) : null}
+                  </MapView>
+
+                  {/* View + Share buttons */}
+                  <View style={m.layoutBtnRow}>
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnPrimary]}
+                      onPress={() => {
+                        onClose();
+                        router.push({
+                          pathname: '/(dashboard)/plot-layout',
+                          params: { slug: project.slug, projectId: project.id },
+                        });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="View interactive plot layout"
+                    >
+                      <LayoutTemplate size={16} color="#fff" />
+                      <Text style={m.layoutBtnTextPrimary}>View Plot Layout</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnSecondary]}
+                      onPress={async () => {
+                        if (project.slug) {
+                          await Share.share({ message: plotLayoutUrl(project.slug) });
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share plot layout"
+                    >
+                      <Share2 size={16} color={colors.brand} />
+                      <Text style={m.layoutBtnTextSecondary}>Share</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : null}
+
               {/* Owner */}
               {project.owner?.name ? (
                 <>
@@ -247,4 +380,20 @@ const m = StyleSheet.create({
   ownerInitial: { color: '#fff', fontSize: 17, fontWeight: '700' },
   ownerName: { fontSize: 14, fontWeight: '700', color: colors.ink },
   ownerRole: { fontSize: 11, color: colors.muted2, fontWeight: '600', marginTop: 1, textTransform: 'capitalize' },
+  // Plot layout section
+  liteMap: { width: '100%', height: 180, borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.sm },
+  layoutBtnRow: { flexDirection: 'row', gap: spacing.sm },
+  layoutBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.md,
+    borderRadius: radius.lg,
+  },
+  layoutBtnPrimary: { backgroundColor: colors.brand },
+  layoutBtnSecondary: { backgroundColor: colors.brandTint, borderWidth: 1, borderColor: `${colors.brand}33` },
+  layoutBtnTextPrimary: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  layoutBtnTextSecondary: { color: colors.brand, fontWeight: '700', fontSize: 14 },
 });

@@ -3,7 +3,7 @@
     "name": "HomeInTown",
     "slug": "homeintownin-xkxchtmbzm9cwzubt-p77",
     "owner": "homeintown.in",
-    "version": "1.0.3",
+    "version": "1.0.11",
     "orientation": "portrait",
     "scheme": "hitmobile",
     "userInterfaceStyle": "light",
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "in.homeintown.mobile",
-      "versionCode": 5,
+      "versionCode": 13,
       "permissions": [
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -61,6 +61,7 @@
     },
     "extra": {
       "apiUrl": "https://sales-website-backend-624770114041.asia-south1.run.app/api",
+      "socketUrl": null,
       "router": {
         "origin": false
       },
