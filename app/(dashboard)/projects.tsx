@@ -26,7 +26,9 @@ import { matchesStatusFilter } from '../../src/lib/projectStatus';
 const SITE_ORIGIN = 'https://homeintown.in';
 // Web dashboard host (the "Advanced" web app). Edit Details / Layout Editor /
 // per-project Analytics open the existing web routes here.
-const WEB_DASHBOARD = 'https://sales.homeintown.in';
+// Was 'https://sales.homeintown.in' — that domain now shows an unrelated
+// "PreSold CRM" landing page. The dashboard lives on www.homeintown.in.
+const WEB_DASHBOARD = 'https://www.homeintown.in';
 const visitUrlOf = (p: Project) => `${SITE_ORIGIN}${p.slug ? `/visit/${p.slug}` : ''}`;
 
 // Render a Project through the shared marketplace ListingCard. The card's helpers
@@ -587,7 +589,7 @@ export default function ProjectsScreen() {
   // the same authenticated routes the website uses, via the browser — the same
   // pattern the app already uses for the CRM "Advanced" panel and visit links.
   // Publish (draft → live) lives inside the web edit form, so it is preserved
-  // there. Web dashboard host: https://sales.homeintown.in
+  // there. Web dashboard host: https://www.homeintown.in
   const openWeb = async (path: string) => {
     try { await Linking.openURL(`${WEB_DASHBOARD}${path}`); }
     catch { toast.show('Could not open link', 'error'); }

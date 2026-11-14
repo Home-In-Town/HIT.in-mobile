@@ -4586,7 +4586,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               {user?.role === 'admin' && viewProperty?.shareProjectId && (
                 <Pressable
                   onPress={() => {
-                    const editUrl = `https://sales.homeintown.in/dashboard/projects/${viewProperty.shareProjectId}/edit`;
+                    // Was sales.homeintown.in — now shows unrelated PreSold CRM page.
+                    const editUrl = `https://www.homeintown.in/dashboard/projects/${viewProperty.shareProjectId}/edit`;
                     Linking.openURL(editUrl).catch(() => toast.show('Could not open edit page', 'error'));
                   }}
                   style={[pd.shareBtn, { marginRight: 8 }]}
@@ -4873,7 +4874,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   <Pressable
                     style={pd.actionRow}
                     onPress={() => {
-                      const editUrl = `https://sales.homeintown.in/dashboard/projects/${viewProperty.projectId}/edit`;
+                      // Was sales.homeintown.in — now shows unrelated PreSold CRM page.
+                      const editUrl = `https://www.homeintown.in/dashboard/projects/${viewProperty.projectId}/edit`;
                       Linking.openURL(editUrl).catch(() => toast.show('Could not open editor', 'error'));
                     }}
                   >
