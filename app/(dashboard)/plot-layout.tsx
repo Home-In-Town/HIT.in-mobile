@@ -236,8 +236,17 @@ export default function PlotLayoutScreen() {
   useEffect(() => {
     if (!slug || loadState !== 'loaded') return;
 
-    // Direct import of socket.io-client — Metro bundles it; no dynamic import needed
-    const sock = io(SOCKET_URL, {
+    // Direct import of socket.io-client — Metro bundles it; no dynamic import needed.
+    //
+    // WHY the `/public-layout` namespace: this used to connect to the default
+    // namespace (`io(SOCKET_URL)`). The backend guards that namespace with a JWT
+    // (sockets/chat.socket.js), and no token is sent here, so the handshake was
+    // rejected with `connect_error` every time. The screen then silently fell
+    // back to the 30 s polling, so live plot status never worked on mobile.
+    // `/public-layout` has no auth, takes `join {slug}` and emits `plot_status`
+    // (same options as the web PublicPlotViewer). No `auth` option on purpose:
+    // anonymous viewers must connect and no token should go to this namespace.
+    const sock = io(`${SOCKET_URL.replace(/\/+$/, '')}/public-layout`, {
       path: '/socket.io',
       transports: ['websocket', 'polling'],
       withCredentials: false,
