@@ -8,9 +8,13 @@
 // D11 status control: status Picker is rendered ONLY when
 // statusControlMode({signedIn, canEditStatus, lastError}) === 'edit'.
 // On 401/403: hides the control for the session, keeps the previous status.
-// On network/5xx: shows an error toast, control stays visible.
+// On 409: reloads the layout, shows a message, control stays usable.
+// On 400/other 4xx: shows the server message, control stays usable.
+// On network/5xx: shows an error toast (statusControlMode keeps it read-only).
+// Request/response handling lives in lib/plotStatusApi.ts.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Constants from 'expo-constants';
 import {
   View,
   Text,
@@ -37,6 +41,7 @@ import {
   statusControlMode,
   StatusControlInput,
 } from '../../lib/statusControl';
+import { patchPlotStatus, ServerPlotCounts } from '../../lib/plotStatusApi';
 import type { LayoutPlot, PublicLayout, PlotStatus } from '../../types/plots';
 
 export type PlotDetailSheetProps = {
@@ -44,7 +49,10 @@ export type PlotDetailSheetProps = {
   layout: PublicLayout;
   signedIn: boolean;
   canEditStatus: boolean | null | undefined;
-  onStatusChange?: (plotId: string, newStatus: PlotStatus) => void;
+  // `counts` is the server's post-change tally, used to refresh the legend.
+  onStatusChange?: (plotId: string, newStatus: PlotStatus, counts?: ServerPlotCounts | null) => void;
+  // Called after a 409 so the screen can refetch the layout.
+  onConflict?: () => void | Promise<void>;
   onClose: () => void;
 };
 
@@ -66,6 +74,7 @@ export default function PlotDetailSheet({
   signedIn,
   canEditStatus,
   onStatusChange,
+  onConflict,
   onClose,
 }: PlotDetailSheetProps) {
   const insets = useSafeAreaInsets();
@@ -73,6 +82,11 @@ export default function PlotDetailSheet({
   // Track any auth error from PATCH calls this session so D11 can hide the control
   const [lastError, setLastError] = useState<StatusControlInput['lastError']>('none');
   const [currentStatus, setCurrentStatus] = useState<PlotStatus>(plot.status);
+  // Follow the prop when the screen refetches (409 reload), otherwise the sheet
+  // would keep showing the stale status it opened with.
+  useEffect(() => {
+    setCurrentStatus(plot.status);
+  }, [plot.status]);
   const [statusLoading, setStatusLoading] = useState(false);
   const [showStatusPicker, setShowStatusPicker] = useState(false);
 
@@ -81,10 +95,12 @@ export default function PlotDetailSheet({
   const pillColors = STATUS_PILL_COLORS[currentStatus] ?? STATUS_PILL_COLORS.available;
 
   const projectId = layout.projectId;
+  // Same source as plot-layout.tsx and lib/api.ts. Before: `global.__HIT_API_URL__`
+  // (never set anywhere) or a hardcoded Cloud Run URL, so a changed apiUrl in the
+  // Expo config moved the screen but not this PATCH.
   const baseUrl =
-    typeof (global as any).__HIT_API_URL__ === 'string'
-      ? (global as any).__HIT_API_URL__
-      : 'https://sales-website-backend-624770114041.asia-south1.run.app/api';
+    (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
+    'https://sales-website-backend-624770114041.asia-south1.run.app/api';
 
   async function patchStatus(newStatus: PlotStatus) {
     setStatusLoading(true);
@@ -92,33 +108,45 @@ export default function PlotDetailSheet({
     try {
       const { tokenStorage } = await import('../../lib/storage');
       const token = await tokenStorage.get();
-      const res = await fetch(
-        `${baseUrl}/projects/${projectId}/plots/${plot.id}/status`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ status: newStatus }),
-        },
-      );
-      if (res.status === 401 || res.status === 403) {
-        // D11: hide the control for this session on auth failure
-        setLastError(res.status === 401 ? '401' : '403');
-        Alert.alert('Permission denied', 'You do not have permission to change plot status.');
-        return;
+      const result = await patchPlotStatus({
+        baseUrl,
+        projectId,
+        plotId: plot.id,
+        status: newStatus,
+        token,
+      });
+      switch (result.kind) {
+        case 'auth':
+          // D11: hide the control for this session on auth failure only
+          setLastError(result.code);
+          Alert.alert('Permission denied', 'You do not have permission to change plot status.');
+          return;
+        case 'conflict':
+          // 409: someone else changed the plot. Not a permission problem, so the
+          // control stays usable; reload so the sheet shows the current status.
+          setLastError('409');
+          Alert.alert('Plot changed', 'This plot was just updated by someone else. Showing the latest status.');
+          await onConflict?.();
+          return;
+        case 'client':
+          // 400 etc.: bad request, nothing wrong with the session.
+          setLastError('4xx');
+          Alert.alert('Error', result.message);
+          return;
+        case 'server':
+          setLastError('5xx');
+          Alert.alert('Error', 'Could not update status. Please try again.');
+          return;
+        case 'network':
+          setLastError('network');
+          Alert.alert('Network error', 'Could not reach the server. Please try again.');
+          return;
+        case 'ok':
+          setLastError('none');
+          setCurrentStatus(result.status);
+          onStatusChange?.(plot.id, result.status, result.counts);
+          return;
       }
-      if (!res.ok) {
-        const isNetwork = res.status >= 500;
-        setLastError(isNetwork ? '5xx' : 'network');
-        Alert.alert('Error', 'Could not update status. Please try again.');
-        return;
-      }
-      const data = await res.json();
-      const updatedStatus: PlotStatus = data?.status ?? newStatus;
-      setCurrentStatus(updatedStatus);
-      onStatusChange?.(plot.id, updatedStatus);
     } catch {
       setLastError('network');
       Alert.alert('Network error', 'Could not reach the server. Please try again.');

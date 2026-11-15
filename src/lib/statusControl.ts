@@ -10,7 +10,7 @@
 export type StatusControlInput = {
   signedIn: boolean;
   canEditStatus: boolean | null | undefined;
-  lastError: 'none' | '401' | '403' | 'network' | '5xx';
+  lastError: 'none' | '401' | '403' | 'network' | '5xx' | '409' | '4xx';
 };
 
 export type StatusControlMode = 'edit' | 'read-only';
@@ -19,15 +19,22 @@ export type StatusControlMode = 'edit' | 'read-only';
  * Returns 'edit' ONLY when the user is signed in, has explicit edit-status
  * permission, and no authorisation error has occurred this session.
  *
- * ALL other combinations (30 total minus this one = 29) return 'read-only'.
- * This guarantees the control is never shown to anonymous viewers or to users
- * whose session was rejected by the server.
+ * '409' (plot changed while saving) and '4xx' (e.g. 400 bad request) are
+ * recoverable and say nothing about the user's permission, so the control
+ * stays usable. Before, any non-OK response other than 401/403 was recorded as
+ * 'network'/'5xx' and hid the control, so one 409 removed it for the session.
+ *
+ * Every other combination returns 'read-only'. This guarantees the control is
+ * never shown to anonymous viewers or to users whose session was rejected by
+ * the server.
  */
 export function statusControlMode(input: StatusControlInput): StatusControlMode {
   if (
     input.signedIn === true &&
     input.canEditStatus === true &&
-    input.lastError === 'none'
+    (input.lastError === 'none' ||
+      input.lastError === '409' ||
+      input.lastError === '4xx')
   ) {
     return 'edit';
   }

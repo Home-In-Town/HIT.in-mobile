@@ -46,6 +46,7 @@ import {
 } from '../../src/lib/plotLayout';
 import { statusControlMode } from '../../src/lib/statusControl';
 import PlotDetailSheet from '../../src/components/plots/PlotDetailSheet';
+import { toLegendCounts } from '../../src/lib/plotStatusApi';
 import { useAuth } from '../../src/lib/authContext';
 import { tokenStorage } from '../../src/lib/storage';
 import { colors, radius, spacing } from '../../src/theme';
@@ -173,6 +174,7 @@ export default function PlotLayoutScreen() {
   const [zoom, setZoom] = useState(16);
   const [overlayImageUri, setOverlayImageUri] = useState<string | null>(null);
   const [canEditStatus, setCanEditStatus] = useState<boolean | null>(null);
+  const [serverCounts, setServerCounts] = useState<Counts | null>(null);
 
   const mapRef = useRef<MapView>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -191,6 +193,7 @@ export default function PlotLayoutScreen() {
         const data = await fetchPublicLayout(slug, abortSignal);
         setLayout(data);
         setPlots(data.plots ?? []);
+        setServerCounts(null);
         // Start with preview image
         const previewUri = chooseOverlayImage(
           {
@@ -265,6 +268,7 @@ export default function PlotLayoutScreen() {
     });
 
     sock.on('plot_status', (data: { changes: Array<{ id: string; status: string }> }) => {
+      setServerCounts(null); // legend is recomputed from plots again
       setPlots((prev) =>
         prev.map((p) => {
           const change = data.changes.find((c) => c.id === p.id);
@@ -302,10 +306,28 @@ export default function PlotLayoutScreen() {
       try {
         const data = await fetchPublicLayout(slug);
         setPlots(data.plots ?? []);
+        setServerCounts(null);
       } catch {
         // silent — polling fallback continues
       }
     }, 30_000);
+  }
+
+  // After a 409 from the status PATCH: pull the current plots so the sheet and
+  // legend show what the server really has.
+  async function refreshPlots() {
+    try {
+      const data = await fetchPublicLayout(slug);
+      const fresh = data.plots ?? [];
+      setPlots(fresh);
+      setServerCounts(null);
+      setSelectedPlot((prev) => {
+        const next = prev ? fresh.find((p) => p.id === prev.id) : null;
+        return next ?? prev;
+      });
+    } catch {
+      // keep what is on screen; the socket or 30 s poll will catch up
+    }
   }
 
   // ─── Overlay image swap on zoom ──────────────────────────────────────────────
@@ -421,7 +443,12 @@ export default function PlotLayoutScreen() {
 
   // ─── Counts legend ───────────────────────────────────────────────────────────
 
-  const counts = useMemo(() => countStatuses(plots), [plots]);
+  // The PATCH response's counts (whole project, post-change) win until the next
+  // plots refresh, so the legend does not lag behind other agents' changes.
+  const counts = useMemo(
+    () => serverCounts ?? countStatuses(plots),
+    [plots, serverCounts],
+  );
 
   // ─── Render states ───────────────────────────────────────────────────────────
 
@@ -623,7 +650,9 @@ export default function PlotLayoutScreen() {
           layout={layout!}
           signedIn={!!token}
           canEditStatus={canEditStatus}
-          onStatusChange={(id, newStatus) => {
+          onConflict={refreshPlots}
+          onStatusChange={(id, newStatus, serverCountsIn) => {
+            setServerCounts(serverCountsIn ? toLegendCounts(serverCountsIn) : null);
             setPlots((prev) =>
               prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)),
             );
