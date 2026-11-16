@@ -8,6 +8,13 @@
 // All three are hidden (no error shown) when project.slug is absent or the
 // project has no overlay — the layout screen handles its own "not available"
 // state. R9.3 / design review Finding 13.
+//
+// Plot booking map: for a plot project whose public plot map exists (E1 answers
+// 200) the project section shows a static preview of that map and a button to the
+// interactive plot-map screen INSTEAD of the react-native-maps lite preview below.
+// Previous behaviour: every plot project got the lat/lng overlay preview, which
+// cannot show an uploaded layout image. Legacy projects (E1 answers 404) keep the
+// overlay preview and View Plot Layout button exactly as before.
 
 import React, { useEffect, useState } from 'react';
 import {
@@ -27,7 +34,11 @@ import { colors, radius, spacing } from '../theme';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import { cleanAreaText } from '../lib/displayText';
 import { corners, cornersToGroundOverlay, plotLayoutUrl } from '../lib/plotLayout';
+import { isPlotPropertyType } from '../lib/plotMap';
+import { fetchPublicPlotMap } from '../lib/plotMapApi';
+import PlotMapCanvas from './plotmap/PlotMapCanvas';
 import type { PublicLayout } from '../types/plots';
+import type { PlotMapPayload } from '../types/plotmap';
 
 const API_URL =
   ((Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl) ??
@@ -91,16 +102,36 @@ export default function ProjectDetailsModal({ project, onClose }: {
   // and permanently hidden if the project has no overlay. R9.3 / Finding 13.
   const [plotLayout, setPlotLayout] = useState<PublicLayout | null | 'none'>('none');
 
+  // New-mode plot map (E1). Fetched once per open, only for plot projects, so a
+  // flat or villa project makes no extra request (addendum 13.3, E-2). It stays
+  // null until loaded and after a 404, which sends the project down the legacy
+  // overlay path below.
+  const [plotMap, setPlotMap] = useState<PlotMapPayload | null>(null);
+
   useEffect(() => {
+    let cancelled = false;
+    setPlotMap(null);
     if (!project?.slug) {
       setPlotLayout('none');
       return;
     }
-    setPlotLayout(null); // loading
-    tryFetchLayout(project.slug).then((layout) => {
-      setPlotLayout(layout ?? 'none');
-    });
-  }, [project?.slug]);
+    const slug = project.slug;
+    const loadLegacy = () => {
+      setPlotLayout(null); // loading
+      tryFetchLayout(slug).then((layout) => {
+        if (!cancelled) setPlotLayout(layout ?? 'none');
+      });
+    };
+    if (isPlotPropertyType(project.propertyType, project.type)) {
+      setPlotLayout('none');
+      fetchPublicPlotMap(slug)
+        .then((data) => { if (!cancelled) setPlotMap(data); })
+        .catch(() => { if (!cancelled) loadLegacy(); });
+    } else {
+      loadLegacy();
+    }
+    return () => { cancelled = true; };
+  }, [project?.slug, project?.propertyType, project?.type]);
 
   const hasOverlay =
     plotLayout !== null &&
@@ -234,6 +265,70 @@ export default function ProjectDetailsModal({ project, onClose }: {
                 </>
               ) : null}
 
+              {/* Plot Map (new mode): static preview of the uploaded layout image with
+                  the plot polygons, plus the entry to the interactive screen. The
+                  preview takes no gestures because it sits inside a vertical
+                  ScrollView; the button opens the real map. */}
+              {plotMap ? (
+                <>
+                  <Text style={m.sectionTitle}>Plot Map</Text>
+                  <Pressable
+                    onPress={() => {
+                      onClose();
+                      router.push({
+                        pathname: '/(dashboard)/plot-map',
+                        params: { slug: project.slug, projectId: project.id },
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open interactive plot map"
+                  >
+                    <View style={m.mapPreview} pointerEvents="none">
+                      <PlotMapCanvas
+                        plots={plotMap.plots}
+                        imageUrl={plotMap.image.url}
+                        imageW={plotMap.image.w}
+                        imageH={plotMap.image.h}
+                        interactive={false}
+                        height={200}
+                      />
+                    </View>
+                  </Pressable>
+                  <Text style={m.mapCounts}>
+                    {`${plotMap.counts.available} Available \u00b7 ${plotMap.counts.booked} Booked / Sold \u00b7 ${plotMap.counts.plots} plots`}
+                  </Text>
+                  <View style={m.layoutBtnRow}>
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnPrimary]}
+                      onPress={() => {
+                        onClose();
+                        router.push({
+                          pathname: '/(dashboard)/plot-map',
+                          params: { slug: project.slug, projectId: project.id },
+                        });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Open interactive plot map"
+                    >
+                      <LayoutTemplate size={16} color="#fff" />
+                      <Text style={m.layoutBtnTextPrimary}>Plot Map kholo</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnSecondary]}
+                      onPress={async () => {
+                        if (project.slug) {
+                          await Share.share({ message: plotLayoutUrl(project.slug) });
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share plot map"
+                    >
+                      <Share2 size={16} color={colors.brand} />
+                      <Text style={m.layoutBtnTextSecondary}>Share</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : null}
               {/* Plot Layout — only shown when project has an overlay (R9.3 / Finding 13).
                   Hidden entirely when overlay === null; no error message shown. */}
               {layoutWithOverlay?.overlay?.transform ? (
@@ -382,6 +477,8 @@ const m = StyleSheet.create({
   ownerRole: { fontSize: 11, color: colors.muted2, fontWeight: '600', marginTop: 1, textTransform: 'capitalize' },
   // Plot layout section
   liteMap: { width: '100%', height: 180, borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.sm },
+  mapPreview: { width: '100%', height: 200, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.line },
+  mapCounts: { fontSize: 13, color: colors.muted2, marginVertical: spacing.sm },
   layoutBtnRow: { flexDirection: 'row', gap: spacing.sm },
   layoutBtn: {
     flex: 1,

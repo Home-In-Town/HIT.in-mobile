@@ -4,9 +4,11 @@ import {
   RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import {
   Bell, CheckCheck, TrendingUp, MessageSquare, ShoppingBag,
   Zap, Users, Star, Settings, AlertCircle, ChevronRight,
+  MapPin, CheckCircle, XCircle, Clock, X,
 } from '../../src/icons';
 import { notificationsApi, AppNotification } from '../../src/lib/api';
 import { SkeletonRow } from '../../src/components/Skeleton';
@@ -26,7 +28,14 @@ const TYPE_CONFIG: Record<string, { icon: React.ReactNode; bg: string; accent: s
   new_listing:        { icon: <ShoppingBag size={24} color={colors.pinkText} />,   bg: colors.pinkBg,  accent: colors.pinkText,    label: 'New Listing' },
   lead_match:         { icon: <Zap size={26} color={colors.brand} />,              bg: '#FDEBDA', accent: '#7A3E0C',          label: 'Lead Match' },
   system:             { icon: <Settings size={24} color={colors.slateText} />,     bg: colors.slateBg,  accent: colors.slateText,  label: 'System' },
-};
+  // Plot booking. An older build without these keys fell back to `system`.
+  plot_booking_request:   { icon: <MapPin size={24} color={colors.amberText} />,      bg: colors.amberBg,  accent: colors.amberText,  label: 'Plot Request' },
+  plot_booking_approved:  { icon: <CheckCircle size={24} color={colors.greenText} />, bg: colors.greenBg,  accent: colors.greenText,  label: 'Plot Approved' },
+  plot_booking_rejected:  { icon: <XCircle size={24} color={colors.redText} />,       bg: colors.redBg,    accent: colors.redText,    label: 'Plot Rejected' },
+  plot_booking_cancelled: { icon: <X size={24} color={colors.slateText} />,           bg: colors.slateBg,  accent: colors.slateText,  label: 'Request Cancelled' },
+  plot_booking_expired:   { icon: <Clock size={24} color={colors.slateText} />,       bg: colors.slateBg,  accent: colors.slateText,  label: 'Request Expired' },
+  plot_booking_reminder:  { icon: <Clock size={24} color={colors.amberText} />,       bg: colors.amberBg,  accent: colors.amberText,  label: 'Plot Reminder' },
+  plot_booking_released:  { icon: <MapPin size={24} color={colors.blueText} />,       bg: colors.blueBg,   accent: colors.blueText,   label: 'Plot Released' },};
 
 function getTypeConfig(type: string) {
   return TYPE_CONFIG[type] || TYPE_CONFIG.system;
@@ -66,6 +75,7 @@ function groupByDate(items: AppNotification[]): { label: string; items: AppNotif
 
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -83,14 +93,33 @@ export default function NotificationsScreen() {
 
   useEffect(() => { load(); }, [load]);
 
-  const handlePress = async (n: AppNotification) => {
-    if (n.read) return;
-    setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
-    setUnread(u => Math.max(0, u - 1));
-    notificationsApi.markRead(n.id).catch(() => {
-      setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: false } : x));
-      setUnread(u => u + 1);
+  // Plot-booking notifications open the plot map on that plot (owner side with a
+  // bookingId lands on the request list). Previous behaviour: this handler only
+  // marked the item read and returned, and returned early for an already-read
+  // item, so no notification ever navigated anywhere.
+  const openPlot = (n: AppNotification) => {
+    if (!n.type.startsWith('plot_booking_') || !n.data?.projectId) return;
+    router.push({
+      pathname: '/(dashboard)/plot-map',
+      params: {
+        projectId: n.data.projectId,
+        slug: n.data.slug ?? '',
+        plotId: n.data.plotId ?? '',
+        bookingId: n.data.bookingId ?? '',
+      },
     });
+  };
+
+  const handlePress = async (n: AppNotification) => {
+    if (!n.read) {
+      setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
+      setUnread(u => Math.max(0, u - 1));
+      notificationsApi.markRead(n.id).catch(() => {
+        setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: false } : x));
+        setUnread(u => u + 1);
+      });
+    }
+    openPlot(n);
   };
 
   const handleMarkAll = async () => {

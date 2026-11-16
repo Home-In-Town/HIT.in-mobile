@@ -47,6 +47,7 @@ import {
 import { statusControlMode } from '../../src/lib/statusControl';
 import PlotDetailSheet from '../../src/components/plots/PlotDetailSheet';
 import { toLegendCounts } from '../../src/lib/plotStatusApi';
+import { fetchPublicPlotMap } from '../../src/lib/plotMapApi';
 import { useAuth } from '../../src/lib/authContext';
 import { tokenStorage } from '../../src/lib/storage';
 import { colors, radius, spacing } from '../../src/theme';
@@ -175,7 +176,12 @@ export default function PlotLayoutScreen() {
   const [overlayImageUri, setOverlayImageUri] = useState<string | null>(null);
   const [canEditStatus, setCanEditStatus] = useState<boolean | null>(null);
   const [serverCounts, setServerCounts] = useState<Counts | null>(null);
-
+  // True when the new plot map (E1 200) is live for this project. This legacy
+  // viewer then becomes read-only (addendum E-3, option a): status changes go
+  // through the booking flow, not this control. Previous behaviour: the control
+  // was always offered to anyone who canEditStatus. For a project where E1 answers
+  // 404 nothing changes, so nobody loses their only way to mark a plot sold.
+  const [newMapLive, setNewMapLive] = useState(false);
   const mapRef = useRef<MapView>(null);
   const socketRef = useRef<Socket | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -292,6 +298,15 @@ export default function PlotLayoutScreen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, loadState]);
+
+  useEffect(() => {
+    if (!slug) return;
+    let cancelled = false;
+    fetchPublicPlotMap(slug)
+      .then(() => { if (!cancelled) setNewMapLive(true); })
+      .catch(() => { /* 404 = legacy only: keep the control */ });
+    return () => { cancelled = true; };
+  }, [slug]);
 
   function clearPolling() {
     if (pollingRef.current) {
@@ -649,7 +664,7 @@ export default function PlotLayoutScreen() {
           plot={selectedPlot}
           layout={layout!}
           signedIn={!!token}
-          canEditStatus={canEditStatus}
+          canEditStatus={newMapLive ? false : canEditStatus}
           onConflict={refreshPlots}
           onStatusChange={(id, newStatus, serverCountsIn) => {
             setServerCounts(serverCountsIn ? toLegendCounts(serverCountsIn) : null);
