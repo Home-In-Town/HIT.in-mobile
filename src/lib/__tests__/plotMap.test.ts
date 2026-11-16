@@ -263,3 +263,26 @@ describe('plotMapTransform (wrapper-transform pan/zoom prototype)', () => {
       .toBe('64f000000000000000001001');
   });
 });
+
+describe('cross-repo drift and leak guards', () => {
+  it('fixture is the byte-identical master copy (same sha256 as backend and web)', () => {
+    const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
+    const buf = fs.readFileSync(path.join(__dirname, '../fixtures/plot-map-fixture.json'));
+    expect(crypto.createHash('sha256').update(buf).digest('hex')).toBe('9031b7a31a98504c579ea70bc211b252859328fa7c58564efc719a66801c5fb3');
+  });
+  it('public payload carries no forbidden key anywhere', () => {
+    const forbidden = new Set<string>(fx.publicAllowlist.forbiddenKeysAnywhere);
+    const seen: string[] = [];
+    const walk = (v: any, p: string) => {
+      if (Array.isArray(v)) v.forEach((x, i) => walk(x, p + '[' + i + ']'));
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (forbidden.has(k)) seen.push(p + '.' + k); walk(x, p + '.' + k); }
+    };
+    walk(fx.payloads.public, 'public');
+    expect(seen).toEqual([]);
+  });
+  it('mobile map components never read a private field off a public payload plot', () => {
+    const fs = require('fs'); const path = require('path');
+    const src = fs.readFileSync(path.join(__dirname, '../../components/plotmap/PlotMapCanvas.tsx'), 'utf8');
+    expect(src).not.toMatch(/\.(bookedBy|requesterSnapshot|phone|email)\b/);
+  });
+});
