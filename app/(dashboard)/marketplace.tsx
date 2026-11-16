@@ -19,6 +19,7 @@ import EmptyState from '../../src/components/EmptyState';
 import MenuButton from '../../src/components/MenuButton';
 import { ShareModal } from '../../src/components/ShareActions';
 import ListingCard from '../../src/components/ListingCard';
+import PlotMapEntry from '../../src/components/plotmap/PlotMapEntry';
 import { matchCountIds } from '../../src/lib/matchCountIds';
 import { colors } from '../../src/theme';
 
@@ -210,6 +211,16 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
               ) : null}
             </View>
 
+            {/* Plot Map entry for a plot project with a live map (plot project AND E1 200,
+               cached per slug). Previous behaviour: a broker browsing the marketplace had
+               no way to reach the map to book a plot. */}
+            <PlotMapEntry
+              slug={getSlug(listing)}
+              projectId={getProject(listing)?.id || getProject(listing)?._id}
+              propertyType={getProject(listing)?.propertyType}
+              projectType={getProject(listing)?.type}
+              onBeforeNavigate={onClose}
+            />
             {/* BHK chips */}
             {bhk.length > 0 && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

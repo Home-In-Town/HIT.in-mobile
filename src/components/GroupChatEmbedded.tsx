@@ -43,6 +43,7 @@ import { colors } from '../theme';
 import type { ProjectUnit, UnitStatus } from '../lib/api';
 import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf, unitModeFor } from '../lib/units';
 import UnitGrid from './units/UnitGrid';
+import PlotMapEntry from './plotmap/PlotMapEntry';
 import UnitSetupForm, { UnitSetupDraft, draftFromSetup, draftToSetup, emptyUnitDraft } from './units/UnitSetupForm';
 import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftFromSetup, plotDraftToSetup } from './units/PlotSetupForm';
 import { PageBackdrop } from './AuthDecor';
@@ -4755,6 +4756,21 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   </Pressable>
                 )}
 
+                {/* Plot Map entry for a plot project that has a live map. Previous
+                    behaviour: a broker browsing another builder's property here had
+                    no way to open the map, so could never press Book. Hidden unless
+                    the project is a plot project AND E1 answers 200 (cached per
+                    slug); the group row above is untouched. */}
+                {!!vpPid && (
+                  <PlotMapEntry
+                    slug={viewProperty?.slug}
+                    projectId={vpPid}
+                    propertyType={viewProperty?.propertyType}
+                    projectType={viewProperty?.projectType}
+                    onBeforeNavigate={handleClosePropertyDetail}
+                    style={pd.actionRow}
+                  />
+                )}
                 {/* Quotation for this property. Unlike the group row it is also
                     shown when this property's room is the one on screen. The
                     sheet and the host's Modal (onBeforeNavigate) are closed first,
@@ -5337,6 +5353,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   the label twice. The length guard is belt-and-braces — UnitGrid
                   already returns null for an empty array — and keeps the empty
                   section wrapper and its margin out of the tree. */}
+              {/* Plot Map entry (thread header building icon -> this drawer). Same
+                  gate as the property sheet: plot project and E1 200. */}
+              {!!drawerProject?.slug && (
+                <View style={pd.drawerSection}>
+                  <PlotMapEntry
+                    slug={drawerProject.slug}
+                    projectId={drawerProject.id}
+                    propertyType={drawerProject.propertyType}
+                    projectType={drawerProject.type}
+                    onBeforeNavigate={() => setPropertyDetailsVisible(false)}
+                  />
+                </View>
+              )}
               {dUnits.length > 0 && (
                 <View style={pd.drawerSection}>
                   <UnitGrid
