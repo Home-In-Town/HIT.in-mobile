@@ -44,6 +44,7 @@ import {
 import { connectPlotMapSocket } from '../../src/lib/plotMapSocket';
 import { getSocket } from '../../src/lib/socket';
 import { plotLayoutUrl } from '../../src/lib/plotLayout';
+import { fetchPublicProjectsRaw } from '../../src/lib/api';
 import type { PlotMapPayload, PlotMapPlot } from '../../src/types/plotmap';
 
 const POLL_MS = 30_000;
@@ -55,10 +56,27 @@ export default function PlotMapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ projectId?: string; slug?: string; plotId?: string; bookingId?: string }>();
-  const projectId = params.projectId ?? '';
   const slug = params.slug ?? '';
   const { status: authStatus } = useAuth();
   const signedIn = authStatus === 'authenticated';
+  // A link that carries only the slug (the web sheet's "app mein kholo" link) used to
+  // open the PUBLIC map even for a signed-in broker, so there was no Book button.
+  // Resolve the project id from the shared /public/projects list (cached 60 s) so the
+  // broker-side map loads.
+  const [resolvedId, setResolvedId] = useState('');
+  const projectId = params.projectId || resolvedId;
+  useEffect(() => {
+    if (params.projectId || !slug || !signedIn) return;
+    let alive = true;
+    fetchPublicProjectsRaw()
+      .then((list) => {
+        const hit = (list || []).find((p: any) => p?.slug === slug);
+        const id = hit?.id ?? hit?._id;
+        if (alive && id) setResolvedId(String(id));
+      })
+      .catch(() => { /* stays on the public map */ });
+    return () => { alive = false; };
+  }, [params.projectId, slug, signedIn]);
 
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [payload, setPayload] = useState<PlotMapPayload | null>(null);
