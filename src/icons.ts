@@ -79,6 +79,7 @@ export { default as Maximize } from 'lucide-react-native/dist/esm/icons/maximize
 export { default as MapPin } from 'lucide-react-native/dist/esm/icons/map-pin';
 export { default as Menu } from 'lucide-react-native/dist/esm/icons/menu';
 export { default as MessageCircle } from 'lucide-react-native/dist/esm/icons/message-circle';
+export { default as Minus } from 'lucide-react-native/dist/esm/icons/minus';
 export { default as MessageSquare } from 'lucide-react-native/dist/esm/icons/message-square';
 export { default as Monitor } from 'lucide-react-native/dist/esm/icons/monitor';
 export { default as Mountain } from 'lucide-react-native/dist/esm/icons/mountain';

@@ -40,7 +40,7 @@ export class ApiError extends Error {
   }
 }
 
-async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+export async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const token = await tokenStorage.get();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -100,7 +100,7 @@ export function setSessionExpiredHandler(fn: (() => void) | null): () => void {
 // a 401 there can arrive with a perfectly valid HIT token. PREVIOUS BEHAVIOUR
 // (D10 first cut): Overview's getAnalytics 401 logged the user out on every
 // open, a login -> Overview -> logout loop.
-async function handleResponse<T>(
+export async function handleResponse<T>(
   response: Response,
   opts?: { authFlow?: boolean; noSessionExpiry?: boolean },
 ): Promise<T> {
@@ -1394,6 +1394,12 @@ export interface AppNotification {
   read: boolean;
   createdAt: string;
   reference?: { model?: string; id?: string } | null;
+  // Plot-booking notifications carry the deep-link ids here. Previously 'data'
+  // was dropped by transformNotification, so a tap could not open the plot.
+  data?: {
+    projectId?: string; slug?: string; plotId?: string; plotNumber?: string;
+    bookingId?: string; layoutId?: string; reason?: string;
+  } | null;
 }
 
 export interface NotificationsResponse {
@@ -1413,6 +1419,7 @@ function transformNotification(n: any): AppNotification {
     read: !!n?.read,
     createdAt: n?.createdAt || n?.updatedAt || new Date().toISOString(),
     reference: n?.reference ?? null,
+    data: n?.data && typeof n.data === 'object' ? n.data : null,
   };
 }
 
