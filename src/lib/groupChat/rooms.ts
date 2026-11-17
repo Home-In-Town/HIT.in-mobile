@@ -3,6 +3,7 @@
 // only, because src/lib/api.ts pulls expo-constants in at module scope.
 import { fmtPrice } from './formatting';
 import type { GroupRoom } from '../api';
+import { isPlotData, plotSizeLabel } from '../plotSummary';
 
 export const ROOM_ICON: Record<string, string> = { project: '🏗', builder: '🏢', area: '📍', universal: '🌐' };
 
@@ -190,8 +191,10 @@ export function roomLines(room: GroupRoom): { primary: string; secondary: string
   if (room.roomType === 'project' && p) {
     const where = [p.location, p.city].filter(Boolean).join(', ');
     const price = p.pricing?.startingPrice ? `${fmtPrice(p.pricing.startingPrice)}+` : '';
-    const bhk = (p.configuration?.bhkOptions || []).filter(Boolean).join('/');
-    const size = p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange || '';
+    // Plot projects: plot size, never stale BHK / carpet (backend no longer clears them on a type switch).
+    const plot = isPlotData(p);
+    const bhk = plot ? '' : (p.configuration?.bhkOptions || []).filter(Boolean).join('/');
+    const size = plot ? plotSizeLabel(p) : (p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange || '');
     return {
       primary: [memberText, where].filter(Boolean).join(' · '),
       secondary: [price, bhk, size].filter(Boolean).join(' · '),

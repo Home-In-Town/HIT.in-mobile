@@ -17,6 +17,7 @@ import {
 } from '../icons';
 import { leadChatApi, placesApi, PlacePrediction } from '../lib/api';
 import { cleanAreaText } from '../lib/displayText';
+import { isPlotData, plotSizeLabel } from '../lib/plotSummary';
 import { postDraftStorage, chatClearedBeforeIdStorage } from '../lib/storage';
 import { shouldAutoScrollToEnd } from '../lib/autoScroll';
 import { waUrl } from '../lib/phone';
@@ -1801,6 +1802,10 @@ export type MatchCard = {
   coverImageUrl?: string;
   startingPrice?: number;
   bhkOptions?: string[];
+  /** Set for plot matches so the spec line shows plot size, not BHK. */
+  projectType?: string;
+  propertyType?: string;
+  plotSizeRange?: string;
   projectStatus?: string;
   builderName?: string;
   builderCompany?: string;
@@ -1848,7 +1853,7 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
   isJoined?: boolean;
 }) {
   const spec = [
-    (m.bhkOptions || []).filter(Boolean).join('/'),
+    isPlotData(m) ? plotSizeLabel(m) : (m.bhkOptions || []).filter(Boolean).join('/'),
     m.projectStatus,
     m.startingPrice ? fmtPrice(m.startingPrice) : '',
   ].filter(Boolean).join(' · ');

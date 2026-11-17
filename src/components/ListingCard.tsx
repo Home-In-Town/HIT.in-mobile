@@ -15,6 +15,7 @@ import { MarketplaceListing } from '../lib/api';
 import { colors } from '../theme';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import { cleanAreaText } from '../lib/displayText';
+import { isPlotData, plotCountLabel, plotRateLabel, plotSizeLabel } from '../lib/plotSummary';
 
 /* ── helpers (identical behavior to the former marketplace.tsx inline copy) ── */
 export function fmtPrice(n: number): string {
@@ -40,7 +41,11 @@ export function getProjectName(listing: MarketplaceListing): string {
   return (listing.project as any)?.projectName || (listing.project as any)?.name || 'Project';
 }
 
+// Previous behaviour: returned the stored BHK list for every project, so a plot
+// project (the backend no longer clears bhkOptions on a switch to a plot type)
+// could show a stale '2BHK' tag. A plot has no bedrooms: always empty.
 export function getBhk(listing: MarketplaceListing): string[] {
+  if (isPlotData(getProject(listing))) return [];
   return (listing.project as any)?.configuration?.bhkOptions ?? (listing.project as any)?.bhkOptions ?? [];
 }
 
@@ -53,8 +58,10 @@ export function getPrice(listing: MarketplaceListing): number {
   return p?.pricing?.startingPrice ?? p?.startingPrice ?? (listing as any)?.expectedValue ?? 0;
 }
 
+// A plot project's area is its plot size, never a stale carpet area.
 export function getArea(listing: MarketplaceListing): string {
   const p = getProject(listing);
+  if (isPlotData(p)) return plotSizeLabel(p);
   return p?.configuration?.carpetAreaRange ?? p?.configuration?.plotSizeRange ??
     p?.carpetAreaRange ?? p?.plotSizeRange ?? '';
 }
@@ -80,6 +87,10 @@ export function getSlug(listing: MarketplaceListing): string {
 // Derive price-per-sqft from starting price and the lower-bound of an area range.
 export function pricePerSqFt(listing: MarketplaceListing): string | null {
   const price = getPrice(listing);
+  // The plot's own price-per-sq-ft range beats a rate derived from the starting
+  // price (which is the smallest plot's price, not a per-area figure).
+  const rate = isPlotData(getProject(listing)) ? plotRateLabel(getProject(listing)) : '';
+  if (rate) return rate;
   const area = getArea(listing);
   if (!price || !area) return null;
   const lower = area.toLowerCase();
@@ -129,6 +140,8 @@ export default function ListingCard({ l, matchCount, onView, onShare, onMenu }: 
   const area = cleanAreaText(getArea(l));
   const price = getPrice(l);
   const perSqft = pricePerSqFt(l);
+  // Plot cards show how many plots there are next to the size.
+  const plotsTag = isPlotData(p) ? plotCountLabel(p) : '';
   const isStd = !!(l as any).isStd; // synthetic card from a published project (not a marketplace listing)
   const isSelling = !isStd && l.listingType === 'selling';
   const hasCommission = !isStd && Number(l.commissionValue) > 0;
@@ -207,6 +220,9 @@ export default function ListingCard({ l, matchCount, onView, onShare, onMenu }: 
             {bhk.length > 0 && (
               <View style={mc.tag}><Text style={mc.tagText}>{bhk.join(', ')}</Text></View>
             )}
+            {plotsTag ? (
+              <View style={mc.tag}><Text style={mc.tagText}>{plotsTag}</Text></View>
+            ) : null}
             {area ? (
               <View style={mc.tag}><Text style={mc.tagText}>{area}</Text></View>
             ) : null}

@@ -68,6 +68,7 @@ import MessageBubble from './groupChat/MessageBubble';
 import { propertyCardShared } from './groupChat/sharedStyles';
 import { fmtPrice, noop } from '../lib/groupChat/formatting';
 import { cleanAreaText } from '../lib/displayText';
+import { isPlotData, plotRows, plotSizeLabel } from '../lib/plotSummary';
 import { mediaUrls, oneUrl } from '../lib/groupChat/media';
 import { CARD_GAP, BUILDER_STRIP_AUTOSCROLL_MS, cardStride } from '../lib/groupChat/stripGeometry';
 import { normalizeMsg } from '../lib/groupChat/messages';
@@ -1870,6 +1871,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             slug: p?.slug,
             startingPrice: p?.pricing?.startingPrice,
             bhkOptions: p?.configuration?.bhkOptions,
+            projectType: p?.projectType,
+            propertyType: p?.propertyType,
+            plotSizeRange: p?.configuration?.plotSizeRange,
             projectStatus: p?.projectStatus,
           };
           const existing = byProject.get(projectId);
@@ -2288,13 +2292,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       pricing.push('Bank Loan', p.bankLoanAvailable ? 'Available' : '');
 
       const config = rows();
-      config.push('Configuration', p.bhkOptions?.length ? p.bhkOptions.join(' / ') : '');
+      // Plot projects: plot facts instead of BHK / carpet / floors (stale values can linger).
+      const plotProject = isPlotData(p);
+      if (plotProject) for (const [l, v] of plotRows(p)) config.push(l, v);
+      if (!plotProject) config.push('Configuration', p.bhkOptions?.length ? p.bhkOptions.join(' / ') : '');
       // Previous behaviour: push() dropped null/''/undefined but NOT the literal
       // string "undefined", so a stringified-undefined carpetAreaRange printed as
       // the Carpet Area value. cleanAreaText returns '' for it so push() skips it.
-      config.push('Carpet Area', cleanAreaText(p.carpetAreaRange));
-      config.push('Floor Range', p.floorRange);
-      config.push('Plot Size', p.plotSizeRange);
+      if (!plotProject) {
+        config.push('Carpet Area', cleanAreaText(p.carpetAreaRange));
+        config.push('Floor Range', p.floorRange);
+      }
+      // A plot with plotDetails already got its Plot Size row above.
+      if (!plotProject || !plotRows(p).some(([l]) => l === 'Plot Size')) config.push('Plot Size', plotProject ? plotSizeLabel(p) : p.plotSizeRange);
       config.push('Facing', p.facingOptions?.length ? p.facingOptions.join(', ') : '');
 
       const amenities = rows();
@@ -2393,12 +2403,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const handlePreviewMatch = useCallback((match: any) => {
     const p = match?.project || {};
     const group: MatchGroupInfo | null = match?.group || null;
-    const bhk = (p.configuration?.bhkOptions || []).filter(Boolean).join(' / ');
+    const matchIsPlot = isPlotData(p);
+    const bhk = matchIsPlot ? '' : (p.configuration?.bhkOptions || []).filter(Boolean).join(' / ');
     // Previous behaviour: a stringified-undefined carpetAreaRange/plotSizeRange
     // survived the `|| ''` chain (it is a non-empty string) and rendered as the
     // Area value. cleanAreaText collapses those placeholders to '' so the Area
     // row below is omitted.
-    const size = cleanAreaText(p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange);
+    const size = matchIsPlot ? plotSizeLabel(p) : cleanAreaText(p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange);
 
     setViewProperty({
       compact: true,
@@ -3823,18 +3834,20 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     const words = (v?: string) => (v ? String(v).replace(/[-_]/g, ' ') : '');
 
     push('Type', [p.category, p.propertyType || p.type].filter(Boolean).join(' · '));
-    push('Configuration', (p.bhkOptions || []).filter(Boolean).join(', '));
+    const drawerPlot = isPlotData(p);
+    if (!drawerPlot) push('Configuration', (p.bhkOptions || []).filter(Boolean).join(', '));
+    else for (const [l, v] of plotRows(p)) push(l, v);
     // Previous behaviour: `if (p.carpetAreaRange)` was true for a literal
     // "undefined" string, so the drawer's Area row showed "undefined". cleanAreaText
     // collapses those placeholders to '' — when carpet area is really empty we fall
     // through to plot size, also sanitised, and push() drops it if that is empty too.
-    const carpet = cleanAreaText(p.carpetAreaRange);
+    const carpet = drawerPlot ? '' : cleanAreaText(p.carpetAreaRange);
     if (carpet) push('Area', carpet);
-    else push('Plot Size', cleanAreaText(p.plotSizeRange));
+    else if (!drawerPlot || !plotRows(p).some(([l]) => l === 'Plot Size')) push('Plot Size', cleanAreaText(p.plotSizeRange));
     push('Price Range', p.totalPriceRange);
     push('Rate', p.pricePerSqFt ? `${fmtPrice(p.pricePerSqFt)}/sq.ft` : '');
     push('Possession', words(p.projectStatus));
-    push('Floors', p.floorRange);
+    if (!drawerPlot) push('Floors', p.floorRange);
     push('Facing', (p.facingOptions || []).filter(Boolean).join(', '));
     if (p.gatedCommunity === true) push('Gated Community', 'Yes');
     if (p.bankLoanAvailable === true) push('Bank Loan', 'Available');

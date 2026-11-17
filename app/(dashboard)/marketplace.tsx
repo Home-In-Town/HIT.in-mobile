@@ -21,6 +21,7 @@ import { ShareModal } from '../../src/components/ShareActions';
 import ListingCard from '../../src/components/ListingCard';
 import PlotMapEntry from '../../src/components/plotmap/PlotMapEntry';
 import { matchCountIds } from '../../src/lib/matchCountIds';
+import { isPlotData } from '../../src/lib/plotSummary';
 import { colors } from '../../src/theme';
 
 // Convert a marketplace listing's project into the Project shape ShareModal needs.
@@ -71,6 +72,8 @@ function getProjectName(listing: MarketplaceListing): string {
 }
 
 function getBhk(listing: MarketplaceListing): string[] {
+  // A plot has no bedrooms; stale bhkOptions must not show as chips in the detail sheet.
+  if (isPlotData((listing.project as any) || {})) return [];
   return (listing.project as any)?.configuration?.bhkOptions ?? (listing.project as any)?.bhkOptions ?? [];
 }
 
@@ -498,6 +501,9 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
   const [cityFilter, setCityFilter] = useState('');
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
+  // Plots vs everything else. There was no property-type filter before; a plot
+  // buyer and a flat buyer browse different things (plot size vs BHK).
+  const [familyFilter, setFamilyFilter] = useState<'all' | 'plots' | 'residential'>('all');
 
   const canCreate = ['admin', 'builder', 'captain'].includes(user?.role ?? '');
 
@@ -550,8 +556,10 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
             configuration: {
               bhkOptions: p.bhkOptions,
               carpetAreaRange: p.carpetAreaRange,
+              plotSizeRange: p.plotSizeRange,
               gatedCommunity: p.gatedCommunity,
             },
+            plotDetails: p.plotDetails,
             media: { coverImage: typeof p.coverImage === 'string' ? { url: p.coverImage } : p.coverImage },
           },
           listedBy: { id: '', name: p?.owner?.name || '', companyName: p?.owner?.companyName, role: p?.owner?.role || '' },
@@ -596,10 +604,12 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
     const price = getPrice(l);
     const matchBudgetMin = !budgetMin || price >= Number(budgetMin) * 100000;
     const matchBudgetMax = !budgetMax || price <= Number(budgetMax) * 100000;
-    return matchSearch && matchView && matchCity && matchBudgetMin && matchBudgetMax;
+    // 'all' keeps today's behaviour; the other two split plots from everything else.
+    const matchFamily = familyFilter === 'all' || (familyFilter === 'plots') === isPlotData(getProject(l));
+    return matchSearch && matchView && matchCity && matchBudgetMin && matchBudgetMax && matchFamily;
   });
 
-  const activeFilterCount = [cityFilter, budgetMin, budgetMax].filter(Boolean).length;
+  const activeFilterCount = [cityFilter, budgetMin, budgetMax, familyFilter !== 'all' ? 'x' : ''].filter(Boolean).length;
 
   // Fetch "N live buyers match" counts for the loaded project listings.
   // Previously this sent only the visible filtered ids, so each tab or view
@@ -728,8 +738,15 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
                         keyboardType="numeric" placeholderTextColor={colors.muted} style={m.filterInput} />
                     </View>
                   </View>
+                  <View style={m.familyRow}>
+                    {([['all', 'Sab'], ['plots', 'Plots'], ['residential', 'Residential']] as const).map(([k, label]) => (
+                      <Pressable key={k} onPress={() => setFamilyFilter(k)} style={[m.familyChip, familyFilter === k && m.familyChipOn]}>
+                        <Text style={[m.familyChipText, familyFilter === k && { color: '#fff' }]}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
                   {activeFilterCount > 0 && (
-                    <Pressable onPress={() => { setCityFilter(''); setBudgetMin(''); setBudgetMax(''); }} style={m.clearBtn}>
+                    <Pressable onPress={() => { setCityFilter(''); setBudgetMin(''); setBudgetMax(''); setFamilyFilter('all'); }} style={m.clearBtn}>
                       <Text style={m.clearBtnText}>Clear filters</Text>
                     </Pressable>
                   )}
@@ -828,6 +845,10 @@ const m = StyleSheet.create({
   filterField: { flex: 1, gap: 4 },
   filterLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2 },
   filterInput: { borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, color: colors.ink, backgroundColor: colors.cream },
+  familyRow: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 4 },
+  familyChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  familyChipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  familyChipText: { fontSize: 12.5, fontWeight: '700', color: colors.muted2 },
   clearBtn: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.slateBg },
   clearBtnText: { fontSize: 11, fontWeight: '600', color: colors.slateText },
   // Cards (2-column grid)

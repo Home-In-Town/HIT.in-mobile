@@ -7,6 +7,7 @@ import Constants from 'expo-constants';
 import { tokenStorage } from './storage';
 import { normalizeMsg } from './groupChat/messages';
 import { classifySessionStatus } from './sessionRetry';
+import type { PlotDetails } from './propertySchema';
 
 const API_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
@@ -1557,6 +1558,8 @@ export interface Project {
   projectStatus: string;
   category?: string;
   propertyType?: string;
+  /** Plot / land facts. Absent on every project created before project categories. */
+  plotDetails?: PlotDetails | null;
   bankLoanAvailable: boolean;
   gatedCommunity: boolean;
   isPublished: boolean;
@@ -1704,6 +1707,7 @@ function transformProject(p: any): Project {
     projectStatus: p?.projectStatus || 'pre-launch',
     category: p?.category,
     propertyType: p?.propertyType,
+    plotDetails: p?.plotDetails ?? null,
     bankLoanAvailable: p?.pricing?.bankLoanAvailable ?? p?.bankLoanAvailable ?? false,
     gatedCommunity: p?.configuration?.gatedCommunity ?? p?.gatedCommunity ?? false,
     isPublished: p?.status === 'published' || !!p?.isPublished,
@@ -1793,6 +1797,10 @@ export interface OwnerPortfolioProject {
   startingPrice: number;
   bhkOptions: string[];
   carpetAreaRange: string;
+  /** For plot cards: the server's projectType, plot size and plot facts instead of BHK / carpet. */
+  projectType?: string;
+  plotSizeRange?: string;
+  plotDetails?: PlotDetails | null;
   // Vacant/booked summary for the card. Counts only — the public endpoint never
   // returns unit-level data. total 0 = no grid set up.
   unitCounts?: UnitCounts;
@@ -1938,6 +1946,9 @@ export const projectsApiExtended = {
         startingPrice: Number(p.pricing?.startingPrice) || 0,
         bhkOptions: p.configuration?.bhkOptions || [],
         carpetAreaRange: p.configuration?.carpetAreaRange || '',
+        projectType: p.projectType,
+        plotSizeRange: p.configuration?.plotSizeRange || '',
+        plotDetails: p.plotDetails ?? null,
         unitCounts: p.unitCounts || undefined,
       })),
     };

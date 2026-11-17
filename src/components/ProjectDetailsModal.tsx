@@ -33,6 +33,7 @@ import { Project } from '../lib/api';
 import { colors, radius, spacing } from '../theme';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import { cleanAreaText } from '../lib/displayText';
+import { isPlotData, plotRows, plotSizeLabel } from '../lib/plotSummary';
 import { corners, cornersToGroundOverlay, plotLayoutUrl } from '../lib/plotLayout';
 import { isPlotPropertyType } from '../lib/plotMap';
 import { fetchPublicPlotMap } from '../lib/plotMapApi';
@@ -220,16 +221,25 @@ export default function ProjectDetailsModal({ project, onClose }: {
               <View style={m.grid}>
                 <Detail icon={<Building2 size={15} color={colors.brand} />} label="Property Type" value={propertyLabel(project)} />
                 <Detail icon={<Layers size={15} color={colors.brand} />} label="Status" value={statusLabel(project.projectStatus)} />
-                {project.bhkOptions?.length ? (
+                {/* Plot projects: plot facts replace BHK / carpet area. Previous behaviour: every
+                    project showed Configuration and Carpet Area, so a plot with stale values
+                    (or none) read as a flat. */}
+                {!isPlotData(project) && project.bhkOptions?.length ? (
                   <Detail icon={<BedDouble size={15} color={colors.brand} />} label="Configuration" value={project.bhkOptions.join(', ')} />
                 ) : null}
                 {/* Previous behaviour: `project.carpetAreaRange ?` passed for a
                     literal "undefined" string and rendered it as the Carpet Area
                     value. cleanAreaText collapses those placeholders to '' so the
                     whole Detail row is omitted. */}
-                {cleanAreaText(project.carpetAreaRange) ? (
+                {!isPlotData(project) && cleanAreaText(project.carpetAreaRange) ? (
                   <Detail icon={<Ruler size={15} color={colors.brand} />} label="Carpet Area" value={cleanAreaText(project.carpetAreaRange)} />
                 ) : null}
+                {isPlotData(project) && !plotRows(project).some(([l]) => l === 'Plot Size') && plotSizeLabel(project) ? (
+                  <Detail icon={<Ruler size={15} color={colors.brand} />} label="Plot Size" value={plotSizeLabel(project)} />
+                ) : null}
+                {isPlotData(project) ? plotRows(project).map(([label, value]) => (
+                  <Detail key={label} icon={<Ruler size={15} color={colors.brand} />} label={label} value={value} />
+                )) : null}
                 {project.gatedCommunity ? (
                   <Detail icon={<Compass size={15} color={colors.brand} />} label="Community" value="Gated Community" />
                 ) : null}
