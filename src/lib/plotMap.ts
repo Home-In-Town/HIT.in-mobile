@@ -10,10 +10,12 @@ import type {
   PlotMapMyRequest,
   PlotMapPlot,
   PlotMapPollResponse,
+  PlotMapSheet,
   PlotMapStatusEvent,
   PlotMapViewer,
   PlotWireStatus,
 } from '../types/plotmap';
+import { isPlotProjectLike } from './propertySchema';
 
 // ─── Plot number normalisation ───────────────────────────────────────────────
 
@@ -36,28 +38,22 @@ export function normalisePlotNumber(raw: unknown): string | null {
 
 // ─── Plot gate (errata E-2) ──────────────────────────────────────────────────
 
-const PLOT_PROPERTY_TYPES = new Set([
-  'residential plot',
-  'commercial plot / land',
-  'residential + commercial plot',
-  'farm land',
-]);
-
 /**
  * True when a project is a plot project by the client-side rules (server rules 2
  * and 3). Exact match only: "Landmark Tower" and "Plotted Development" must be
- * false, so no regex and no substring test. Types the server matches by its
- * normaliser alone (for example "Industrial Plot") get no Plot Map button on
- * mobile in v1.
+ * false, so no regex and no substring test.
+ *
+ * Previous behaviour: a private 4-label list, so "NA Plot" and "Industrial Plot"
+ * (matched on the server by its normaliser) got no Plot Map button. The list is
+ * now propertySchema's PLOT_TYPES (6 labels), the same one the upload form uses,
+ * so a type that can be created as a plot is also a type that opens the map.
  */
 export function isPlotPropertyType(
   propertyType?: string | null,
   projectType?: string | null,
 ): boolean {
-  if (String(projectType ?? '').trim().toLowerCase() === 'plot') return true;
-  return PLOT_PROPERTY_TYPES.has(String(propertyType ?? '').trim().toLowerCase());
+  return isPlotProjectLike(propertyType, projectType);
 }
-
 // ─── Natural ordering ────────────────────────────────────────────────────────
 
 /** "2" before "10", "12" before "12A". */
@@ -159,6 +155,61 @@ export function searchPlots(plots: PlotMapPlot[], query: string): PlotMapPlot[] 
   const byNum = (a: PlotMapPlot, b: PlotMapPlot) =>
     naturalCompare(normalisePlotNumber(a.number) ?? '', normalisePlotNumber(b.number) ?? '');
   return [...exact.sort(byNum), ...prefix.sort(byNum)];
+}
+
+// ─── Sheets (multi-image layouts) ────────────────────────────────────────────
+//
+// Previous behaviour: a layout was one image with every plot drawn on it. Now a
+// layout has 1..N sheets and each plot carries `sheet` (its idx). A payload with
+// no `sheets` array (a legacy layout, or a response from before this release) is
+// read as one virtual sheet 0, so single-sheet layouts look exactly as before.
+
+export type SheetView = Pick<PlotMapSheet, 'idx' | 'name' | 'image'> & { counts?: PlotMapSheet['counts'] };
+
+/** Sheets of a payload ordered by idx. Always at least one. */
+export function sheetsOf(
+  payload: { sheets?: PlotMapSheet[] | null; image: PlotMapSheet['image']; counts?: PlotMapSheet['counts'] } | null | undefined,
+): SheetView[] {
+  if (payload && Array.isArray(payload.sheets) && payload.sheets.length > 0) {
+    return [...payload.sheets].sort((a, b) => a.idx - b.idx);
+  }
+  return [{ idx: 0, name: 'Sheet 1', image: payload?.image as PlotMapSheet['image'], counts: payload?.counts }];
+}
+
+/** Plots drawn on one sheet; a plot without `sheet` is on sheet 0. */
+export function plotsForSheet<T extends { sheet?: number }>(plots: T[], idx: number): T[] {
+  return (plots || []).filter((p) => (p.sheet ?? 0) === idx);
+}
+
+/** Sheet idx of a plot id, or null when the plot is unknown (e.g. removed by a refresh). */
+export function sheetOfPlot(plots: Array<{ id: string; sheet?: number }>, plotId: string): number | null {
+  const p = (plots || []).find((x) => x.id === plotId);
+  return p ? (p.sheet ?? 0) : null;
+}
+
+export type SheetSearchHit = { plotId: string; sheet: number };
+
+/**
+ * Search across ALL sheets: exact number matches first, then prefix matches,
+ * plots only; each group ordered by (sheet, natural number). A hit carries its
+ * sheet so the viewer switches tab before it focuses the plot.
+ */
+export function searchAcrossSheets(plots: PlotMapPlot[], query: string): SheetSearchHit[] {
+  const q = normalisePlotNumber(query);
+  if (!q) return [];
+  type Hit = SheetSearchHit & { n: string };
+  const exact: Hit[] = [];
+  const prefix: Hit[] = [];
+  for (const p of plots) {
+    if (p.kind !== 'plot') continue;
+    const n = normalisePlotNumber(p.number);
+    if (!n) continue;
+    const hit = { plotId: p.id, sheet: p.sheet ?? 0, n };
+    if (n === q) exact.push(hit);
+    else if (n.startsWith(q)) prefix.push(hit);
+  }
+  const order = (a: Hit, b: Hit) => a.sheet - b.sheet || naturalCompare(a.n, b.n);
+  return [...exact.sort(order), ...prefix.sort(order)].map(({ plotId, sheet }) => ({ plotId, sheet }));
 }
 
 // ─── Status presentation ─────────────────────────────────────────────────────

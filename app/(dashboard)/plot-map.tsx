@@ -26,11 +26,15 @@ import PlotMapCanvas, { type PlotMapFocus } from '../../src/components/plotmap/P
 import PlotMapSheet from '../../src/components/plotmap/PlotMapSheet';
 import OwnerRequestsList from '../../src/components/plotmap/OwnerRequestsList';
 import MyRequestsList from '../../src/components/plotmap/MyRequestsList';
+import SheetTabs from '../../src/components/plotmap/SheetTabs';
 import {
   applyStatusEvent,
   applyStatuses,
   decidePollAction,
-  searchPlots,
+  plotsForSheet,
+  searchAcrossSheets,
+  sheetOfPlot,
+  sheetsOf,
   statusLabel,
   type HeldState,
 } from '../../src/lib/plotMap';
@@ -85,6 +89,9 @@ export default function PlotMapScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [focus, setFocus] = useState<PlotMapFocus | null>(null);
+  // Which sheet the map tab draws. Previous behaviour: one image per layout, so
+  // there was nothing to choose. A single-sheet layout never changes this.
+  const [activeSheet, setActiveSheet] = useState(0);
   const [query, setQuery] = useState('');
   const [requestPlotId, setRequestPlotId] = useState<string | null>(null);
   const [mineReload, setMineReload] = useState(0);
@@ -137,6 +144,8 @@ export default function PlotMapScreen() {
     if (loadState !== 'loaded' || deepLinked.current) return;
     deepLinked.current = true;
     if (params.plotId && plots.some((p) => p.id === params.plotId)) {
+      // The linked plot can be on any sheet; show that one before focusing it.
+      setActiveSheet(sheetOfPlot(plots, params.plotId) ?? 0);
       setSelectedId(params.plotId);
       setFocus({ plotId: params.plotId, nonce: Date.now() });
       if (ownerSide && params.bookingId) setTab('requests');
@@ -207,11 +216,40 @@ export default function PlotMapScreen() {
     () => new Set((payload?.myRequests ?? []).filter((r) => r.status === 'pending').map((r) => r.plotId)),
     [payload?.myRequests],
   );
-  const matches = useMemo(() => (query.trim() ? searchPlots(plots, query) : []), [plots, query]);
-  const listPlots = useMemo(
-    () => (query.trim() ? matches : plots.filter((p) => p.kind === 'plot')),
-    [plots, matches, query],
+  const sheets = useMemo(() => (payload ? sheetsOf(payload) : []), [payload]);
+  const multiSheet = sheets.length > 1;
+  // A refresh can drop the sheet the user is on (owner removed it and republished):
+  // fall back to the first one instead of drawing nothing.
+  const sheet = sheets.find((x) => x.idx === activeSheet) ?? sheets[0];
+  const sheetIdx = sheet?.idx ?? 0;
+  // Single-sheet layouts (and old payloads with no `sheet` on plots) pass every
+  // plot through untouched, exactly as before sheets existed.
+  const sheetPlots = useMemo(
+    () => (multiSheet ? plotsForSheet(plots, sheetIdx) : plots),
+    [plots, multiSheet, sheetIdx],
   );
+  // Live per-sheet availability for the tabs, from the repainted plots rather
+  // than the payload counts, so a poll or socket update moves them too.
+  const sheetTabs = useMemo(
+    () => sheets.map((sh) => ({
+      idx: sh.idx,
+      name: sh.name,
+      available: plotsForSheet(plots, sh.idx).filter((p) => p.kind === 'plot' && (p.status ?? 'available') === 'available').length,
+    })),
+    [sheets, plots],
+  );
+  const sheetName = useCallback(
+    (idx: number | undefined) => sheets.find((x) => x.idx === (idx ?? 0))?.name ?? '',
+    [sheets],
+  );
+  // Search spans every sheet; the list shows which sheet each hit is on.
+  const listPlots = useMemo(() => {
+    if (query.trim()) {
+      const byId = new Map(plots.map((p) => [p.id, p]));
+      return searchAcrossSheets(plots, query).map((h) => byId.get(h.plotId)!).filter(Boolean);
+    }
+    return plots.filter((p) => p.kind === 'plot');
+  }, [plots, query]);
 
   const counts = useMemo(() => {
     const c = { available: 0, booked: 0, sold: 0, onHold: 0 };
@@ -230,7 +268,23 @@ export default function PlotMapScreen() {
     setSheetOpen(!!id);
   }
 
+  function pickSheet(idx: number) {
+    if (idx === sheetIdx) return;
+    // The open panel belongs to a plot on the sheet being left.
+    setSheetOpen(false);
+    setSelectedId(null);
+    // An old focus request must not re-centre when this sheet is shown again.
+    setFocus(null);
+    setActiveSheet(idx);
+  }
+
+  // Search results, the request lists and notification links all land here. The
+  // sheet is switched in the same batch as the focus request, so the canvas gets
+  // the new sheet's image and plots and the focus together: it resets its view
+  // for the new image first, then centres on the plot (effect order in the canvas).
   function openPlot(id: string) {
+    const idx = sheetOfPlot(plots, id);
+    if (idx !== null) setActiveSheet(idx);
     setTab('map');
     setSelectedId(id);
     setSheetOpen(true);
@@ -308,11 +362,15 @@ export default function PlotMapScreen() {
             {ownerSide ? <LegendDot color={colors.slate} text={`Sold ${counts.sold}`} /> : null}
             {ownerSide && counts.onHold ? <LegendDot color={colors.yellow} text={`On hold ${counts.onHold}`} /> : null}
           </View>
+          {multiSheet ? <SheetTabs sheets={sheetTabs} activeIdx={sheetIdx} onSelect={pickSheet} /> : null}
+          {/* key: a new sheet starts with a fresh view even when its image has the
+              same size (the canvas only resets its view on a size change). */}
           <PlotMapCanvas
-            plots={plots}
-            imageUrl={payload.image.url}
-            imageW={payload.image.w}
-            imageH={payload.image.h}
+            key={sheetIdx}
+            plots={sheetPlots}
+            imageUrl={(sheet?.image ?? payload.image).url}
+            imageW={(sheet?.image ?? payload.image).w}
+            imageH={(sheet?.image ?? payload.image).h}
             selectedId={selectedId}
             myPendingIds={myPendingIds}
             ownerSide={ownerSide}
@@ -351,6 +409,7 @@ export default function PlotMapScreen() {
             renderItem={({ item }) => (
               <Pressable style={s.row} onPress={() => openPlot(item.id)} accessibilityRole="button" accessibilityLabel={`Plot ${item.number}, ${statusLabel(item.status, ownerSide)}`}>
                 <Text style={s.rowNum}>Plot {item.number}</Text>
+                {multiSheet ? <Text style={s.rowSheet} numberOfLines={1}>{sheetName(item.sheet)}</Text> : null}
                 <Text style={s.rowArea}>{item.area ? `${item.area} ${item.areaUnit === 'sqft' ? 'sq ft' : item.areaUnit === 'sqyd' ? 'sq yd' : 'sq m'}` : ''}</Text>
                 <Text style={s.rowStatus}>{statusLabel(item.status, ownerSide)}</Text>
               </Pressable>
@@ -383,6 +442,7 @@ export default function PlotMapScreen() {
           onRefresh={async () => { await load(true); setMineReload((n) => n + 1); }}
           onLogin={() => { setSheetOpen(false); router.push('/login'); }}
           onReviewRequests={(id) => { setRequestPlotId(id); setTab('requests'); }}
+          sheetName={multiSheet ? sheetName(selected.sheet) : null}
         />
       ) : null}
     </View>
@@ -434,6 +494,7 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, paddingHorizontal: spacing.lg, minHeight: 52,
   },
   rowNum: { fontSize: 16, fontWeight: '800', color: colors.ink, minWidth: 90 },
+  rowSheet: { maxWidth: 110, fontSize: 12.5, fontWeight: '600', color: colors.muted2 },
   rowArea: { flex: 1, fontSize: 13.5, color: colors.muted2 },
   rowStatus: { fontSize: 13.5, fontWeight: '700', color: colors.brandDark },
 });

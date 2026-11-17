@@ -265,10 +265,17 @@ describe('plotMapTransform (wrapper-transform pan/zoom prototype)', () => {
 });
 
 describe('cross-repo drift and leak guards', () => {
+  // fixtureVersion 5 (multi-sheet). Previous pin: 9031b7a3... (version 4). The bytes
+  // must equal the backend master, so .gitattributes keeps these files LF on Windows.
   it('fixture is the byte-identical master copy (same sha256 as backend and web)', () => {
     const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
     const buf = fs.readFileSync(path.join(__dirname, '../fixtures/plot-map-fixture.json'));
-    expect(crypto.createHash('sha256').update(buf).digest('hex')).toBe('9031b7a31a98504c579ea70bc211b252859328fa7c58564efc719a66801c5fb3');
+    expect(crypto.createHash('sha256').update(buf).digest('hex')).toBe('8c8699a54b553c9b440ad14c28d29f095ee7c77aa504358ab05faee1d563a4ff');
+  });
+  it('property-schema fixture is the byte-identical master copy', () => {
+    const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
+    const buf = fs.readFileSync(path.join(__dirname, '../fixtures/property-schema-fixture.json'));
+    expect(crypto.createHash('sha256').update(buf).digest('hex')).toBe('4af0d573f3a876a25d36343f1ebc2ab2cbbbe77258cae4600409629d9266f4c7');
   });
   it('public payload carries no forbidden key anywhere', () => {
     const forbidden = new Set<string>(fx.publicAllowlist.forbiddenKeysAnywhere);

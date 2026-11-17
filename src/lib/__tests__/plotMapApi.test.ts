@@ -28,12 +28,14 @@ describe('plotMapApi', () => {
     api = require('../plotMapApi');
   });
 
+  // ?sheets=1 is opt-in on the server: without it a multi-sheet layout arrives as sheet 0 only.
   it('E1 is public: no Authorization header', async () => {
     await api.fetchPublicPlotMap('green-valley-plots');
-    expect(call().url).toMatch(/\/public\/projects\/green-valley-plots\/plotmap$/);
+    expect(call().url).toMatch(/\/public\/projects\/green-valley-plots\/plotmap\?sheets=1$/);
     expect(call().headers.Authorization).toBeUndefined();
   });
 
+  // The poll stays parameter-free: its statuses map is layout-wide either way.
   it('E1 poll sends ?since=', async () => {
     await api.pollPublicPlotMap('green-valley-plots', 7);
     expect(call().url).toMatch(/plotmap\?since=7$/);
@@ -41,7 +43,7 @@ describe('plotMapApi', () => {
 
   it('E2 sends the Bearer token', async () => {
     await api.fetchPlotMap('p1');
-    expect(call().url).toMatch(/\/projects\/p1\/plotmap$/);
+    expect(call().url).toMatch(/\/projects\/p1\/plotmap\?sheets=1$/);
     expect(call().headers.Authorization).toBe('Bearer tkn');
   });
 

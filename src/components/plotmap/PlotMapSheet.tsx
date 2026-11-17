@@ -40,6 +40,8 @@ type Props = {
   onRefresh: () => void | Promise<void>;
   onLogin: () => void;
   onReviewRequests: (plotId: string) => void;
+  /** Name of the sheet the plot is on. Passed only for a multi-sheet layout, so a single-sheet panel is unchanged. */
+  sheetName?: string | null;
 };
 
 const NOTE_MAX = 300;
@@ -58,7 +60,7 @@ function areaText(p: PlotMapPlot): string | null {
 }
 
 export default function PlotMapSheet({
-  plot, projectId, ctx, onClose, onRefresh, onLogin, onReviewRequests,
+  plot, projectId, ctx, onClose, onRefresh, onLogin, onReviewRequests, sheetName,
 }: Props) {
   const insets = useSafeAreaInsets();
   const act = bookingAction(plot, ctx);
@@ -149,6 +151,7 @@ export default function PlotMapSheet({
               {isPlot ? `Plot ${plot.number ?? '?'}` : (plot.label || 'Layout area')}
             </Text>
             {area ? <Text style={s.sub}>{area}</Text> : null}
+            {sheetName ? <Text style={s.sub}>{sheetName}</Text> : null}
           </View>
           {isPlot && plot.status ? (
             <View style={[s.pill, { backgroundColor: pill.bg, borderColor: pill.border }]}>

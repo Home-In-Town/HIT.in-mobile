@@ -87,10 +87,17 @@ const base = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/
 
 // ─── Map fetch ───────────────────────────────────────────────────────────────
 
-/** E1. 404 PLOTMAP_NOT_AVAILABLE means "use the legacy viewer". */
+/**
+ * E1. 404 PLOTMAP_NOT_AVAILABLE means "use the legacy viewer".
+ *
+ * `?sheets=1` asks for the multi-sheet fields (`sheets`, per-plot `sheet`).
+ * Previous behaviour: no parameter, so a multi-sheet layout would have arrived as
+ * sheet 0 only (the server keeps that shape for old clients). The poll below
+ * stays parameter-free: it is a layout-wide status map either way.
+ */
 export async function fetchPublicPlotMap(slug: string): Promise<PlotMapPayload> {
   const { data } = await call<PlotMapPayload>(
-    `/public/projects/${encodeURIComponent(slug)}/plotmap`,
+    `/public/projects/${encodeURIComponent(slug)}/plotmap${qs({ sheets: 1 })}`,
     { auth: false },
   );
   return data;
@@ -104,9 +111,9 @@ export async function pollPublicPlotMap(slug: string, since: number): Promise<Pl
   return data;
 }
 
-/** E2 (broker or owner-side payload, chosen by the server from the token). */
+/** E2 (broker or owner-side payload, chosen by the server from the token). Same `?sheets=1` as E1. */
 export async function fetchPlotMap(projectId: string): Promise<PlotMapPayload> {
-  const { data } = await call<PlotMapPayload>(base(projectId), { auth: true });
+  const { data } = await call<PlotMapPayload>(`${base(projectId)}${qs({ sheets: 1 })}`, { auth: true });
   return data;
 }
 

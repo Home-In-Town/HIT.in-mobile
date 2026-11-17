@@ -40,6 +40,12 @@ export interface PlotMapPlot {
   areaApprox?: boolean;
   /** Text for non-plot kinds ("C.P.", "30 Mt Wide Road"). */
   label?: string | null;
+  /**
+   * Sheet idx the plot is drawn on. Only present on a `?sheets=1` payload;
+   * before multi-sheet layouts every plot sat on the single image, so a missing
+   * value means sheet 0.
+   */
+  sheet?: number;
   /** Only present when kind === 'plot'. */
   status?: PlotWireStatus;
   // Owner-side only:
@@ -71,12 +77,23 @@ export interface PlotMapCounts {
   pending?: number;
 }
 
+/** One image of a multi-sheet layout (public allowlist: idx, name, image, counts only). */
+export interface PlotMapSheet {
+  idx: number;
+  name: string;
+  image: { url: string; w: number; h: number };
+  counts: PlotMapCounts;
+}
+
 export interface PlotMapPayload {
   layoutId: string;
   version: number;
   seq: number;
   project: { name: string; city: string };
+  /** Sheet 0's image. Kept as is so a legacy layout and old readers work unchanged. */
   image: { url: string; w: number; h: number };
+  /** Present only when the request carried `?sheets=1` (always, from this app version on). */
+  sheets?: PlotMapSheet[];
   plots: PlotMapPlot[];
   counts: PlotMapCounts;
   /** Absent on the public (E1) payload. */
