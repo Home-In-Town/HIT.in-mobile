@@ -120,7 +120,7 @@ const PlotLayer = memo(function PlotLayer(props: LayerProps) {
       <Defs>
         {/* Booked / sold plots are hatched as well as coloured, so status is not colour-only. */}
         <Pattern id="hatch" patternUnits="userSpaceOnUse" width={8} height={8}>
-          <Path d="M-2 10 L10 -2" stroke="#17233A" strokeOpacity={0.35} strokeWidth={1.4} />
+          <Path d="M-2 10 L10 -2" stroke={colors.ink} strokeOpacity={0.35} strokeWidth={1.4} />
         </Pattern>
       </Defs>
       {plots.map((p) => {

@@ -110,7 +110,7 @@ export default function BookingRequestCard({
             <Text style={s.btnGhostText}>Reject</Text>
           </Pressable>
           <Pressable style={[s.btn, s.btnPrimary, busy && s.disabled]} disabled={busy} onPress={onApprove}>
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnPrimaryText}>Approve</Text>}
+            {busy ? <ActivityIndicator color={colors.white} /> : <Text style={s.btnPrimaryText}>Approve</Text>}
           </Pressable>
         </View>
       ) : null}
@@ -147,7 +147,7 @@ const s = StyleSheet.create({
   btnRow: { flexDirection: 'row', gap: spacing.md },
   btn: { flex: 1, minHeight: 46, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   btnPrimary: { backgroundColor: colors.brand },
-  btnPrimaryText: { color: '#fff', fontSize: 15.5, fontWeight: '800' },
+  btnPrimaryText: { color: colors.white, fontSize: 15.5, fontWeight: '800' },
   btnGhost: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.brand },
   btnGhostText: { color: colors.brand, fontSize: 15.5, fontWeight: '800' },
   disabled: { opacity: 0.6 },

@@ -204,7 +204,7 @@ export default function PlotMapSheet({
                 <Text style={s.btnGhostText}>Wapas</Text>
               </Pressable>
               <Pressable style={[s.btn, s.btnPrimary, busy && s.disabled]} onPress={sendRequest} disabled={busy}>
-                {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnPrimaryText}>Request bhejo</Text>}
+                {busy ? <ActivityIndicator color={colors.white} /> : <Text style={s.btnPrimaryText}>Request bhejo</Text>}
               </Pressable>
             </View>
           </View>
@@ -284,7 +284,7 @@ const s = StyleSheet.create({
   btnCol: { gap: spacing.sm },
   btn: { flex: 1, minHeight: 48, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   btnPrimary: { backgroundColor: colors.brand },
-  btnPrimaryText: { color: '#fff', fontSize: 15.5, fontWeight: '800' },
+  btnPrimaryText: { color: colors.white, fontSize: 15.5, fontWeight: '800' },
   btnGhost: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.brand },
   btnGhostText: { color: colors.brand, fontSize: 15.5, fontWeight: '800' },
   btnDisabled: { backgroundColor: colors.slateBg, borderWidth: 1, borderColor: colors.slateBorder },

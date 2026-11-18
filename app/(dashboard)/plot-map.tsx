@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../src/lib/authContext';
 import { ArrowLeft, RefreshCw, Search, Share2, X } from '../../src/icons';
-import { colors, radius, spacing } from '../../src/theme';
+import { colors, radius, spacing, unitColors } from '../../src/theme';
 import PlotMapCanvas, { type PlotMapFocus } from '../../src/components/plotmap/PlotMapCanvas';
 import PlotMapSheet from '../../src/components/plotmap/PlotMapSheet';
 import OwnerRequestsList from '../../src/components/plotmap/OwnerRequestsList';
@@ -366,7 +366,7 @@ export default function PlotMapScreen() {
         <View style={{ flex: 1 }}>
           <View style={s.legend}>
             <LegendDot color={colors.green} text={`Available ${counts.available}`} />
-            <LegendDot color="#EA580C" text={ownerSide ? `Booked ${counts.booked}` : `Booked / Sold ${counts.booked}`} />
+            <LegendDot color={unitColors.booked} text={ownerSide ? `Booked ${counts.booked}` : `Booked / Sold ${counts.booked}`} />
             {ownerSide ? <LegendDot color={colors.slate} text={`Sold ${counts.sold}`} /> : null}
             {ownerSide && counts.onHold ? <LegendDot color={colors.yellow} text={`On hold ${counts.onHold}`} /> : null}
           </View>
@@ -487,7 +487,7 @@ const s = StyleSheet.create({
   tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   tabOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   tabText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
-  tabTextOn: { color: '#fff' },
+  tabTextOn: { color: colors.white },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 10, height: 10, borderRadius: 5 },

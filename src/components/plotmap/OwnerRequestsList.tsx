@@ -177,7 +177,7 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipText: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
-  chipTextOn: { color: '#fff' },
+  chipTextOn: { color: colors.white },
   plotBar: { marginHorizontal: spacing.lg, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.night2 },
   plotBarText: { fontSize: 13, color: colors.brandDark, fontWeight: '700' },
   error: { marginHorizontal: spacing.lg, marginTop: spacing.sm, color: colors.redText, fontSize: 13.5 },
@@ -190,7 +190,7 @@ const s = StyleSheet.create({
   modalBtns: { flexDirection: 'row', gap: spacing.md },
   mBtn: { flex: 1, minHeight: 46, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   mPrimary: { backgroundColor: colors.brand },
-  mPrimaryText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  mPrimaryText: { color: colors.white, fontWeight: '800', fontSize: 15 },
   mGhost: { borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.white },
   mGhostText: { color: colors.brand, fontWeight: '800', fontSize: 15 },
 });

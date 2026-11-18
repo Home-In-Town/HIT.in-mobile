@@ -56,10 +56,10 @@ const s = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   name: { flexShrink: 1, fontSize: 13, fontWeight: '700', color: colors.ink },
-  nameOn: { color: '#fff' },
+  nameOn: { color: colors.white },
   count: {
     fontSize: 12, fontWeight: '800', color: colors.greenText, backgroundColor: colors.greenBg,
     paddingHorizontal: 7, paddingVertical: 1, borderRadius: radius.full, overflow: 'hidden',
   },
-  countOn: { color: colors.brand, backgroundColor: '#fff' },
+  countOn: { color: colors.brand, backgroundColor: colors.white },
 });
