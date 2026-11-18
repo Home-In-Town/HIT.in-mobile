@@ -60,7 +60,7 @@ type LoadState = 'loading' | 'loaded' | 'unavailable' | 'error';
 export default function PlotMapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const params = useLocalSearchParams<{ projectId?: string; slug?: string; plotId?: string; bookingId?: string }>();
+  const params = useLocalSearchParams<{ projectId?: string; slug?: string; plotId?: string; bookingId?: string; tab?: string }>();
   const slug = params.slug ?? '';
   const { status: authStatus } = useAuth();
   const signedIn = authStatus === 'authenticated';
@@ -151,10 +151,11 @@ export default function PlotMapScreen() {
       setFocus({ plotId: params.plotId, nonce: Date.now() });
       if (ownerSide && params.bookingId) setTab('requests');
       else setSheetOpen(true);
-    } else if (ownerSide && params.bookingId) {
+    } else if (ownerSide && (params.bookingId || params.tab === 'requests')) {
+      // `tab=requests` comes from the Layout Editor's "Booking requests" button.
       setTab('requests');
     }
-  }, [loadState, plots, ownerSide, params.plotId, params.bookingId]);
+  }, [loadState, plots, ownerSide, params.plotId, params.bookingId, params.tab]);
 
   // 30 s poll.
   useEffect(() => {

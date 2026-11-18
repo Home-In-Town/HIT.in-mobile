@@ -20,6 +20,8 @@ export class PlotMapError extends Error {
   code: string | null;
   reason: string | null;
   data: any;
+  /** Seconds from Retry-After on a 429 (handleResponse reads it); undefined otherwise. */
+  retryAfterSeconds?: number;
   constructor(message: string, status: number, code: string | null, reason: string | null, data: any) {
     super(message);
     this.status = status;
@@ -31,28 +33,33 @@ export class PlotMapError extends Error {
 
 const TIMEOUT_MS = 15_000;
 
-function toPlotMapError(err: unknown): PlotMapError {
+export function toPlotMapError(err: unknown): PlotMapError {
   if (err instanceof PlotMapError) return err;
   if (err instanceof ApiError) {
     const body = err.data ?? {};
-    return new PlotMapError(
+    const out = new PlotMapError(
       err.message,
       err.status,
       typeof body.code === 'string' ? body.code : err.status === 429 ? 'RATE_LIMITED' : null,
       typeof body.reason === 'string' ? body.reason : null,
       body,
     );
+    // The editor needs the wait on a 429; before this it was dropped here.
+    if (typeof err.retryAfterSeconds === 'number') out.retryAfterSeconds = err.retryAfterSeconds;
+    return out;
   }
   // fetch itself failed (offline, DNS, abort): status 0 means "retry with the same key".
   return new PlotMapError('Network request failed', 0, 'NETWORK', null, null);
 }
 
-async function call<T>(
+// `timeoutMs` is optional (default 15 s) so generate/publish can wait 60 s without
+// changing any existing caller.
+export async function call<T>(
   path: string,
-  init: { method?: string; body?: unknown; headers?: Record<string, string>; auth: boolean },
+  init: { method?: string; body?: unknown; headers?: Record<string, string>; auth: boolean; timeoutMs?: number },
 ): Promise<{ data: T; status: number }> {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), init.timeoutMs ?? TIMEOUT_MS) : null;
   try {
     const headers = init.auth
       ? await authHeaders(init.headers)
@@ -75,7 +82,7 @@ async function call<T>(
   }
 }
 
-function qs(params: Record<string, string | number | undefined>): string {
+export function qs(params: Record<string, string | number | undefined>): string {
   const q = Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== '')
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
@@ -83,7 +90,7 @@ function qs(params: Record<string, string | number | undefined>): string {
   return q ? `?${q}` : '';
 }
 
-const base = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/plotmap`;
+export const base = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/plotmap`;
 
 // ─── Map fetch ───────────────────────────────────────────────────────────────
 
