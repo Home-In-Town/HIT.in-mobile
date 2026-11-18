@@ -1473,14 +1473,17 @@ export interface ProjectAnalyticsOverview {
   totalForms: number;
 }
 
-export interface ProjectAnalyticsDetail {
-  projectId: string;
-  projectName: string;
+// GET /analytics/projects/:id body (AnalyticsService.getProjectStats): raw
+// CtaClick and Visit documents, no projectId/projectName.
+// PREVIOUS TYPE (ProjectAnalyticsDetail) declared ctaClicks as {type,count} and
+// recentVisits as {date,visits,leads}, which the backend never sends, so any
+// reader of it would have got zeros, the same defect 56ee570 fixed for the overview.
+export interface ProjectAnalyticsRaw {
   totalVisits: number;
   uniqueLeads: number;
   totalTimeSpent: number;
-  ctaClicks: Array<{ type: string; count: number }>;
-  recentVisits: Array<{ date: string; visits: number; leads: number }>;
+  ctaClicks: Array<{ _id?: string; ctaType?: string }>;
+  recentVisits: Array<{ _id?: string; timestamp?: string; duration?: number }>;
 }
 
 // GET /analytics/overview rows come from HIT_Backend AnalyticsService
@@ -1518,9 +1521,9 @@ export const analyticsApi = {
     const r = await fetch(`${API_URL}/analytics/global-overview`, { headers: await authHeaders() });
     return handleResponse<any>(r);
   },
-  async projectDetail(projectId: string): Promise<ProjectAnalyticsDetail> {
+  async projectDetail(projectId: string): Promise<ProjectAnalyticsRaw> {
     const r = await fetch(`${API_URL}/analytics/projects/${encodeURIComponent(projectId)}`, { headers: await authHeaders() });
-    return handleResponse<ProjectAnalyticsDetail>(r);
+    return handleResponse<ProjectAnalyticsRaw>(r);
   },
   async ownerAnalytics(): Promise<any> {
     const r = await fetch(`${API_URL}/analytics/owner`, { headers: await authHeaders() });

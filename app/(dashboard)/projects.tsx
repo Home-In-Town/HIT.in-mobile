@@ -26,8 +26,8 @@ import { PageBackdrop, PhotoHeader, OrangeFill } from '../../src/components/Auth
 import { matchesStatusFilter } from '../../src/lib/projectStatus';
 
 const SITE_ORIGIN = 'https://homeintown.in';
-// Web dashboard host (the "Advanced" web app). Edit Details / Layout Editor /
-// per-project Analytics open the existing web routes here.
+// Web dashboard host (the "Advanced" web app). Only Edit Details still opens a web
+// route here; Layout Editor and per-project Analytics were moved into the app.
 // Was 'https://sales.homeintown.in' — that domain now shows an unrelated
 // "PreSold CRM" landing page. The dashboard lives on www.homeintown.in.
 const WEB_DASHBOARD = 'https://www.homeintown.in';
@@ -97,6 +97,9 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, 
   // side, so this row stays hidden for them. The server decides anyway.
   const canPlotMap = isPlotPropertyType(project.propertyType, project.type)
     && can(user, 'plotmap.decide', projectCtx(user, project));
+  // "Known" non-plot = a type string exists and is not a plot type.
+  const knownNonPlot = !!(project.propertyType || project.type)
+    && !isPlotPropertyType(project.propertyType, project.type);
 
   // Visibility mirrors the website (ProjectTable kebab): Analytics + Visit only
   // appear for a published project; Visit also needs a slug.
@@ -129,12 +132,17 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, 
   // beats a name list that is sometimes empty.
   const coCaptainCount = project.coCaptains?.length ?? 0;
   const items = [
-    { key: 'edit', label: 'Edit Details', icon: <Pencil size={22} color={colors.ink} />, onPress: () => onEdit(project), show: true },
-    { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={22} color={colors.ink} />, onPress: () => onLayout(project), show: true },
+    // Edit has no native form yet, so the label says it leaves the app.
+    { key: 'edit', label: 'Edit Details · website par khulega', icon: <Pencil size={22} color={colors.ink} />, onPress: () => onEdit(project), show: true },
+    // Native Layout Editor. Previous behaviour: row was always shown and opened the
+    // website. Now owner side/admin only (the server rejects anyone else anyway), and
+    // hidden for a project KNOWN not to be a plot project. A missing type still shows
+    // the row, because older projects have no type and hiding them would remove the editor.
+    { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={22} color={colors.ink} />, onPress: () => onLayout(project), show: can(user, 'layout.edit', projectCtx(user, project)) && !knownNonPlot },
     // Booking requests and plot status live in the native plot map screen (owner
     // view); before this the owner had no way to reach them from the project list.
     { key: 'plotmap', label: 'Plot Map & Requests', icon: <MapIcon size={22} color={colors.ink} />, onPress: () => onPlotMap(project), show: canPlotMap },
-    { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={22} color={colors.ink} />, onPress: () => onAnalytics(project), show: !!project.isPublished },
+    { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={22} color={colors.ink} />, onPress: () => onAnalytics(project), show: can(user, 'project.analytics', projectCtx(user, project)) && !!project.isPublished },
     // Shown for drafts too: a quotation can be prepared before the project is
     // published. DECISION 8: we keep our 'Create Quotation' row (the friend's
     // re-skin had no such row) — only the icon size is bumped to match.
@@ -596,12 +604,11 @@ export default function ProjectsScreen() {
   };
 
   // ── 3-dot menu actions ──
-  // Edit Details, Layout Editor and per-project Analytics reuse the EXISTING web
-  // dashboard implementations (there is no native RN screen for these). We open
-  // the same authenticated routes the website uses, via the browser — the same
-  // pattern the app already uses for the CRM "Advanced" panel and visit links.
-  // Publish (draft → live) lives inside the web edit form, so it is preserved
-  // there. Web dashboard host: https://www.homeintown.in
+  // Only Edit Details still opens the website: the edit form (publish draft → live
+  // lives inside it) has no native screen yet, so openWeb stays for it alone and the
+  // row is labelled "website par khulega". Previous behaviour: Layout Editor and
+  // Analytics also went to the browser; both now open native screens
+  // (layout-editor, project-analytics). Web dashboard host: https://www.homeintown.in
   const openWeb = async (path: string) => {
     try { await Linking.openURL(`${WEB_DASHBOARD}${path}`); }
     catch { toast.show('Could not open link', 'error'); }
@@ -611,12 +618,18 @@ export default function ProjectsScreen() {
   // and then fired the action 60 ms later — the same stacking that killed the two
   // assignment rows.
   const handleEdit = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/edit`); };
-  const handleLayout = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/layout-editor`); };
+  const handleLayout = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/layout-editor', params: { projectId: p.id, name: p.name } } as any);
+  };
   const handlePlotMap = (p: Project) => {
     setMenuProject(null);
     router.push({ pathname: '/(dashboard)/plot-map', params: { projectId: p.id, slug: p.slug ?? '' } } as any);
   };
-  const handleAnalytics = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/analytics/${p.id}`); };
+  const handleAnalytics = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/project-analytics', params: { projectId: p.id, name: p.name } } as any);
+  };
   const handleQuotation = (p: Project) => {
     setMenuProject(null);
     router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: p.id } } as any);

@@ -4601,13 +4601,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 <Pressable
                   onPress={() => {
                     // Was sales.homeintown.in — now shows unrelated PreSold CRM page.
+                    // Edit still opens the website (no native edit screen), so the
+                    // label says so.
                     const editUrl = `https://www.homeintown.in/dashboard/projects/${viewProperty.shareProjectId}/edit`;
                     Linking.openURL(editUrl).catch(() => toast.show('Could not open edit page', 'error'));
                   }}
                   style={[pd.shareBtn, { marginRight: 8 }]}
                   hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel="Edit property"
+                  accessibilityLabel="Edit · website par khulega"
                 >
                   <Edit3 size={16} color={colors.brand} />
                 </Pressable>
@@ -4909,7 +4911,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     }}
                   >
                     <Pencil size={18} color={colors.brand} />
-                    <Text style={pd.actionLabel}>Edit Project</Text>
+                    <Text style={pd.actionLabel}>Edit · website par khulega</Text>
                     <ExternalLink size={14} color={colors.muted} style={{ marginLeft: 'auto' }} />
                   </Pressable>
                 )}
