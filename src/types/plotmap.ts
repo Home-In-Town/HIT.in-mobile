@@ -82,6 +82,8 @@ export interface PlotMapSheet {
   idx: number;
   name: string;
   image: { url: string; w: number; h: number };
+  /** Optional per-sheet crop; wins over the payload-level one. */
+  viewport?: [number, number, number, number];
   counts: PlotMapCounts;
 }
 
@@ -92,6 +94,8 @@ export interface PlotMapPayload {
   project: { name: string; city: string };
   /** Sheet 0's image. Kept as is so a legacy layout and old readers work unchanged. */
   image: { url: string; w: number; h: number };
+  /** Optional crop of the drawing, normalised [x0, y0, x1, y1]. Ignored when invalid. */
+  viewport?: [number, number, number, number];
   /** Present only when the request carried `?sheets=1` (always, from this app version on). */
   sheets?: PlotMapSheet[];
   plots: PlotMapPlot[];

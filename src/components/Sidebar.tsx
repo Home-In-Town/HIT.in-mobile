@@ -21,17 +21,10 @@ import {
 import { BottomWave } from './AuthDecor';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
-import { OVERVIEW_ROLES } from '../lib/roleRouting';
+import { visibleNavItems } from '../lib/navItems';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const DRAWER_W = Math.min(300, SCREEN_W * 0.8);
-
-interface NavItem {
-  label: string;
-  route: string;
-  icon: any;
-  roles: string[]; // which roles see this item ('*' = all)
-}
 
 // Four entries were removed from this list at the user's request:
 //   AI Lead Matching → /(dashboard)/lead-matching
@@ -52,28 +45,14 @@ interface NavItem {
 // `Field Check-in` is deliberately kept. It points at /(dashboard)/field, which is
 // a DIFFERENT screen from Field Team's /(dashboard)/employees, and app/index.tsx
 // redirects employee accounts to it.
-const NAV_ITEMS: NavItem[] = [
-  // D9: user/unassigned added (OVERVIEW_ROLES). They already land on Overview
-  // from app/index.tsx but had no drawer entry to get back to it.
-  { label: 'Overview',      route: '/(dashboard)/crm',           icon: LayoutDashboard, roles: [...OVERVIEW_ROLES] },
-  { label: 'Projects',       route: '/(dashboard)/projects',      icon: Building2,       roles: ['admin', 'builder', 'captain', 'agent'] },
-  { label: 'Marketplace',    route: '/(dashboard)/marketplace',   icon: ShoppingBag,     roles: ['admin', 'builder', 'captain'] },
-  { label: 'Analytics',      route: '/(dashboard)/analytics',     icon: BarChart3,       roles: ['admin', 'builder'] },
-  { label: 'Organizations',  route: '/(dashboard)/organizations', icon: Building,        roles: ['admin', 'builder'] },
-  // Label reverted to 'Users' as part of the warm UI design brief. We had
-  // renamed it to 'Role Distribution' to describe the screen (search + per-role
-  // counts + role changes); the reskin brief explicitly asks for 'Users' back,
-  // so this is an intentional label-only revert. Route/roles/server boundary are
-  // unchanged: `roles: ['admin']` filters the entry out of `items` for everyone
-  // else (PRESENTATION ONLY — the real boundary is the server's
-  // restrictTo('admin') on GET /users and PUT /users/:id/role).
-  { label: 'Users',            route: '/(dashboard)/admin-users', icon: Shield,       roles: ['admin'] },
-  { label: 'Field Check-in', route: '/(dashboard)/field',         icon: Briefcase,       roles: ['employee'] },
-  { label: 'My Card',        route: '/(dashboard)/my-card',       icon: CreditCard,      roles: ['*'] },
-  { label: 'Meri Quotations', route: '/(dashboard)/quotations',   icon: FileText,        roles: ['*'] },
-  { label: 'Notifications',  route: '/(dashboard)/notifications', icon: Bell,            roles: ['*'] },
-  { label: 'Profile',        route: '/(dashboard)/profile',       icon: User,            roles: ['*'] },
-];
+// Which entries exist and who sees them lives in src/lib/navItems.ts (pure, tested).
+// Previous behaviour: the list was inline here with Marketplace limited to
+// admin/builder/captain. Only the icons stay here so the lib file needs no RN imports.
+const NAV_ICONS: Record<string, any> = {
+  Overview: LayoutDashboard, Projects: Building2, Marketplace: ShoppingBag, Analytics: BarChart3,
+  Organizations: Building, Users: Shield, 'Field Check-in': Briefcase, 'My Card': CreditCard,
+  'Meri Quotations': FileText, Notifications: Bell, Profile: User,
+};
 
 interface Props {
   open: boolean;
@@ -115,7 +94,7 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
     }
   }, [open]);
 
-  const items = NAV_ITEMS.filter(item => item.roles.includes('*') || item.roles.includes(role));
+  const items = visibleNavItems(role).map(it => ({ ...it, icon: NAV_ICONS[it.label] }));
 
   const navigate = (route: string) => {
     onClose();

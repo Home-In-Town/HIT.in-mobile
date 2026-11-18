@@ -12,6 +12,7 @@ import type {
   PlotMapPollResponse,
   PlotMapSheet,
   PlotMapStatusEvent,
+  PlotKind,
   PlotMapViewer,
   PlotWireStatus,
 } from '../types/plotmap';
@@ -79,7 +80,17 @@ export function naturalCompare(a: string, b: string): number {
 
 // ─── Hit test ────────────────────────────────────────────────────────────────
 
-export type HitTestOpts = { widthPx: number; heightPx: number; slopPx: number };
+export type HitTestOpts = {
+  widthPx: number;
+  heightPx: number;
+  slopPx: number;
+  /**
+   * Which kinds can be hit. Default ['plot']. Previous behaviour: no kind filter, so
+   * roads and `other` regions (often drawn over plots) were tappable and could steal
+   * the tap or open an empty sheet.
+   */
+  kinds?: PlotKind[];
+};
 
 function pointInPoly(poly: number[][], x: number, y: number): boolean {
   let inside = false;
@@ -112,7 +123,9 @@ export function hitTest(
   y: number,
   opts: HitTestOpts,
 ): string | null {
+  const kinds = opts.kinds ?? ['plot'];
   for (const p of plots) {
+    if (!kinds.includes(p.kind)) continue;
     if (p.poly && p.poly.length >= 3 && pointInPoly(p.poly, x, y)) return p.id;
   }
   const px = x * opts.widthPx;
@@ -120,6 +133,7 @@ export function hitTest(
   let best: string | null = null;
   let bestD = Infinity;
   for (const p of plots) {
+    if (!kinds.includes(p.kind)) continue;
     const poly = p.poly;
     if (!poly || poly.length < 3) continue;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -164,7 +178,7 @@ export function searchPlots(plots: PlotMapPlot[], query: string): PlotMapPlot[] 
 // no `sheets` array (a legacy layout, or a response from before this release) is
 // read as one virtual sheet 0, so single-sheet layouts look exactly as before.
 
-export type SheetView = Pick<PlotMapSheet, 'idx' | 'name' | 'image'> & { counts?: PlotMapSheet['counts'] };
+export type SheetView = Pick<PlotMapSheet, 'idx' | 'name' | 'image' | 'viewport'> & { counts?: PlotMapSheet['counts'] };
 
 /** Sheets of a payload ordered by idx. Always at least one. */
 export function sheetsOf(
@@ -254,9 +268,12 @@ export type ActionContext = {
   myRequests?: PlotMapMyRequest[];
 };
 
-const NOT_ELIGIBLE_LABEL: Record<string, string> = {
+export const NOT_ELIGIBLE_LABEL: Record<string, string> = {
   NOT_VERIFIED_AGENT: 'Sirf verified agent request bhej sakte hain',
   ROLE_NOT_ALLOWED: 'Aapke role se request nahi bhej sakte',
+  // Owner side (owner, co-captain, admin) is told why there is no Book button,
+  // instead of the old fallback "only verified agents", which was wrong for them.
+  OWNER_SIDE: 'Project owner side se request nahi bheji ja sakti.',
 };
 
 /** What the plot sheet shows for this plot and viewer (fixture bookButtonCases). */
@@ -297,6 +314,11 @@ export function bookingAction(plot: PlotMapPlot, ctx: ActionContext): BookingAct
   }
   if (mine.some((r) => r.status === 'pending')) {
     return { action: 'cancel_request', enabled: true, label: 'Request bhej di \u00b7 Cancel' };
+  }
+  // viewer.role === 'owner_side' can arrive while ctx.ownerSide is still false; it
+  // must not fall through to the generic "verified agent" reason below.
+  if (ctx.viewer?.role === 'owner_side') {
+    return { action: 'not_eligible', enabled: false, label: NOT_ELIGIBLE_LABEL.OWNER_SIDE };
   }
   if (ctx.viewer && !ctx.viewer.canRequest) {
     const reason = ctx.viewer.reason ?? 'NOT_VERIFIED_AGENT';

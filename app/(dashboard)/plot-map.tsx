@@ -48,6 +48,7 @@ import {
 import { connectPlotMapSocket } from '../../src/lib/plotMapSocket';
 import { getSocket } from '../../src/lib/socket';
 import { plotLayoutUrl } from '../../src/lib/plotLayout';
+import { computeViewport, frozenViewport } from '../../src/lib/plotMapViewport';
 import { fetchPublicProjectsRaw } from '../../src/lib/api';
 import type { PlotMapPayload, PlotMapPlot } from '../../src/types/plotmap';
 
@@ -228,6 +229,12 @@ export default function PlotMapScreen() {
     () => (multiSheet ? plotsForSheet(plots, sheetIdx) : plots),
     [plots, multiSheet, sheetIdx],
   );
+  // Crop to the drawing. Keyed on sheet + layout + version only, so a status poll
+  // (which changes plot status, not geometry) never recomputes the box; a new box
+  // would reset the user's zoom. Previous behaviour: the whole sheet was fitted.
+  const vpRef = useRef<{ key: string; box: ReturnType<typeof computeViewport> } | null>(null);
+  vpRef.current = frozenViewport(vpRef.current, `${sheetIdx}:${payload?.layoutId ?? ''}:${payload?.version ?? 0}`, () => computeViewport(sheetPlots, sheet?.viewport, payload?.viewport));
+  const viewport = vpRef.current.box;
   // Live per-sheet availability for the tabs, from the repainted plots rather
   // than the payload counts, so a poll or socket update moves them too.
   const sheetTabs = useMemo(
@@ -371,6 +378,7 @@ export default function PlotMapScreen() {
             imageUrl={(sheet?.image ?? payload.image).url}
             imageW={(sheet?.image ?? payload.image).w}
             imageH={(sheet?.image ?? payload.image).h}
+            viewport={viewport}
             selectedId={selectedId}
             myPendingIds={myPendingIds}
             ownerSide={ownerSide}

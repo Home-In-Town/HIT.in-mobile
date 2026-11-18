@@ -16,7 +16,7 @@
 // cannot show an uploaded layout image. Legacy projects (E1 answers 404) keep the
 // overlay preview and View Plot Layout button exactly as before.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal, View, Text, ScrollView, Pressable, Image, StyleSheet, Dimensions,
   TouchableOpacity, Share,
@@ -38,6 +38,8 @@ import { corners, cornersToGroundOverlay, plotLayoutUrl } from '../lib/plotLayou
 import { isPlotPropertyType } from '../lib/plotMap';
 import { fetchPublicPlotMap } from '../lib/plotMapApi';
 import PlotMapCanvas from './plotmap/PlotMapCanvas';
+import { computeViewport } from '../lib/plotMapViewport';
+import { plotsForSheet } from '../lib/plotMap';
 import type { PublicLayout } from '../types/plots';
 import type { PlotMapPayload } from '../types/plotmap';
 
@@ -108,6 +110,12 @@ export default function ProjectDetailsModal({ project, onClose }: {
   // null until loaded and after a 404, which sends the project down the legacy
   // overlay path below.
   const [plotMap, setPlotMap] = useState<PlotMapPayload | null>(null);
+  // The preview draws sheet 0 (payload.image), cropped to the drawing like the full map.
+  // Sheet 0 only: the image is sheet 0's, so another sheet's polygons would land on it.
+  const previewPlots = useMemo(() => (plotMap ? plotsForSheet(plotMap.plots, 0) : []), [plotMap]);
+  const previewViewport = useMemo(() => (plotMap
+    ? computeViewport(previewPlots, plotMap.sheets?.find((x) => x.idx === 0)?.viewport, plotMap.viewport)
+    : undefined), [plotMap?.layoutId, plotMap?.version, previewPlots]);
 
   useEffect(() => {
     let cancelled = false;
@@ -295,10 +303,11 @@ export default function ProjectDetailsModal({ project, onClose }: {
                   >
                     <View style={m.mapPreview} pointerEvents="none">
                       <PlotMapCanvas
-                        plots={plotMap.plots}
+                        plots={previewPlots}
                         imageUrl={plotMap.image.url}
                         imageW={plotMap.image.w}
                         imageH={plotMap.image.h}
+                        viewport={previewViewport}
                         interactive={false}
                         height={200}
                       />

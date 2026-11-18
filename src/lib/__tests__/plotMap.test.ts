@@ -9,6 +9,7 @@ import {
   describePlotMapError,
   hitTest,
   isPlotPropertyType,
+  NOT_ELIGIBLE_LABEL,
   naturalCompare,
   newIdempotencyKey,
   normalisePlotNumber,
@@ -26,6 +27,9 @@ import {
 } from '../plotMapTransform';
 
 const fx: any = fixture;
+// The shared fixture's hitTest cases pin geometry for every polygon kind (cp and road
+// included). The app default is now plots only, so these cases opt every kind in.
+const ALL_KINDS: any[] = ['plot', 'cp', 'road', 'open', 'other'];
 
 describe('normalisePlotNumber', () => {
   it.each(fx.normalise.cases as any[])('case %#', (c) => {
@@ -50,7 +54,7 @@ describe('hitTest', () => {
   const plots = fx.payloads.public.plots;
   const { renderedWidthPx, renderedHeightPx, slopPx } = fx.hitTest;
   it.each(fx.hitTest.cases as any[])('case %#', (c) => {
-    expect(hitTest(plots, c.x, c.y, { widthPx: renderedWidthPx, heightPx: renderedHeightPx, slopPx })).toBe(c.expected);
+    expect(hitTest(plots, c.x, c.y, { widthPx: renderedWidthPx, heightPx: renderedHeightPx, slopPx, kinds: ALL_KINDS })).toBe(c.expected);
   });
 });
 
@@ -291,5 +295,57 @@ describe('cross-repo drift and leak guards', () => {
     const fs = require('fs'); const path = require('path');
     const src = fs.readFileSync(path.join(__dirname, '../../components/plotmap/PlotMapCanvas.tsx'), 'utf8');
     expect(src).not.toMatch(/\.(bookedBy|requesterSnapshot|phone|email)\b/);
+  });
+});
+
+describe('hitTest kinds filter', () => {
+  const sq = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const road: any = { id: 'road', key: 'road', kind: 'road', poly: sq(0, 0.4, 1, 0.6) };
+  const inRoad: any = { id: 'plot', key: 'plot', kind: 'plot', poly: sq(0.4, 0.45, 0.6, 0.55), status: 'available' };
+  const cp: any = { id: 'cp', key: 'cp', kind: 'cp', poly: sq(0.0, 0.0, 0.2, 0.2) };
+  const o = { widthPx: 1000, heightPx: 1000, slopPx: 12 };
+  it('roads and other are not hit by default', () => {
+    expect(hitTest([road], 0.1, 0.5, o)).toBeNull();
+    expect(hitTest([cp], 0.1, 0.1, o)).toBeNull();
+  });
+  it('the slop pass also ignores unlisted kinds', () => {
+    // 5px outside the road, inside the slop: hit before the filter, null now.
+    expect(hitTest([road], 0.5, 0.395, o)).toBeNull();
+    expect(hitTest([road], 0.5, 0.395, { ...o, kinds: ['road'] })).toBe('road');
+  });
+  it('a plot drawn inside a road is still hit, whichever comes first', () => {
+    expect(hitTest([road, inRoad], 0.5, 0.5, o)).toBe('plot');
+    expect(hitTest([road, inRoad], 0.5, 0.5, { ...o, kinds: ['plot', 'cp'] })).toBe('plot');
+  });
+  it('kinds can opt a kind back in', () => {
+    expect(hitTest([cp], 0.1, 0.1, { ...o, kinds: ['plot', 'cp'] })).toBe('cp');
+  });
+});
+
+describe('owner side booking label', () => {
+  const plot: any = { id: 'p', key: 'p', kind: 'plot', poly: [], number: '1', status: 'available' };
+  it('exposes the OWNER_SIDE text', () => {
+    expect(NOT_ELIGIBLE_LABEL.OWNER_SIDE).toBe('Project owner side se request nahi bheji ja sakti.');
+  });
+  it('owner side sees owner actions, not a Book button', () => {
+    expect(bookingAction(plot, { signedIn: true, ownerSide: true }).action).toBe('owner_actions');
+  });
+  it('a viewer reporting owner_side without ctx.ownerSide gets the OWNER_SIDE reason', () => {
+    const r = bookingAction(plot, {
+      signedIn: true, ownerSide: false, viewer: { role: 'owner_side', canRequest: false, reason: 'OWNER_SIDE' },
+    });
+    expect(r).toMatchObject({ action: 'not_eligible', enabled: false, label: NOT_ELIGIBLE_LABEL.OWNER_SIDE });
+  });
+  it('a plain user role can request when the server says canRequest', () => {
+    const r = bookingAction(plot, {
+      signedIn: true, ownerSide: false, viewer: { role: 'broker', canRequest: true, reason: null }, myRequests: [],
+    });
+    expect(r).toMatchObject({ action: 'request', enabled: true });
+  });
+  it('a ROLE_NOT_ALLOWED reason keeps its own text', () => {
+    const r = bookingAction(plot, {
+      signedIn: true, ownerSide: false, viewer: { role: 'broker', canRequest: false, reason: 'ROLE_NOT_ALLOWED' },
+    });
+    expect(r.label).toBe(NOT_ELIGIBLE_LABEL.ROLE_NOT_ALLOWED);
   });
 });

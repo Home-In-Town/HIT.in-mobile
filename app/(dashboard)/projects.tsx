@@ -7,11 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Building2, Plus, Search,
   Pencil, LayoutTemplate, BarChart3, Link as LinkIcon, ExternalLink, Trash2, X, UserPlus,
-  Users, UserMinus, FileText,
+  Users, UserMinus, FileText, MapIcon,
 } from '../../src/icons';
 import { useRouter } from 'expo-router';
 import { projectsApiExtended, Project, MarketplaceListing } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
+import { can, projectCtx } from '../../src/lib/permissions';
+import { isPlotPropertyType } from '../../src/lib/plotMap';
 import { useToast } from '../../src/components/Toast';
 import { SkeletonCard } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';
@@ -58,12 +60,13 @@ function projectToListing(p: Project): MarketplaceListing {
 // every other row worked (the others open a native Alert or leave the app, so
 // this was the screen's only modal-from-modal path). Both bodies now live inside
 // one host Modal in ProjectsScreen and simply swap in place.
-function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics, onQuotation, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
+function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, onAnalytics, onQuotation, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
   project: Project;
-  user: { role?: string } | null;
+  user: { id?: string; role?: string } | null;
   onClose: () => void;
   onEdit: (p: Project) => void;
   onLayout: (p: Project) => void;
+  onPlotMap: (p: Project) => void;
   onAnalytics: (p: Project) => void;
   onQuotation: (p: Project) => void;
   onCopyLink: (p: Project) => void;
@@ -85,9 +88,15 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
   // and GET /projects/my-agents is restrictTo('captain'), so a builder has nothing
   // to pick from. This gate is PRESENTATION ONLY; restrictTo in
   // HIT_Backend/middleware/auth.js is the actual boundary.
-  const userRole = (user?.role || '').toString().trim().toLowerCase();
-  const isAdmin = userRole === 'admin';
-  const isCaptain = userRole === 'captain';
+  // Now decided by can() (src/lib/permissions.ts); previously three inline role
+  // comparisons here. Same rows, same roles: assign captain / co-captain = admin,
+  // assign agent = captain.
+  const isAdmin = can(user, 'project.assignCaptain');
+  const isCaptain = can(user, 'project.assignAgent');
+  // Owner side = admin, project owner or co-captain. The assigned agent is NOT owner
+  // side, so this row stays hidden for them. The server decides anyway.
+  const canPlotMap = isPlotPropertyType(project.propertyType, project.type)
+    && can(user, 'plotmap.decide', projectCtx(user, project));
 
   // Visibility mirrors the website (ProjectTable kebab): Analytics + Visit only
   // appear for a published project; Visit also needs a slug.
@@ -122,6 +131,9 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
   const items = [
     { key: 'edit', label: 'Edit Details', icon: <Pencil size={22} color={colors.ink} />, onPress: () => onEdit(project), show: true },
     { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={22} color={colors.ink} />, onPress: () => onLayout(project), show: true },
+    // Booking requests and plot status live in the native plot map screen (owner
+    // view); before this the owner had no way to reach them from the project list.
+    { key: 'plotmap', label: 'Plot Map & Requests', icon: <MapIcon size={22} color={colors.ink} />, onPress: () => onPlotMap(project), show: canPlotMap },
     { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={22} color={colors.ink} />, onPress: () => onAnalytics(project), show: !!project.isPublished },
     // Shown for drafts too: a quotation can be prepared before the project is
     // published. DECISION 8: we keep our 'Create Quotation' row (the friend's
@@ -518,7 +530,7 @@ export default function ProjectsScreen() {
   const [assignProject, setAssignProject] = useState<Project | null>(null);
   const [assignMode, setAssignMode] = useState<'captain' | 'agent' | 'co-captain' | null>(null);
 
-  const canCreate = ['admin', 'builder'].includes(user?.role ?? '');
+  const canCreate = can(user, 'project.create');
 
   const load = useCallback(async () => {
     try {
@@ -600,6 +612,10 @@ export default function ProjectsScreen() {
   // assignment rows.
   const handleEdit = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/edit`); };
   const handleLayout = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/layout-editor`); };
+  const handlePlotMap = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/plot-map', params: { projectId: p.id, slug: p.slug ?? '' } } as any);
+  };
   const handleAnalytics = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/analytics/${p.id}`); };
   const handleQuotation = (p: Project) => {
     setMenuProject(null);
@@ -907,6 +923,7 @@ export default function ProjectsScreen() {
                 onClose={dismissSheet}
                 onEdit={handleEdit}
                 onLayout={handleLayout}
+                onPlotMap={handlePlotMap}
                 onAnalytics={handleAnalytics}
                 onQuotation={handleQuotation}
                 onCopyLink={handleCopyLink}

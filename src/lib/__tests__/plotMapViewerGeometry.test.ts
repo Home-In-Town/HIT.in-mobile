@@ -65,7 +65,7 @@ describe.each(SIZES)('container %ix%i', (vw, vh) => {
       const [cx, cy] = centroid(p.poly);
       const s = normalizedToViewport(IDENTITY, cx, cy, fit);
       const n = viewportToNormalized(IDENTITY, s.x, s.y, fit);
-      expect(hitTest(plots, n.x, n.y, { widthPx: fit.cw, heightPx: fit.ch, slopPx: 12 })).toBe(p.id);
+      expect(hitTest(plots, n.x, n.y, { widthPx: fit.cw, heightPx: fit.ch, slopPx: 12, kinds: ['plot', 'cp', 'road', 'open', 'other'] })).toBe(p.id);
     }
   });
   it('still hits after zoom and pan (point under the finger stays put)', () => {

@@ -1,4 +1,4 @@
-﻿// Home Dashboard.
+// Home Dashboard.
 // Top navbar (menu + logo + tagline + upload) → warm welcome card (greeting +
 // views/leads, AI Lead Matching tab only) → the Lead Matching / AI / CRM /
 // Project switcher, which swaps between four embedded screens: LeadMatchingHub,
@@ -18,6 +18,7 @@ import {
   crmBridgeApi, CrmAnalytics, analyticsApi,
 } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
+import { can } from '../../src/lib/permissions';
 import { useSidebar } from '../../src/lib/sidebarContext';
 import { colors } from '../../src/theme';
 import { HeaderPhoto } from '../../src/components/AuthDecor';
@@ -108,7 +109,7 @@ export default function HomeDashboard() {
 
   // Agents can also list/upload projects (backend ProjectController.create allows
   // builder/agent/admin/captain), so include 'agent' here to match permissions.
-  const canUpload = ['admin', 'builder', 'captain', 'agent'].includes(user?.role ?? '');
+  const canUpload = can(user, 'lead.upload');
 
   // Two requests, both for the chrome this screen owns: the welcome card's
   // views/leads totals and the CRM segment's hot-lead dot. The tab contents fetch

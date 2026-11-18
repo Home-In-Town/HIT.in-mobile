@@ -31,7 +31,8 @@ import {
   type Fit,
   type Transform,
 } from '../../lib/plotMapTransform';
-import type { PlotMapPlot } from '../../types/plotmap';
+import { cropAspect, cropImageStyle, cropPlots, FULL_BOX, type Box } from '../../lib/plotMapViewport';
+import type { PlotKind, PlotMapPlot } from '../../types/plotmap';
 
 const SLOP_PX = 12;
 // A plot smaller than this on screen gets no label; the list and search still reach it.
@@ -54,6 +55,16 @@ type Props = {
   /** false = static preview (no gestures, no zoom buttons), used inside the project modal. */
   interactive?: boolean;
   height?: number;
+  /**
+   * Visible crop of the image, normalised [x0,y0,x1,y1]; default the whole image.
+   * Previous behaviour: the whole sheet was fitted, so the address block and area
+   * table took the screen and shrank the plots.
+   */
+  viewport?: Box;
+  /** Plot ids to outline in red (Check & fix problems). */
+  flaggedIds?: ReadonlySet<string>;
+  /** Kinds a tap can select; default plots only (roads/other were tappable before). */
+  kindsTappable?: PlotKind[];
 };
 
 function fillFor(p: PlotMapPlot): { fill: string; stroke: string; opacity: number } {
@@ -94,12 +105,13 @@ type LayerProps = {
   selectedId?: string | null;
   myPendingIds?: ReadonlySet<string>;
   ownerSide?: boolean;
+  flaggedIds?: ReadonlySet<string>;
 };
 
 // Memoised so a gesture frame (which only touches the wrapper transform) and a
 // parent re-render with unchanged props never rebuild up to 600 polygons.
 const PlotLayer = memo(function PlotLayer(props: LayerProps) {
-  const { plots, cw, ch, level, selectedId, myPendingIds, ownerSide } = props;
+  const { plots, cw, ch, level, selectedId, myPendingIds, ownerSide, flaggedIds } = props;
   const lvlScale = levelScale(level);
   const fontPx = 11 / lvlScale;
   const strokeBase = 1.2 / lvlScale;
@@ -120,6 +132,7 @@ const PlotLayer = memo(function PlotLayer(props: LayerProps) {
         let strokeW = strokeBase;
         if (myPendingIds?.has(p.id)) { stroke = colors.blue; strokeW = strokeBase * 2.2; }
         else if (ownerSide && (p.pendingCount ?? 0) > 0) { stroke = colors.amber; strokeW = strokeBase * 2.2; }
+        if (flaggedIds?.has(p.id)) { stroke = colors.red; strokeW = strokeBase * 2.6; }
         if (selected) { stroke = colors.brand; strokeW = strokeBase * 3.2; }
         const taken = p.kind === 'plot' && p.status && p.status !== 'available';
         return (
@@ -164,9 +177,18 @@ const PlotLayer = memo(function PlotLayer(props: LayerProps) {
 });
 
 export default function PlotMapCanvas({
-  plots, imageUrl, imageW, imageH, selectedId, myPendingIds, ownerSide,
-  onSelect, focus, interactive = true, height,
+  plots: allPlots, imageUrl, imageW, imageH, selectedId, myPendingIds, ownerSide,
+  onSelect, focus, interactive = true, height, viewport = FULL_BOX, flaggedIds, kindsTappable,
 }: Props) {
+  // Compared by value (the four numbers), so a caller that rebuilds an equal array
+  // does not reset the user's zoom.
+  const [vx0, vy0, vx1, vy1] = viewport;
+  const box = useMemo<Box>(() => [vx0, vy0, vx1, vy1], [vx0, vy0, vx1, vy1]);
+  // Polygons move into the crop's own 0..1 space, so hit-test, labels, focus and
+  // the transform maths run unchanged. Ids stay the originals.
+  const plots = useMemo(() => cropPlots(allPlots, box), [allPlots, box]);
+  const kindsRef = useRef(kindsTappable); kindsRef.current = kindsTappable;
+  const crop = useMemo(() => cropAspect(box, imageW, imageH), [box, imageW, imageH]);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [level, setLevel] = useState(0);
 
@@ -178,7 +200,7 @@ export default function PlotMapCanvas({
   const tf = useRef<Transform>(IDENTITY);
   const levelRef = useRef(0);
 
-  const fit: Fit = useMemo(() => fitContent(size.w, size.h, imageW, imageH), [size, imageW, imageH]);
+  const fit: Fit = useMemo(() => fitContent(size.w, size.h, crop.w, crop.h), [size, crop]);
   // Gesture callbacks are created once per layout; they read the latest data through refs.
   const fitRef = useRef(fit); fitRef.current = fit;
   const sizeRef = useRef(size); sizeRef.current = size;
@@ -196,7 +218,7 @@ export default function PlotMapCanvas({
   }, [sv]);
 
   // A new viewport or image size resets the view; the old translation would be meaningless.
-  useEffect(() => { apply(IDENTITY); }, [fit.cw, fit.ch, fit.ox, fit.oy, apply]);
+  useEffect(() => { apply(IDENTITY); }, [fit.cw, fit.ch, fit.ox, fit.oy, vx0, vy0, vx1, vy1, apply]);
 
   useEffect(() => {
     if (!focus || !(fit.cw > 0)) return;
@@ -237,6 +259,7 @@ export default function PlotMapCanvas({
         if (n.x < 0 || n.x > 1 || n.y < 0 || n.y > 1) { onSelectRef.current?.(null); return; }
         const id = hitTest(plotsRef.current, n.x, n.y, {
           widthPx: f.cw * c.scale, heightPx: f.ch * c.scale, slopPx: SLOP_PX,
+          kinds: kindsRef.current,
         });
         onSelectRef.current?.(id);
       });
@@ -261,10 +284,14 @@ export default function PlotMapCanvas({
           pointerEvents="none"
           style={{
             position: 'absolute', left: fit.ox, top: fit.oy, width: fit.cw, height: fit.ch,
+            // Clips the oversized image to the crop. Without it the cropped-away table
+            // and stamps painted into the letterbox bars; the clip moves with the
+            // pan/zoom transform, so zooming out never reveals them.
+            overflow: 'hidden',
             transform: [{ translateX: sv.tx }, { translateY: sv.ty }, { scale: sv.scale }],
           }}
         >
-          <Image source={{ uri: imageUrl }} style={StyleSheet.absoluteFill} resizeMode="stretch" />
+          <Image source={{ uri: imageUrl }} style={cropImageStyle(box, fit.cw, fit.ch)} resizeMode="stretch" />
           <PlotLayer
             plots={plots}
             cw={fit.cw}
@@ -273,6 +300,7 @@ export default function PlotMapCanvas({
             selectedId={selectedId}
             myPendingIds={myPendingIds}
             ownerSide={ownerSide}
+            flaggedIds={flaggedIds}
           />
         </Animated.View>
       ) : null}

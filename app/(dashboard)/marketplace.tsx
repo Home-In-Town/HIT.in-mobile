@@ -13,6 +13,7 @@ import { PageBackdrop, PhotoHeader, OrangeFill, GradientCircle } from '../../src
 import PropertyCoverPlaceholder from '../../src/components/PropertyCoverPlaceholder';
 import { marketplaceApi, MarketplaceListing, projectsApi, projectsApiExtended, Project } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
+import { can } from '../../src/lib/permissions';
 import { useToast } from '../../src/components/Toast';
 import { SkeletonCard } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';
@@ -505,7 +506,7 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
   // buyer and a flat buyer browse different things (plot size vs BHK).
   const [familyFilter, setFamilyFilter] = useState<'all' | 'plots' | 'residential'>('all');
 
-  const canCreate = ['admin', 'builder', 'captain'].includes(user?.role ?? '');
+  const canCreate = can(user, 'listing.create');
 
   const load = useCallback(async () => {
     try {
