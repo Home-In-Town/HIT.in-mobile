@@ -96,7 +96,56 @@ export function computeViewport(
     Math.min(1, u[2] + mx), Math.min(1, u[3] + my),
   ];
   return area(box) >= 0.95 ? ([...FULL_BOX] as Box) : box;
-}const isFull = (b: Box) => b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 1;
+}
+// Drawing mask. A rectangle cannot separate the plots from the table on sheets where
+// the two overlap in y (real sheet: plots reach y 0.505, the table starts at 0.425), so
+// inside the crop the image is shown only near a shape polygon; the rest is painted with
+// the canvas background. Dilation keeps plot borders and road labels from being cut.
+export const MASK_DILATE_PLOT = 0.0125; // plot / cp, share of image width
+export const MASK_DILATE_OTHER = 0.005; // road / open / other: a road ending at the table must not pull its header in
+const MASK_KINDS: PlotKind[] = ['plot', 'cp', 'road', 'open', 'other'];
+
+/** Polygons that make up the visible drawing, each with its own dilation (share of image width). */
+export function maskShapes<T extends { kind: PlotKind; poly: number[][] }>(plots: ReadonlyArray<T> | null | undefined): Array<{ poly: number[][]; dilate: number }> {
+  const out: Array<{ poly: number[][]; dilate: number }> = [];
+  for (const p of plots ?? []) {
+    if (!p || !MASK_KINDS.includes(p.kind) || !Array.isArray(p.poly) || p.poly.length < 3) continue;
+    const bb = bbOf(p.poly);
+    if (!bb) continue;
+    if (p.kind !== 'plot' && (bb[2] - bb[0]) * (bb[3] - bb[1]) > MAX_NON_PLOT_COVER) continue;
+    out.push({ poly: p.poly, dilate: p.kind === 'plot' || p.kind === 'cp' ? MASK_DILATE_PLOT : MASK_DILATE_OTHER });
+  }
+  return out;
+}
+
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax; const dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/** True when the normalised point (x, y) of the full image is shown by the mask (inside a polygon or within its dilation). */
+export function insideMask(
+  shapes: ReadonlyArray<{ poly: number[][]; dilate: number }>,
+  x: number, y: number, imageW: number, imageH: number,
+): boolean {
+  const px = x * imageW; const py = y * imageH;
+  for (const sh of shapes) {
+    const pts = sh.poly.map(([a, b]) => [a * imageW, b * imageH]);
+    let inside = false;
+    let near = Infinity;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i]; const [xj, yj] = pts[j];
+      if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+      near = Math.min(near, segDist(px, py, xj, yj, xi, yi));
+    }
+    if (inside || near <= sh.dilate * imageW) return true;
+  }
+  return false;
+}
+
+const isFull = (b: Box) => b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 1;
 
 /** Plots re-expressed in the crop's own 0..1 space. Ids and payload data are untouched. */
 export function cropPlots<T extends { poly: number[][]; labelAt?: number[] }>(plots: T[], box: Box): T[] {

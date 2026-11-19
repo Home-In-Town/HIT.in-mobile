@@ -15,7 +15,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Svg, { Defs, Path, Pattern, Polygon, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, Mask, Path, Pattern, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { Maximize, Minus, Plus } from '../../icons';
 import { colors, radius, unitColors } from '../../theme';
 import { hitTest } from '../../lib/plotMap';
@@ -32,7 +32,7 @@ import {
   type Transform,
 } from '../../lib/plotMapTransform';
 import { panClearOfCard } from '../../lib/plotMapCard';
-import { cropAspect, cropImageStyle, cropPlots, FULL_BOX, type Box } from '../../lib/plotMapViewport';
+import { cropAspect, cropImageStyle, cropPlots, FULL_BOX, maskShapes, type Box } from '../../lib/plotMapViewport';
 import type { PlotKind, PlotMapPlot } from '../../types/plotmap';
 
 const SLOP_PX = 12;
@@ -68,6 +68,11 @@ type Props = {
   kindsTappable?: PlotKind[];
   /** Px of the map a floating card covers (bottom / right). The selected plot is panned clear of it. */
   cover?: { bottom: number; right: number } | null;
+  /**
+   * Show the whole sheet: no crop and no drawing mask (editor "Poori image dekho", so an
+   * owner can find a plot the detector missed). Default false.
+   */
+  fullImage?: boolean;
 };
 
 function fillFor(p: PlotMapPlot): { fill: string; stroke: string; opacity: number } {
@@ -99,6 +104,34 @@ function bboxPx(p: PlotMapPlot, cw: number, ch: number): { w: number; h: number 
   }
   return { w: (maxX - minX) * cw, h: (maxY - minY) * ch };
 }
+
+// Paints the canvas background over every image pixel that is not near a shape.
+// Previous behaviour: only the rectangle crop existed, and on a sheet whose plots and
+// table overlap in y the top rows of the S.No table stayed visible inside it.
+const DrawingMask = memo(function DrawingMask({ plots, cw, ch, scale }: { plots: PlotMapPlot[]; cw: number; ch: number; scale: number }) {
+  const shapes = useMemo(() => maskShapes(plots), [plots]);
+  if (shapes.length === 0) return null;
+  return (
+    <Svg width={cw} height={ch} viewBox={`0 0 ${cw} ${ch}`} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Defs>
+        <Mask id="drawing" x="0" y="0" width={cw} height={ch} maskUnits="userSpaceOnUse">
+          <Rect x={0} y={0} width={cw} height={ch} fill="white" />
+          {shapes.map((sh, i) => (
+            <Polygon
+              key={i}
+              points={sh.poly.map(([x, y]) => `${x * cw},${y * ch}`).join(' ')}
+              fill="black"
+              stroke="black"
+              strokeWidth={2 * sh.dilate * scale}
+              strokeLinejoin="round"
+            />
+          ))}
+        </Mask>
+      </Defs>
+      <Rect x={0} y={0} width={cw} height={ch} fill={colors.cream} mask="url(#drawing)" />
+    </Svg>
+  );
+});
 
 type LayerProps = {
   plots: PlotMapPlot[];
@@ -181,11 +214,11 @@ const PlotLayer = memo(function PlotLayer(props: LayerProps) {
 
 export default function PlotMapCanvas({
   plots: allPlots, imageUrl, imageW, imageH, selectedId, myPendingIds, ownerSide,
-  onSelect, focus, interactive = true, height, viewport = FULL_BOX, flaggedIds, kindsTappable, cover,
+  onSelect, focus, interactive = true, height, viewport = FULL_BOX, flaggedIds, kindsTappable, cover, fullImage = false,
 }: Props) {
   // Compared by value (the four numbers), so a caller that rebuilds an equal array
   // does not reset the user's zoom.
-  const [vx0, vy0, vx1, vy1] = viewport;
+  const [vx0, vy0, vx1, vy1] = fullImage ? FULL_BOX : viewport;
   const box = useMemo<Box>(() => [vx0, vy0, vx1, vy1], [vx0, vy0, vx1, vy1]);
   // Polygons move into the crop's own 0..1 space, so hit-test, labels, focus and
   // the transform maths run unchanged. Ids stay the originals.
@@ -316,6 +349,9 @@ export default function PlotMapCanvas({
               behaviour: the clip sat on the same view that carries the pan/zoom transform. */}
           <View style={s.clip} pointerEvents="none">
           <Image source={{ uri: imageUrl }} style={cropImageStyle(box, fit.cw, fit.ch)} resizeMode="stretch" />
+          {fullImage ? null : (
+            <DrawingMask plots={plots} cw={fit.cw} ch={fit.ch} scale={crop.w > 0 ? (fit.cw / crop.w) * imageW : 1} />
+          )}
           <PlotLayer
             plots={plots}
             cw={fit.cw}

@@ -55,6 +55,7 @@ export default function ReviewPanel({
   const [filter, setFilter] = useState<ReviewFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState<PlotMapFocus | null>(null);
+  const [fullImage, setFullImage] = useState(false);
   const focusSeq = useRef(0);
 
   const sheet = sheets.find((x) => x.idx === activeIdx) ?? sheets[0];
@@ -184,12 +185,25 @@ export default function ReviewPanel({
           onSelect={(id) => (id ? open(id) : setSelectedId(null))}
           focus={focus}
           viewport={vp.current.box}
+          fullImage={fullImage}
           height={260}
         />
       ) : (
         <View style={s.noImage}><Text style={s.warnSmall}>Is sheet ki image nahi dikh sakti.</Text></View>
       )}
 
+      {sheet?.image && !sheetProblem ? (
+        // Owner can look at the whole sheet to find a plot the detector missed; the map
+        // itself shows only the drawing (the mask hides the table and stamps).
+        <Pressable
+          onPress={() => setFullImage((v) => !v)}
+          style={[s.chip, s.fullToggle, fullImage && s.chipOn]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: fullImage }}
+        >
+          <Text style={[s.chipText, fullImage && s.chipTextOn]}>{fullImage ? 'Sirf map dekho' : 'Poori image dekho'}</Text>
+        </Pressable>
+      ) : null}
       <View style={s.chips}>
         {FILTERS.map((f) => (
           <Pressable key={f.key} onPress={() => setFilter(f.key)} style={[s.chip, filter === f.key && s.chipOn]} accessibilityRole="button">
@@ -257,6 +271,7 @@ const s = StyleSheet.create({
     minHeight: 40, paddingHorizontal: 14, borderRadius: radius.full, borderWidth: 1, borderColor: colors.line,
     backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center',
   },
+  fullToggle: { alignSelf: 'flex-start', marginLeft: spacing.md, marginTop: spacing.sm, minHeight: 48, justifyContent: 'center' },
   chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipText: { fontSize: 13, fontWeight: '700', color: colors.ink },
   chipTextOn: { color: colors.white },
