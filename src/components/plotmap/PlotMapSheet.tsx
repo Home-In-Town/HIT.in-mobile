@@ -1,4 +1,11 @@
-// PlotMapSheet: bottom sheet for one tapped plot on the booking map.
+// PlotMapSheet: floating info card for one tapped plot on the booking map.
+//
+// Previous behaviour: a Modal bottom sheet with a dark full-screen backdrop, so the whole
+// map was greyed and blocked until the sheet was closed. Now it is an absolutely
+// positioned card with no backdrop: the map under it stays pannable and tappable (a tap
+// on another plot updates the card, a tap on empty map closes it). Docked at the bottom,
+// or at the bottom right on wide screens. Owner-side lists and the editor's plot edit
+// sheet are separate components and unchanged.
 //
 // What it shows depends on who is looking (addendum 7 and fixture bookButtonCases):
 //   public / broker : number, area, Available or "Booked / Sold", and a Book /
@@ -10,7 +17,7 @@
 // Plain StyleSheet with theme tokens (no NativeWind).
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Phone, X } from '../../icons';
@@ -29,6 +36,7 @@ import {
   PlotMapError,
   releasePlot,
 } from '../../lib/plotMapApi';
+import { isWideCard, WIDE_CARD_W } from '../../lib/plotMapCard';
 import type { PlotMapPlot } from '../../types/plotmap';
 
 type Props = {
@@ -42,6 +50,8 @@ type Props = {
   onReviewRequests: (plotId: string) => void;
   /** Name of the sheet the plot is on. Passed only for a multi-sheet layout, so a single-sheet panel is unchanged. */
   sheetName?: string | null;
+  /** Reports how much of the map the card covers, so the map can pan the plot clear of it. */
+  onCover?: (c: { bottom: number; right: number }) => void;
 };
 
 const NOTE_MAX = 300;
@@ -60,9 +70,11 @@ function areaText(p: PlotMapPlot): string | null {
 }
 
 export default function PlotMapSheet({
-  plot, projectId, ctx, onClose, onRefresh, onLogin, onReviewRequests, sheetName,
+  plot, projectId, ctx, onClose, onRefresh, onLogin, onReviewRequests, sheetName, onCover,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const wide = isWideCard(winW);
   const act = bookingAction(plot, ctx);
   const isPlot = plot.kind === 'plot';
   const [busy, setBusy] = useState(false);
@@ -142,9 +154,11 @@ export default function PlotMapSheet({
   const booking = ctx.ownerSide ? plot.booking : null;
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+    <View
+      style={[s.sheet, wide ? { right: spacing.md, width: WIDE_CARD_W } : { left: spacing.sm, right: spacing.sm }, { bottom: insets.bottom + spacing.sm, maxHeight: winH * 0.6 }]}
+      onLayout={(e) => onCover?.({ bottom: wide ? 0 : e.nativeEvent.layout.height + insets.bottom + spacing.sm, right: wide ? WIDE_CARD_W + spacing.md : 0 })}
+    >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
         <View style={s.headRow}>
           <View style={{ flex: 1 }}>
             <Text style={s.title}>
@@ -251,23 +265,24 @@ export default function PlotMapSheet({
             ) : null}
           </View>
         )}
-      </View>
-    </Modal>
+      </ScrollView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(23,35,58,0.35)' },
   sheet: {
-    backgroundColor: colors.white, borderTopLeftRadius: radius['2xl'], borderTopRightRadius: radius['2xl'],
-    paddingHorizontal: spacing.xl, paddingTop: spacing.xl, borderWidth: 1, borderColor: colors.line, gap: spacing.md,
+    position: 'absolute', backgroundColor: colors.white, borderRadius: radius.xl,
+    borderWidth: 1, borderColor: colors.line, elevation: 8,
+    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 2 },
   },
+  body: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.md },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  title: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  title: { fontSize: 20, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 14, color: colors.muted2, marginTop: 2 },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.full, borderWidth: 1 },
   pillText: { fontSize: 12.5, fontWeight: '800' },
-  closeBtn: { padding: 4 },
+  closeBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.sm },
   hint: { fontSize: 13.5, color: colors.muted2 },
   error: { fontSize: 13.5, color: colors.redText, backgroundColor: colors.redBg, borderRadius: radius.md, padding: spacing.md },
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: spacing.md, backgroundColor: colors.white },

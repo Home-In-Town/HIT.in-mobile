@@ -31,6 +31,7 @@ import {
   type Fit,
   type Transform,
 } from '../../lib/plotMapTransform';
+import { panClearOfCard } from '../../lib/plotMapCard';
 import { cropAspect, cropImageStyle, cropPlots, FULL_BOX, type Box } from '../../lib/plotMapViewport';
 import type { PlotKind, PlotMapPlot } from '../../types/plotmap';
 
@@ -65,6 +66,8 @@ type Props = {
   flaggedIds?: ReadonlySet<string>;
   /** Kinds a tap can select; default plots only (roads/other were tappable before). */
   kindsTappable?: PlotKind[];
+  /** Px of the map a floating card covers (bottom / right). The selected plot is panned clear of it. */
+  cover?: { bottom: number; right: number } | null;
 };
 
 function fillFor(p: PlotMapPlot): { fill: string; stroke: string; opacity: number } {
@@ -178,7 +181,7 @@ const PlotLayer = memo(function PlotLayer(props: LayerProps) {
 
 export default function PlotMapCanvas({
   plots: allPlots, imageUrl, imageW, imageH, selectedId, myPendingIds, ownerSide,
-  onSelect, focus, interactive = true, height, viewport = FULL_BOX, flaggedIds, kindsTappable,
+  onSelect, focus, interactive = true, height, viewport = FULL_BOX, flaggedIds, kindsTappable, cover,
 }: Props) {
   // Compared by value (the four numbers), so a caller that rebuilds an equal array
   // does not reset the user's zoom.
@@ -228,6 +231,24 @@ export default function PlotMapCanvas({
     apply(centerOn(nx, ny, 3, sizeRef.current.w, sizeRef.current.h, fitRef.current));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.nonce, fit.cw]);
+
+  // Selected plot under the floating card: pan it into the free area above (or beside) it.
+  // Previous behaviour: the card was a modal, so a plot behind it was simply hidden.
+  useEffect(() => {
+    if (!selectedId || !cover || (cover.bottom <= 0 && cover.right <= 0) || !(fit.cw > 0)) return;
+    const p = plotsRef.current.find((x) => x.id === selectedId);
+    if (!p || !p.poly || p.poly.length < 3) return;
+    const c = tf.current; const f = fitRef.current; const sz = sizeRef.current;
+    let l = Infinity; let t = Infinity; let r = -Infinity; let b = -Infinity;
+    for (const [x, y] of p.poly) {
+      const sx = f.ox + f.cw / 2 + c.tx + c.scale * (x * f.cw - f.cw / 2);
+      const sy = f.oy + f.ch / 2 + c.ty + c.scale * (y * f.ch - f.ch / 2);
+      if (sx < l) l = sx; if (sx > r) r = sx; if (sy < t) t = sy; if (sy > b) b = sy;
+    }
+    const d = panClearOfCard({ left: l, top: t, right: r, bottom: b }, { w: sz.w, h: sz.h }, cover);
+    if (d.dx !== 0 || d.dy !== 0) apply({ scale: c.scale, tx: c.tx + d.dx, ty: c.ty + d.dy });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, cover?.bottom, cover?.right, fit.cw]);
 
   const gesture = useMemo(() => {
     let lastX = 0; let lastY = 0; let pinchStart = 1;
@@ -291,6 +312,9 @@ export default function PlotMapCanvas({
             transform: [{ translateX: sv.tx }, { translateY: sv.ty }, { scale: sv.scale }],
           }}
         >
+          {/* Dedicated clip: a plain, untransformed box exactly the crop's size. Previous
+              behaviour: the clip sat on the same view that carries the pan/zoom transform. */}
+          <View style={s.clip} pointerEvents="none">
           <Image source={{ uri: imageUrl }} style={cropImageStyle(box, fit.cw, fit.ch)} resizeMode="stretch" />
           <PlotLayer
             plots={plots}
@@ -302,6 +326,7 @@ export default function PlotMapCanvas({
             ownerSide={ownerSide}
             flaggedIds={flaggedIds}
           />
+          </View>
         </Animated.View>
       ) : null}
     </View>
@@ -329,6 +354,7 @@ export default function PlotMapCanvas({
 
 const s = StyleSheet.create({
   flex: { flex: 1 },
+  clip: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   viewport: { backgroundColor: colors.cream, overflow: 'hidden', width: '100%' },
   zoomCol: { position: 'absolute', right: 10, top: 10, gap: 8 },
   zoomBtn: {

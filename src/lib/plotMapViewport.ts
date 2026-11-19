@@ -15,6 +15,7 @@ const MARGIN = 0.04;
 // A non-plot polygon whose bbox covers more than this share of the sheet would
 // defeat the crop (an "other" region spanning the page), so it is ignored.
 const MAX_NON_PLOT_COVER = 0.85;
+const ROAD_REACH = 0.08;
 const CROP_KINDS: PlotKind[] = ['plot', 'cp', 'road', 'open', 'other'];
 
 type Geo = { kind: PlotKind; poly: number[][]; labelAt?: number[] };
@@ -28,6 +29,30 @@ export function isValidBox(b: unknown): b is Box {
   return box[2] > box[0] && box[3] > box[1] && area(box) >= MIN_AREA;
 }
 
+type Bb = [number, number, number, number];
+const bbOf = (poly: number[][]): Bb | null => {
+  const pts = (Array.isArray(poly) ? poly : []).filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  if (pts.length === 0) return null;
+  let a0 = Infinity; let b0 = Infinity; let a1 = -Infinity; let b1 = -Infinity;
+  for (const [x, y] of pts) {
+    if (x < a0) a0 = x; if (x > a1) a1 = x;
+    if (y < b0) b0 = y; if (y > b1) b1 = y;
+  }
+  return [a0, b0, a1, b1];
+};
+const union = (u: Bb | null, b: Bb): Bb => (u ? [Math.min(u[0], b[0]), Math.min(u[1], b[1]), Math.max(u[2], b[2]), Math.max(u[3], b[3])] : [...b] as Bb);
+const touches = (a: Bb, b: Bb) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+const clipTo = (b: Bb, c: Bb): Bb | null => {
+  const r: Bb = [Math.max(b[0], c[0]), Math.max(b[1], c[1]), Math.min(b[2], c[2]), Math.min(b[3], c[3])];
+  return r[2] > r[0] && r[3] > r[1] ? r : null;
+};
+
+/**
+ * Crop box of the drawing. Order: valid backend box, else the bbox of plot + cp
+ * polygons; roads/open areas count only inside that bbox grown by ROAD_REACH (a road
+ * that runs to the sheet edge, like the 40' road, used to drag the box up to the
+ * address block); `other` shapes count only if they touch the result so far.
+ */
 export function computeViewport(
   sheetPlots: ReadonlyArray<Pick<Geo, 'kind' | 'poly'>> | null | undefined,
   sheetViewport?: unknown,
@@ -35,33 +60,43 @@ export function computeViewport(
 ): Box {
   if (isValidBox(sheetViewport)) return [...sheetViewport] as Box;
   if (isValidBox(payloadViewport)) return [...payloadViewport] as Box;
-
-  let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
-  for (const p of sheetPlots ?? []) {
-    if (!p || !CROP_KINDS.includes(p.kind) || !Array.isArray(p.poly)) continue;
-    const pts = p.poly.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
-    if (pts.length === 0) continue;
-    let a0 = Infinity; let b0 = Infinity; let a1 = -Infinity; let b1 = -Infinity;
-    for (const [x, y] of pts) {
-      if (x < a0) a0 = x; if (x > a1) a1 = x;
-      if (y < b0) b0 = y; if (y > b1) b1 = y;
+  const items = (sheetPlots ?? [])
+    .filter((p) => p && CROP_KINDS.includes(p.kind))
+    .map((p) => ({ kind: p.kind, bb: bbOf(p.poly) }))
+    .filter((p): p is { kind: PlotKind; bb: Bb } => !!p.bb)
+    // A non-plot polygon spanning the sheet would defeat the crop.
+    .filter((p) => p.kind === 'plot' || (p.bb[2] - p.bb[0]) * (p.bb[3] - p.bb[1]) <= MAX_NON_PLOT_COVER);
+  let anchor: Bb | null = null;
+  for (const p of items) if (p.kind === 'plot' || p.kind === 'cp') anchor = union(anchor, p.bb);
+  let u: Bb | null = anchor;
+  if (anchor) {
+    const rx = (anchor[2] - anchor[0]) * ROAD_REACH;
+    const ry = (anchor[3] - anchor[1]) * ROAD_REACH;
+    const reach: Bb = [anchor[0] - rx, anchor[1] - ry, anchor[2] + rx, anchor[3] + ry];
+    for (const p of items) {
+      if (p.kind !== 'road' && p.kind !== 'open') continue;
+      const c = clipTo(p.bb, reach);
+      if (c) u = union(u, c);
     }
-    if (p.kind !== 'plot' && (a1 - a0) * (b1 - b0) > MAX_NON_PLOT_COVER) continue;
-    if (a0 < x0) x0 = a0; if (b0 < y0) y0 = b0;
-    if (a1 > x1) x1 = a1; if (b1 > y1) y1 = b1;
+    const base = u as Bb;
+    for (const p of items) {
+      if (p.kind !== 'other' || !touches(p.bb, base)) continue;
+      const c = clipTo(p.bb, reach);
+      if (c) u = union(u, c);
+    }
+  } else {
+    // No plots or cp (odd data): fall back to everything there is.
+    for (const p of items) u = union(u, p.bb);
   }
-  if (!(x1 > x0) || !(y1 > y0)) return [...FULL_BOX] as Box;
-
-  const mx = (x1 - x0) * MARGIN;
-  const my = (y1 - y0) * MARGIN;
+  if (!u || !(u[2] > u[0]) || !(u[3] > u[1])) return [...FULL_BOX] as Box;
+  const mx = (u[2] - u[0]) * MARGIN;
+  const my = (u[3] - u[1]) * MARGIN;
   const box: Box = [
-    Math.max(0, x0 - mx), Math.max(0, y0 - my),
-    Math.min(1, x1 + mx), Math.min(1, y1 + my),
+    Math.max(0, u[0] - mx), Math.max(0, u[1] - my),
+    Math.min(1, u[2] + mx), Math.min(1, u[3] + my),
   ];
   return area(box) >= 0.95 ? ([...FULL_BOX] as Box) : box;
-}
-
-const isFull = (b: Box) => b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 1;
+}const isFull = (b: Box) => b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 1;
 
 /** Plots re-expressed in the crop's own 0..1 space. Ids and payload data are untouched. */
 export function cropPlots<T extends { poly: number[][]; labelAt?: number[] }>(plots: T[], box: Box): T[] {

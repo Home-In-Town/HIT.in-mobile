@@ -48,6 +48,7 @@ import {
 import { connectPlotMapSocket } from '../../src/lib/plotMapSocket';
 import { getSocket } from '../../src/lib/socket';
 import { plotLayoutUrl } from '../../src/lib/plotLayout';
+import { pickSelection } from '../../src/lib/plotMapCard';
 import { computeViewport, frozenViewport } from '../../src/lib/plotMapViewport';
 import { fetchPublicProjectsRaw } from '../../src/lib/api';
 import type { PlotMapPayload, PlotMapPlot } from '../../src/types/plotmap';
@@ -89,6 +90,8 @@ export default function PlotMapScreen() {
   const [tab, setTab] = useState<Tab>('map');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Area of the map the floating plot card covers, reported by the card.
+  const [cover, setCover] = useState<{ bottom: number; right: number } | null>(null);
   const [focus, setFocus] = useState<PlotMapFocus | null>(null);
   // Which sheet the map tab draws. Previous behaviour: one image per layout, so
   // there was nothing to choose. A single-sheet layout never changes this.
@@ -272,8 +275,10 @@ export default function PlotMapScreen() {
   }, [plots]);
 
   function pickPlot(id: string | null) {
-    setSelectedId(id);
-    setSheetOpen(!!id);
+    const sel = pickSelection(id);
+    setSelectedId(sel.selectedId);
+    setSheetOpen(sel.open);
+    if (!sel.open) setCover(null);
   }
 
   function pickSheet(idx: number) {
@@ -385,6 +390,7 @@ export default function PlotMapScreen() {
             ownerSide={ownerSide}
             onSelect={pickPlot}
             focus={focus}
+            cover={sheetOpen && selected ? cover : null}
           />
         </View>
       ) : null}
@@ -442,7 +448,7 @@ export default function PlotMapScreen() {
         <MyRequestsList projectId={projectId} reloadKey={mineReload} onChanged={() => load(true)} onOpenPlot={openPlot} />
       ) : null}
 
-      {sheetOpen && selected ? (
+      {sheetOpen && selected && tab === 'map' ? (
         <PlotMapSheet
           plot={selected}
           projectId={projectId}
@@ -452,6 +458,7 @@ export default function PlotMapScreen() {
           onLogin={() => { setSheetOpen(false); router.push('/login'); }}
           onReviewRequests={(id) => { setRequestPlotId(id); setTab('requests'); }}
           sheetName={multiSheet ? sheetName(selected.sheet) : null}
+          onCover={setCover}
         />
       ) : null}
     </View>

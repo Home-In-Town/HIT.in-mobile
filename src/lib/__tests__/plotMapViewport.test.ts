@@ -1,4 +1,4 @@
-﻿import {
+import {
   computeViewport, cropAspect, cropImageStyle, cropPlots, frozenViewport, isValidBox, viewportEquals,
   type Box,
 } from '../plotMapViewport';
@@ -24,17 +24,24 @@ describe('computeViewport', () => {
     expect(b[0]).toBeCloseTo(0.2 - 0.2 * 0.04);
     expect(b[3]).toBeCloseTo(0.4 + 0.2 * 0.04);
   });
-  it('bbox of plot|cp|road|open|other with a 4% margin, clamped', () => {
-    const b = computeViewport([
-      plot('plot', 0.1, 0.1, 0.2, 0.2), plot('cp', 0.3, 0.1, 0.4, 0.2), plot('road', 0.1, 0.3, 0.4, 0.4),
-      plot('open', 0.5, 0.1, 0.6, 0.2), plot('other', 0.6, 0.3, 0.7, 0.4),
-    ]);
-    expect(b[0]).toBeCloseTo(0.1 - 0.6 * 0.04);
-    expect(b[2]).toBeCloseTo(0.7 + 0.6 * 0.04);
-    expect(b[1]).toBeCloseTo(0.1 - 0.3 * 0.04);
+  it('bbox of plot+cp, with a 4% margin, clamped', () => {
+    const b = computeViewport([plot('plot', 0.1, 0.1, 0.2, 0.2), plot('cp', 0.3, 0.1, 0.4, 0.2)]);
+    expect(b[0]).toBeCloseTo(0.1 - 0.3 * 0.04);
+    expect(b[2]).toBeCloseTo(0.4 + 0.3 * 0.04);
+    expect(b[1]).toBeCloseTo(0.1 - 0.1 * 0.04);
     expect(computeViewport([plot('plot', 0, 0, 0.5, 0.5)])[0]).toBe(0);
   });
-  it('skips a non-plot polygon that covers more than 85% of the sheet', () => {
+  it('clips a road that runs far past the plots to the plot bbox + 8%', () => {
+    // plots 0.2..0.4 square; the road runs from the plots to the sheet top edge.
+    const b = computeViewport([plot('plot', 0.2, 0.4, 0.4, 0.6), plot('road', 0.45, 0, 0.5, 0.5)]);
+    expect(b[1]).toBeGreaterThan(0.4 - 0.2 * 0.08 - 0.2 * 0.04 - 1e-9);
+  });
+  it('counts a road inside the reach, and `other` only when it touches', () => {
+    const near = computeViewport([plot('plot', 0.2, 0.2, 0.4, 0.4), plot('road', 0.4, 0.2, 0.42, 0.4), plot('other', 0.41, 0.3, 0.44, 0.35)]);
+    expect(near[2]).toBeGreaterThan(0.41); // the road's clipped edge plus margin, past the plots' 0.4
+    const far = computeViewport([plot('plot', 0.2, 0.2, 0.4, 0.4), plot('other', 0.7, 0.7, 0.8, 0.8)]);
+    expect(far[2]).toBeLessThan(0.5);
+  });  it('skips a non-plot polygon that covers more than 85% of the sheet', () => {
     const b = computeViewport([plot('plot', 0.2, 0.2, 0.4, 0.4), plot('other', 0, 0, 1, 1)]);
     expect(b[2]).toBeLessThan(0.5);
   });
