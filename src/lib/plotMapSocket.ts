@@ -12,14 +12,31 @@ import { io, Socket } from 'socket.io-client';
 import { API_URL } from './api';
 import type { PlotMapStatusEvent } from '../types/plotmap';
 
+const DEFAULT_API_URL = 'https://sales-website-backend-624770114041.asia-south1.run.app/api';
+
+/**
+ * Socket.IO origin (scheme + host, no /api path).
+ *
+ * Previous behaviour: `new URL(API_URL).origin` with a `.replace` fallback, all
+ * run from the Plot Map's mount effect. In the Hermes release bundle (vc19) this
+ * threw "undefined is not a function" at socketOrigin, nothing caught it, and the
+ * error boundary replaced the whole map. React Native's URL polyfill is partial
+ * (`origin` is not reliably implemented) and the fallback assumed API_URL was a
+ * string. Now it is plain string work with no URL class, and every input is
+ * type-checked, so it always returns a string.
+ */
+export function deriveSocketOrigin(socketUrl?: unknown, apiUrl?: unknown): string {
+  const clean = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+  const explicit = clean(socketUrl);
+  if (explicit) return explicit.replace(/\/+$/, '');
+  const api = clean(apiUrl) || DEFAULT_API_URL;
+  const m = /^(https?:\/\/[^/?#]+)/i.exec(api);
+  return m ? m[1] : DEFAULT_API_URL.replace(/\/api\/?$/, '');
+}
+
 function socketOrigin(): string {
-  const extra = (Constants.expoConfig?.extra ?? {}) as { socketUrl?: string | null };
-  if (extra.socketUrl) return extra.socketUrl.replace(/\/+$/, '');
-  try {
-    return new URL(API_URL).origin;
-  } catch {
-    return API_URL.replace(/\/api\/?$/, '');
-  }
+  const extra = (((Constants as any)?.expoConfig?.extra) ?? {}) as { socketUrl?: unknown };
+  return deriveSocketOrigin(extra.socketUrl, API_URL);
 }
 
 export type PlotMapSocketHandlers = {
@@ -29,8 +46,22 @@ export type PlotMapSocketHandlers = {
   onDown?: () => void;
 };
 
-/** Returns a disposer. Failures are silent: polling alone is sufficient (addendum 8.1 rule 4). */
+/**
+ * Returns a disposer. Failures are silent: polling alone is sufficient (addendum 8.1 rule 4).
+ * A socket problem must never take the map down (the vc19 crash): any throw while
+ * connecting degrades to polling only and returns a no-op disposer.
+ */
 export function connectPlotMapSocket(slug: string, h: PlotMapSocketHandlers): () => void {
+  try {
+    return connectUnsafe(slug, h);
+  } catch (e) {
+    console.warn('[plotmap] live updates unavailable, polling only', e);
+    try { h.onDown?.(); } catch { /* ignore */ }
+    return () => {};
+  }
+}
+
+function connectUnsafe(slug: string, h: PlotMapSocketHandlers): () => void {
   const sock: Socket = io(`${socketOrigin()}/public-layout`, {
     path: '/socket.io',
     transports: ['websocket', 'polling'],
@@ -47,7 +78,9 @@ export function connectPlotMapSocket(slug: string, h: PlotMapSocketHandlers): ()
   sock.on('connect_error', () => h.onDown?.());
 
   return () => {
-    sock.removeAllListeners();
-    sock.disconnect();
+    try {
+      sock.removeAllListeners();
+      sock.disconnect();
+    } catch { /* already gone */ }
   };
 }

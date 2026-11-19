@@ -20,7 +20,7 @@ import EmptyState from '../../src/components/EmptyState';
 import MenuButton from '../../src/components/MenuButton';
 import { ShareModal } from '../../src/components/ShareActions';
 import ListingCard from '../../src/components/ListingCard';
-import PlotMapEntry from '../../src/components/plotmap/PlotMapEntry';
+import PlotLayoutCard from '../../src/components/plotmap/PlotLayoutCard';
 import { matchCountIds } from '../../src/lib/matchCountIds';
 import { isPlotData } from '../../src/lib/plotSummary';
 import { colors } from '../../src/theme';
@@ -215,10 +215,12 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
               ) : null}
             </View>
 
-            {/* Plot Map entry for a plot project with a live map (plot project AND E1 200,
-               cached per slug). Previous behaviour: a broker browsing the marketplace had
-               no way to reach the map to book a plot. */}
-            <PlotMapEntry
+            {/* Plot Layout card for a plot project with a published map (plot project AND E1 200,
+               cached per slug): cropped drawing, counts and the way into the Plot Map.
+               Previous behaviour: a bare "Plot Map kholo" link, while the hero showed the raw
+               sheet with its S.No/Plot/Area table, so a buyer never saw the layout itself.
+               The card replaces the link; it hides silently when there is no map. */}
+            <PlotLayoutCard
               slug={getSlug(listing)}
               projectId={getProject(listing)?.id || getProject(listing)?._id}
               propertyType={getProject(listing)?.propertyType}
