@@ -91,8 +91,8 @@ android {
         applicationId 'in.homeintown.mobile'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20
-        versionName "1.0.18"
+        versionCode 21
+        versionName "1.0.19"
         // D6: ship ARM only. reactNativeArchitectures (gradle.properties) filters
         // just the CMake-built libs, so the APK still carried x86/x86_64 folders
         // with the prebuilt .so but WITHOUT libexpo-modules-core/librnscreens:
