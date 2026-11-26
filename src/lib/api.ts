@@ -2147,20 +2147,6 @@ export const chatApi = {
     const data = await handleResponse<{ contacts: any[] }>(r);
     return (data.contacts || []).map((c: any) => ({ id: String(c._id || c.id || ''), name: c.name || '', role: c.role || '', phone: c.phone || '' }));
   },
-  // Start (or reopen) a 1:1 chat with a contact from the New chat picker. The
-  // backend route is chatController.qualifyAndConnect and it reads `answers`; an
-  // empty object means "no qualification questions", i.e. just connect. Added back
-  // for the green ChatEmbedded "+ New chat" button; the old `qualify` helper sent
-  // `qualificationData`, which the route never read, and was removed.
-  async startChat(partnerId: string, myId?: string): Promise<ChatSession> {
-    const r = await fetch(`${API_URL}/chat/qualify`, {
-      method: 'POST',
-      headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ partnerId, answers: {} }),
-    });
-    const data = await handleResponse<{ session: any }>(r);
-    return transformChatSession(data.session, myId);
-  },
   // Explicit arrow, not `.map(transformChatSession)`: map's index argument would
   // land in `myId` and read the wrong unread key.
   async getSessions(myId?: string): Promise<ChatSession[]> {

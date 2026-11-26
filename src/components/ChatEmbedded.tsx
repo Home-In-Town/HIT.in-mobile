@@ -10,6 +10,7 @@ import { registerHardwareBack } from '../lib/backGate';
 import { bumpSessionUnread } from '../lib/chatUnread';
 import { ChevronLeft, ChevronRight, Send, MessageSquare, CheckCheck } from '../icons';
 import { chatApi, ChatSession, ChatMessage } from '../lib/api';
+import { startChat } from '../lib/chatStart';
 import { useAuth } from '../lib/authContext';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
@@ -323,7 +324,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
     if (startingId) return;
     setStartingId(partnerId);
     try {
-      const sess = await chatApi.startChat(partnerId, user?.id);
+      const sess = await startChat(partnerId, user?.id);
       setSessions(prev => (prev.some(x => x.id === sess.id) ? prev : [sess, ...prev]));
       setPicking(false);
       openSession(sess);
