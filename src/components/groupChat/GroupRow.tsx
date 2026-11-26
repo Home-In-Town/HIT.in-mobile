@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { colors } from '../../theme';
+import { BadgeCheck } from '../../icons';
 import type { GroupRoom } from '../../lib/api';
 import type { RoomProfile } from '../../lib/groupChat/avatars';
-import { roomDisplayName, roomLines, roomTypeLabel } from '../../lib/groupChat/rooms';
-import { timeStr } from '../../lib/groupChat/formatting';
+import { roomDisplayName, roomLines, roomIsVerified } from '../../lib/groupChat/rooms';
 import RoomAvatar from './RoomAvatar';
 
 // ── Room list row ──
@@ -25,8 +25,12 @@ const GroupRow = React.memo(function GroupRow({ room, joined, joining, onPress, 
   cache: Record<string, RoomProfile>;
 }) {
   const { primary, secondary } = roomLines(room);
-  const typeLabel = roomTypeLabel(room);
+  const verified = roomIsVerified(room);
   const unread = joined ? (room.unreadCount || 0) : 0;
+  // Sponsored flag. The GroupRoom type has no such field yet, so it is read
+  // through a cast: the backend only has to start sending `isSponsored: true`
+  // on a room and the "Sponsored" label below lights up — no further UI change.
+  const sponsored = (room as any).isSponsored === true;
 
   return (
     <Pressable
@@ -34,18 +38,24 @@ const GroupRow = React.memo(function GroupRow({ room, joined, joining, onPress, 
       disabled={!joined}
       style={[s.roomRow, room.isUniversal && s.roomRowPinned]}
     >
-      <View style={[s.roomAvatar, room.isUniversal && { backgroundColor: colors.brand }]}>
-        <RoomAvatar room={room} cache={cache} />
+      <View style={[s.roomAvatar, room.isUniversal && { backgroundColor: GREEN }]}>
+        <RoomAvatar room={room} cache={cache} palette="green" />
       </View>
 
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={s.roomNameRow}>
-          <Text style={[s.roomName, room.isUniversal && { color: colors.brand }]} numberOfLines={1}>
+          <Text style={[s.roomName, room.isUniversal && { color: GREEN }]} numberOfLines={1}>
             {roomDisplayName(room)}
           </Text>
-          {!!typeLabel && (
-            <View style={s.roomTypeChip}>
-              <Text style={s.roomTypeChipText}>{typeLabel}</Text>
+          {/* Verified builders show a verification tick next to the name
+              (bigger than before). Bright green, not the brand green, so it stays distinguishable. */}
+          {verified && (
+            <BadgeCheck size={18} color={colors.green} style={s.verifiedTick} />
+          )}
+          {/* Sponsored groups carry a small "Sponsored" label. */}
+          {sponsored && (
+            <View style={s.sponsoredTag}>
+              <Text style={s.sponsoredText}>Sponsored</Text>
             </View>
           )}
         </View>
@@ -55,14 +65,16 @@ const GroupRow = React.memo(function GroupRow({ room, joined, joining, onPress, 
       </View>
 
       {joined ? (
-        <View style={s.roomTrailing}>
-          <Text style={s.roomTime}>{timeStr(room.lastActivity)}</Text>
-          {unread > 0 && (
+        // The "5d / 6d / 9d" last-activity time was dropped per the UI request;
+        // only the unread-count badge remains in the trailing slot (and nothing
+        // at all when there are no unread messages).
+        unread > 0 ? (
+          <View style={s.roomTrailing}>
             <View style={s.unreadBadge}>
               <Text style={s.unreadBadgeText}>{unread > 99 ? '99+' : unread}</Text>
             </View>
-          )}
-        </View>
+          </View>
+        ) : null
       ) : (
         <Pressable
           onPress={() => onJoin?.(room)}
@@ -72,7 +84,7 @@ const GroupRow = React.memo(function GroupRow({ room, joined, joining, onPress, 
           accessibilityLabel={`Join ${roomDisplayName(room)}`}
         >
           {joining
-            ? <ActivityIndicator size="small" color={colors.brand} />
+            ? <ActivityIndicator size="small" color={GREEN} />
             : <Text style={s.smallJoinText}>Join Group</Text>}
         </Pressable>
       )}
@@ -83,36 +95,41 @@ const GroupRow = React.memo(function GroupRow({ room, joined, joining, onPress, 
 // Kept named `s` so the JSX body above is byte-identical to what it was inside
 // GroupChatEmbedded.tsx. Every one of these keys was measured at exactly one
 // reference, all of them in this component, so none of them are shared.
+// Green theme (matches the Home / Properties page).
+const GREEN = '#1F4D3A';
+const GREEN_SOFT = '#E7F0EA';
+const GREEN_LINE = '#C9DCCF';
+
 const s = StyleSheet.create({
-  // Each group is now its own rounded cream card with a soft warm shadow
-  // (reference re-skin), instead of a flat white row in one long list. The warm
-  // hexes are hardcoded here on purpose — they are the friend's exact card
-  // surface (#FFFBF6 on a #EFE2D2 border) and are lighter than any theme token.
+  // Flat list row — no card box, border or shadow (user request). Rows are
+  // separated by RoomSeparator's hairline instead.
   roomRow: {
-    flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12, marginHorizontal: 12,
-    backgroundColor: '#FFFBF6', borderRadius: 16, borderWidth: 1, borderColor: '#EFE2D2',
-    shadowColor: colors.brandDark, shadowOpacity: 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16, gap: 12,
   },
-  roomRowPinned: { backgroundColor: '#FFF6EC' },
-  // 54px peach avatar circle with a warm border (was 44px brandTint, no border).
-  roomAvatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FBE9D6', borderWidth: 1, borderColor: '#F0D9BE', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  roomRowPinned: { backgroundColor: GREEN_SOFT },
+  // 54px soft-green avatar circle.
+  roomAvatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: GREEN_SOFT, borderWidth: 1, borderColor: GREEN_LINE, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   roomNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   roomName: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  // "Company" tag: peach fill, brand-dark label (was a cool slate chip).
-  roomTypeChip: { flexShrink: 0, backgroundColor: '#FBE9D6', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
-  roomTypeChipText: { fontSize: 10, fontWeight: '700', color: colors.brandDark, letterSpacing: 0.2 },
+  // Verification tick (bright green, distinct from brand green) shown next to a verified builder's name (replaces the
+  // old "Company" chip + "Verified" text; now bigger).
+  verifiedTick: { flexShrink: 0 },
+  // "Sponsored" label pill — a soft green badge next to the name.
+  sponsoredTag: { flexShrink: 0, backgroundColor: GREEN_SOFT, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7 },
+  sponsoredText: { fontSize: 9.5, fontWeight: '800', color: GREEN, letterSpacing: 0.2 },
   roomMeta: { fontSize: 12, color: colors.muted2, marginTop: 2 },
   roomMetaSecondary: { fontSize: 12, fontWeight: '500', color: colors.muted2, marginTop: 1 },
   roomTrailing: { alignItems: 'flex-end', gap: 5 },
-  roomTime: { fontSize: 12, color: colors.muted2 },
-  unreadBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  unreadBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center' },
   unreadBadgeText: { fontSize: 10.5, fontWeight: '700', color: '#fff' },
   // "Join Group": white pill with an orange outline and a dark label (reference),
   // ~40dp tall so it is easy to hit. Was a brandTint fill with a brand label; the
   // white/outline look reads as a clearer call to action on the cream card. The
   // LABEL stays "Join Group" (never "Chat Now") — see the JSX above.
-  smallJoin: { minWidth: 92, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: colors.brand },
-  smallJoinText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  // Boxless "Join Group": green text only, no fill / border (user request).
+  // minHeight keeps a comfortable tap target.
+  smallJoin: { minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  smallJoinText: { fontSize: 14, fontWeight: '800', color: GREEN },
 });
 
 export default GroupRow;

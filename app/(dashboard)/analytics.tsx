@@ -149,10 +149,10 @@ export default function AnalyticsScreen() {
         >
           {/* Aggregate stats */}
           <View style={s.statsRow}>
-            <StatCard label="Visits"  value={totals.visits} icon={<Eye  size={14} color={colors.brand}  />} bg={'#FFFDF9'} accent={colors.brand} />
-            <StatCard label="Leads"   value={totals.leads}  icon={<Users size={14} color={'#C25A0C'} />} bg={'#FFFDF9'} accent={'#C25A0C'} />
-            <StatCard label="Calls"   value={totals.calls}  icon={<Phone size={14} color={colors.green}  />} bg={'#FFFDF9'} accent={colors.green} />
-            <StatCard label="WA"      value={totals.wa}     icon={<MessageSquare size={14} color={'#B9803F'} />} bg={'#FFFDF9'} accent={'#B9803F'} />
+            <StatCard label="Visits"  value={totals.visits} icon={<Eye  size={14} color={colors.brand}  />} bg={'#FFFFFF'} accent={colors.brand} />
+            <StatCard label="Leads"   value={totals.leads}  icon={<Users size={14} color={'#173D2E'} />} bg={'#FFFFFF'} accent={'#173D2E'} />
+            <StatCard label="Calls"   value={totals.calls}  icon={<Phone size={14} color={colors.green}  />} bg={'#FFFFFF'} accent={colors.green} />
+            <StatCard label="WA"      value={totals.wa}     icon={<MessageSquare size={14} color={'#2B4A3C'} />} bg={'#FFFFFF'} accent={'#2B4A3C'} />
           </View>
 
           {/* Visits bar chart */}
@@ -170,10 +170,10 @@ export default function AnalyticsScreen() {
           {leadsChart.length > 0 && (
             <View style={s.chartCard}>
               <View style={s.chartHeader}>
-                <TrendingUp size={18} color={'#C25A0C'} />
+                <TrendingUp size={18} color={'#173D2E'} />
                 <Text style={s.chartTitle}>Leads by Project</Text>
               </View>
-              <BarChart data={leadsChart} color={'#F0A35C'} height={110} />
+              <BarChart data={leadsChart} color={'#3A7A5E'} height={110} />
             </View>
           )}
 
@@ -205,8 +205,8 @@ export default function AnalyticsScreen() {
                         <Text style={s.rowStatNum}>{p.totalVisits}</Text>
                       </View>
                       <View style={s.rowStat}>
-                        <Users size={12} color={'#C25A0C'} />
-                        <Text style={[s.rowStatNum, { color: '#C25A0C' }]}>{p.uniqueLeads}</Text>
+                        <Users size={12} color={'#173D2E'} />
+                        <Text style={[s.rowStatNum, { color: '#173D2E' }]}>{p.uniqueLeads}</Text>
                       </View>
                     </View>
                   </Pressable>
@@ -221,14 +221,14 @@ export default function AnalyticsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  root: { flex: 1, backgroundColor: '#EAF8EE' },
   title: { fontSize: 25, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 13.5, color: '#64718C', marginTop: 1 },
   statsRow: { flexDirection: 'row', gap: 8, justifyContent: 'space-between' },
-  chartCard: { backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 4, shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  chartCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 4, shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
   chartHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   chartTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  tableCard: { backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 0, shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  tableCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 0, shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
   tableTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, marginBottom: 10 },
   tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
   tableRowActive: { backgroundColor: colors.brandTint, borderRadius: 8, paddingHorizontal: 6, marginHorizontal: -6 },

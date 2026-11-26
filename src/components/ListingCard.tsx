@@ -104,7 +104,7 @@ export function pricePerSqFt(listing: MarketplaceListing): string | null {
 
 // Warm palette tokens for this compact card. Hardcoded hexes are the friend's
 // exact "cream card" shades (slightly off from theme tokens) — see decision 1a.
-const TAG_BG = '#F7EBDA';
+const TAG_BG = '#E7F0EA';
 const TAG_TEXT = '#6E5B43';
 const NAVY = '#17233A';
 const PHOTO = 66; // square photo edge (compact card, matches the Projects reference)
@@ -113,10 +113,10 @@ const PHOTO = 66; // square photo edge (compact card, matches the Projects refer
 // meaning colours; the neutral fallback uses the cream card surface.
 function statusChip(status: string): { label: string; bg: string; text: string; border: string } | null {
   if (!status) return null;
-  if (status === 'pre-launch') return { label: 'Pre Launch', bg: '#FDE6D3', text: '#B4510A', border: '#F8D2B2' };
+  if (status === 'pre-launch') return { label: 'Pre Launch', bg: '#E7F0EA', text: '#1F4D3A', border: '#C9DCCF' };
   if (status === 'ready-to-move' || status === 'ready') return { label: 'Ready', bg: '#DDF2DF', text: '#2F7A3A', border: '#C4E5C8' };
-  if (status === 'under-construction') return { label: 'Under Construction', bg: '#FFFDF9', text: NAVY, border: '#EADFCF' };
-  return { label: status, bg: '#FFFDF9', text: NAVY, border: '#EADFCF' };
+  if (status === 'under-construction') return { label: 'Under Construction', bg: '#FFFFFF', text: NAVY, border: '#EADFCF' };
+  return { label: status, bg: '#FFFFFF', text: NAVY, border: '#EADFCF' };
 }
 
 /* ── Warm compact listing card shared by Projects and Marketplace ──
@@ -178,7 +178,7 @@ export default function ListingCard({ l, matchCount, onView, onShare, onMenu }: 
             {cover ? (
               <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
             ) : (
-              <PropertyCoverPlaceholder style={StyleSheet.absoluteFill} size={26} />
+              <PropertyCoverPlaceholder style={StyleSheet.absoluteFill} seed={getProjectId(l) || getProjectName(l)} />
             )}
             {/* STD / LISTED / REQ badge */}
             <View style={[mc.badge, { backgroundColor: isStd ? NAVY : isSelling ? '#1F8A5B' : colors.indigo }]}>
@@ -295,11 +295,11 @@ const mc = StyleSheet.create({
   // Decision 1a: the card is now the friend's cream surface on a beige border with
   // a warm shadow (was white on neutral line with a black shadow).
   card: {
-    backgroundColor: '#FFFDF9', borderRadius: 16, borderWidth: 1, borderColor: '#F3E8D8', padding: 10,
-    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F3E8D8', padding: 10,
+    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   top: { flexDirection: 'row', gap: 10 },
-  imgWrap: { width: PHOTO, height: PHOTO, borderRadius: 12, overflow: 'hidden', position: 'relative', backgroundColor: '#EFE2D2' },
+  imgWrap: { width: PHOTO, height: PHOTO, borderRadius: 12, overflow: 'hidden', position: 'relative', backgroundColor: '#ECE5D8' },
   badge: { position: 'absolute', top: 4, left: 4, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5 },
   badgeText: { fontSize: 7.5, fontWeight: '800', color: '#fff', letterSpacing: 0.3 },
   commBadge: { position: 'absolute', bottom: 4, left: 4, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: colors.brand, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5 },
@@ -327,6 +327,6 @@ const mc = StyleSheet.create({
   chipText: { fontSize: 8.5, fontWeight: '600', color: TAG_TEXT },
   bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 'auto', paddingTop: 2 },
   miniActions: { flexDirection: 'row', gap: 6, flexShrink: 0 },
-  miniBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 26, borderRadius: 9, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#EFE3D1', shadowColor: '#B9803F', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  miniBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 26, borderRadius: 9, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EFE3D1', shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   miniText: { fontSize: 9.5, fontWeight: '700', color: NAVY },
 });

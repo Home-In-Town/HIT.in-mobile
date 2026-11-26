@@ -22,31 +22,34 @@ const CardActions = React.memo(function CardActions({ actions, tone }: {
   actions: Array<{ key: string; label: string; icon: CardActionIcon; ghost?: boolean; onPress: () => void }>;
   tone: 'green' | 'brand';
 }) {
+  // Warm theme to match the Lead Match property-card mini pills:
+  //   • solid action  → orange (brand) fill, white label
+  //   • ghost action  → cream pill with a soft border + light shadow, navy label
   const solidBg = tone === 'green' ? colors.greenText : colors.brand;
-  const accent = tone === 'green' ? colors.greenText : colors.brand;
-  const ghostBorder = tone === 'green' ? colors.greenBorder : `${colors.brand}55`;
   const divider = tone === 'green' ? '#DCFCE7' : `${colors.brand}22`;
 
   return (
     <View style={[mbs.cardActions, { borderTopColor: divider }]}>
       {actions.map(action => {
         const Icon = CARD_ACTION_ICON[action.icon];
-        const color = action.ghost ? accent : '#fff';
+        const color = action.ghost ? colors.brand : '#fff';
         return (
           <Pressable
             key={action.key}
             onPress={action.onPress}
             style={[
               mbs.cardActionBtn,
-              action.ghost
-                ? { backgroundColor: colors.white, borderWidth: 1, borderColor: ghostBorder }
-                : { backgroundColor: solidBg },
+              action.ghost ? mbs.ghostPill : { backgroundColor: solidBg },
             ]}
             accessibilityRole="button"
             accessibilityLabel={action.label}
           >
-            <Icon size={12} color={color} />
-            <Text style={[mbs.cardActionText, { color }]} numberOfLines={1} adjustsFontSizeToFit>
+            <Icon size={13} color={color} />
+            <Text
+              style={[mbs.cardActionText, { color: action.ghost ? '#17233A' : '#fff' }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
               {action.label}
             </Text>
           </Pressable>
@@ -80,13 +83,24 @@ const mbs = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 9,
+    gap: 5,
+    paddingVertical: 11,
     paddingHorizontal: 2,
-    borderRadius: 9,
+    borderRadius: 12,
+  },
+  // Cream pill with a soft warm border + light shadow — the Lead Match card look.
+  ghostPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EFE3D1',
+    shadowColor: '#2B4A3C',
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   cardActionText: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '800',
     textAlign: 'center',
   },

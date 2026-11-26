@@ -18,7 +18,6 @@ import {
   Users, Briefcase, Bell, User, Building, LogOut,
   X, Shield, Settings, CreditCard, FileText, ChevronRight, Home,
 } from '../icons';
-import { BottomWave } from './AuthDecor';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
 import { visibleNavItems } from '../lib/navItems';
@@ -131,10 +130,6 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
           { width: DRAWER_W, paddingTop: insets.top, transform: [{ translateX: slideX }] },
         ]}
       >
-        {/* Soft decorative wave at the bottom (reference drawer). Decorative only. */}
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          <BottomWave width={DRAWER_W} />
-        </View>
 
         {/* Brand header */}
         <View style={st.brandHeader}>
@@ -269,7 +264,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 20, paddingVertical: 13,
     marginHorizontal: 0, overflow: 'hidden',
   },
-  navItemActive: { backgroundColor: colors.brandTint },
+  navItemActive: { backgroundColor: '#E7F0EA' },
   navActiveBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.brand },
   navLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.ink },
   navLabelActive: { color: colors.brand, fontWeight: '700' },
@@ -290,7 +285,7 @@ const st = StyleSheet.create({
   // Team — under development popup
   devOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 28 },
   devCard: { width: '100%', maxWidth: 340, backgroundColor: colors.white, borderRadius: 20, padding: 22, alignItems: 'center' },
-  devIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  devIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#E7F0EA', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   devTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, marginBottom: 8 },
   devMsg: { fontSize: 13, color: colors.muted2, textAlign: 'center', lineHeight: 19, marginBottom: 18 },
   devBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 28, alignSelf: 'stretch', alignItems: 'center' },
