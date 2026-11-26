@@ -7,26 +7,29 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, Pressable, StyleSheet, Animated, ScrollView, useWindowDimensions,
+  View, Text, Pressable, StyleSheet, BackHandler, Modal, TextInput, Animated, Easing, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  Menu, Plus, Zap, ShoppingBag, BarChart3, Home, Sparkle,
+  Menu, Plus, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
+  Building2, Target, UserPlus, GraduationCap, Upload,
 } from '../../src/icons';
+import { HG } from '../../src/components/PropertiesHome';
+import AiAssistant from '../../src/components/AiAssistant';
 import {
   crmBridgeApi, CrmAnalytics, analyticsApi,
 } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { can } from '../../src/lib/permissions';
 import { useSidebar } from '../../src/lib/sidebarContext';
-import { colors } from '../../src/theme';
-import { HeaderPhoto } from '../../src/components/AuthDecor';
+import { colors, FLOAT_NAV_HEIGHT } from '../../src/theme';
+import { FloatTopContext, FloatBottomContext } from '../../src/lib/floatChrome';
+import { PageBackdrop } from '../../src/components/AuthDecor';
 // Reused screens rendered as embedded tab content (no duplication).
 import CrmLeadsScreen from './crm-leads';
 import LeadMatchingHub from './lead-matching';
 import PropertyMap from '../../src/components/PropertyMap';
-import AiAssistant from '../../src/components/AiAssistant';
 
 // 'marketplace' is the Project segment. The name is historical — the segment was
 // a marketplace before it became the map — and is kept (decision 4a) because
@@ -36,58 +39,41 @@ import AiAssistant from '../../src/components/AiAssistant';
 // away. It used to render ChatEmbedded, the conversation list, which forced a
 // second tap into the assistant conversation — the user asked for the assistant
 // to open directly.
-type OverviewTab = 'ai' | 'chat' | 'crm' | 'marketplace';
+// 'ai' = Lead Match (AI Lead Matching assistant chat, no sub-row).
+// 'mygroup' = My Group: the same hub opened on its Groups pane, with the
+//   Chats / My Post / Matching action pills shown.
+// 'home' = the Properties landing page (PropertiesHome). It replaced the old
+//   "Lead Match" entry point; the AI assistant ('ai') is now reached from its
+//   "Ask AI" link, and the Project map ('marketplace') from its "Map View" chip.
+type OverviewTab = 'leadmatch' | 'ai' | 'mygroup' | 'chat' | 'crm' | 'marketplace';
 
-// One segment of the Lead Matching / AI / CRM / Project switcher.
-//
-// The segments are separate outlined peach pills inside a horizontal-scroll
-// track (warm reskin). The active one gets a filled peach background + orange
-// outline via an absolutely-positioned layer whose opacity is animated: that
-// keeps the transition smooth while guaranteeing every segment stays exactly the
-// same height and aligned (a scale/translate animation would push the active
-// segment out of its pill).
-function SectionTab({ active, icon, label, badge, onPress }: {
+// One item of the fixed bottom navigation (Home · My Group · CRM).
+function BottomNavItem({ active, icon, label, badge, onPress }: {
   active: boolean;
-  icon: React.ReactNode;
+  icon: (color: string) => React.ReactNode;
   label: string;
   badge?: boolean;
   onPress: () => void;
 }) {
-  const anim = useRef(new Animated.Value(active ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue: active ? 1 : 0,
-      duration: 170,
-      useNativeDriver: true,
-    }).start();
-  }, [active, anim]);
-
+  const color = active ? HG.green : '#5E6661';
   return (
     <Pressable
-      style={s.segment}
+      style={({ pressed }) => [s.navItem, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+      hitSlop={4}
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
+      accessibilityLabel={label}
     >
-      <Animated.View pointerEvents="none" style={[s.segmentFill, { opacity: anim }]} />
-      <View style={s.segmentInner}>
-        <View style={s.segmentIcon}>
-          {icon}
-          {badge && <View style={s.hotDotInline} />}
-        </View>
-        <Text style={[s.segmentLabel, active && s.segmentLabelActive]} numberOfLines={1}>
-          {label}
-        </Text>
+      {/* Icon only (no text label); the label stays as the accessibility name. */}
+      <View style={s.navIconWrap}>
+        {icon(color)}
+        {badge && <View style={s.hotDotInline} />}
       </View>
+      {/* Label under the icon; the active tab is green and bold. */}
+      <Text style={[s.navLabel, { color }, active && { fontWeight: '800' }]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
-}
-
-function greetingText(): string {
-  const h = new Date().getHours();
-  if (h < 12) return 'GOOD MORNING';
-  if (h < 17) return 'GOOD AFTERNOON';
-  return 'GOOD EVENING';
 }
 
 export default function HomeDashboard() {
@@ -95,20 +81,64 @@ export default function HomeDashboard() {
   const router = useRouter();
   const { user } = useAuth();
   const { openSidebar } = useSidebar();
-  const { width: winW } = useWindowDimensions();
 
   const [analytics, setAnalytics] = useState<CrmAnalytics | null>(null);
   const [stats, setStats] = useState({ views: 0, leads: 0 });
   const [loading, setLoading] = useState(true);
   // Active Overview tab — AI Lead Matching is the default view.
-  const [tab, setTab] = useState<OverviewTab>('ai');
+  // Home (Properties) is the default landing tab.
+  // Lead Match is the landing tab (Home was removed).
+  const [tab, setTab] = useState<OverviewTab>('leadmatch');
+  // Tab switch transition: the new tab slides in from the side of the tapped
+  // footer button (right → left when moving right, left → right when moving
+  // left) with a short fade. Native driver, ~220ms.
+  const TAB_ORDER: OverviewTab[] = ['leadmatch', 'mygroup', 'crm', 'marketplace', 'ai', 'chat'];
+  const tabX = useRef(new Animated.Value(0)).current;
+  const tabFade = useRef(new Animated.Value(1)).current;
+  const prevTabRef = useRef<OverviewTab>(tab);
+  useEffect(() => {
+    const prev = prevTabRef.current;
+    prevTabRef.current = tab;
+    if (prev === tab) return;
+    const dir = TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(prev) ? 1 : -1;
+    tabX.setValue(dir * 48);
+    tabFade.setValue(0.35);
+    Animated.parallel([
+      Animated.timing(tabX, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(tabFade, { toValue: 1, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   // True while an AI Lead Matching conversation is active → hide the welcome banner.
-  const [chatActive, setChatActive] = useState(false);
+  const [, setChatActive] = useState(false);
   // Bumped on every "AI Leads" tap so the hub returns to its default landing page.
   const [aiResetKey, setAiResetKey] = useState(0);
+  // Bumped on each Lead Match tap so the hub returns to its landing view.
+  const [leadMatchReset, setLeadMatchReset] = useState(0);
+  // Project to centre the map on when switching to the Project tab via a card's
+  // "View Property" button. Bumped (cleared then set) so the same property can be
+  // re-focused on a second tap.
+  const [focusProjectId, setFocusProjectId] = useState<string | null>(null);
+  const viewPropertyOnMap = (projectId: string) => {
+    setFocusProjectId(null);
+    // Next tick so the focus effect sees a fresh value even for the same id.
+    setTimeout(() => setFocusProjectId(projectId || null), 0);
+    setTab('marketplace');
+  };
+  // Other screens (Projects, Marketplace) send the user here with
+  // ?mapProject=<id>&mapNonce=<n> so "View Project" lands on that property in the
+  // map. The nonce makes a second tap on the same property fire again.
+  const { mapProject, mapNonce } = useLocalSearchParams<{ mapProject?: string; mapNonce?: string }>();
+  useEffect(() => {
+    if (mapProject) viewPropertyOnMap(String(mapProject));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapProject, mapNonce]);
 
   // Agents can also list/upload projects (backend ProjectController.create allows
   // builder/agent/admin/captain), so include 'agent' here to match permissions.
+  // Decided by can() (src/lib/permissions.ts), not an inline role list: the
+  // incoming snapshot hard-coded the four roles, which would drift from the
+  // permission table the rest of the app (and the server) follow.
   const canUpload = can(user, 'lead.upload');
 
   // Two requests, both for the chrome this screen owns: the welcome card's
@@ -143,138 +173,368 @@ export default function HomeDashboard() {
 
   const crmHot = analytics?.hot ?? 0;
 
-  return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+  // Map View and Ask AI are sub-screens of Home: the bottom nav keeps Home
+  // highlighted there, and a small back bar returns to the property list.
 
-      {/* ── Top Navbar ──
-          Warm reskin: faded property photo on the right, Home-icon orange square
-          logo (was a plain 'H' letterbox), brand name + orange tagline, and a
-          larger orange '+ Upload' pill. */}
+  // CRM header search icon toggles the lead search fields.
+  const [crmSearch, setCrmSearch] = useState(false);
+  // My Group header search icon toggles the Groups search field.
+  const [groupSearchOpen, setGroupSearchOpen] = useState(false);
+  // CRM header New Lead / Learn icons drive CrmLeadsScreen via signals.
+  const [crmAddSignal, setCrmAddSignal] = useState(0);
+  const [crmLearnSignal, setCrmLearnSignal] = useState(0);
+  const [crmMode, setCrmMode] = useState<'ai' | 'human' | 'course'>('human');
+  // Lead Match header search (filters the property cards).
+  const [lmSearchOpen, setLmSearchOpen] = useState(false);
+  const [lmQuery, setLmQuery] = useState('');
+  // Ask AI (chat icon) first shows a Buy / Sell / Rent popup; the choice is
+  // handed to the assistant once it is ready.
+  const [showIntentPicker, setShowIntentPicker] = useState(false);
+  const pendingIntentRef = useRef<'buy' | 'sell' | 'rent' | null>(null);
+  const startAi = (intent: 'buy' | 'sell' | 'rent') => {
+    pendingIntentRef.current = intent;
+    setShowIntentPicker(false);
+    setAiResetKey((k) => k + 1);
+    setTab('ai');
+  };
+
+  // Android back on any tab other than Lead Match returns to Lead Match (the
+  // landing tab) instead of leaving the app.
+  useEffect(() => {
+    if (tab === 'leadmatch') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setTab('leadmatch');
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab]);
+  const goUpload = () => router.push('/(dashboard)/add-project' as any);
+  // My Post / Matching triggers + match count published by the Lead Match hub,
+  // shown as boxless header icons next to HomeInTown.
+  const lmActionsRef = useRef<{ post: () => void; matching: () => void } | null>(null);
+  const handleLmActions = useCallback((a: { post: () => void; matching: () => void }) => { lmActionsRef.current = a; }, []);
+  const [lmMatchCount, setLmMatchCount] = useState<number | null>(null);
+  const handleLmMatchCount = useCallback((n: number | null) => setLmMatchCount(n), []);
+  // With an intent (Buy / Sell / Rent buttons, card Chat) the chat opens at once;
+  // without one the Buy / Sell / Rent popup is shown.
+  const startAiRef = useRef(startAi);
+  startAiRef.current = startAi;
+  const openAskAI = useCallback((intent?: 'buy' | 'sell' | 'rent') => {
+    if (intent) startAiRef.current(intent);
+    else setShowIntentPicker(true);
+  }, []);
+  const lmBadge = typeof lmMatchCount === 'number' && lmMatchCount > 0 ? lmMatchCount : 0;
+  // My Group reports when a group chat is open (its composer must stay above
+  // the floating nav).
+  const [groupRoomOpen, setGroupRoomOpen] = useState(false);
+  // Floating header: measured height -> space the content leaves above it.
+  const [headerH, setHeaderH] = useState(58);
+  const floatTop = insets.top + 6 + headerH + 8;
+  // Lead Match / My Group / CRM scroll behind the header (their lists add
+  // floatTop as top padding); other tabs simply start below it.
+  const usesFloatTop = tab === 'leadmatch' || tab === 'mygroup' || tab === 'crm';
+  // The footer is a normal full-width bar now (not floating), so the content
+  // area already ends above it and needs no extra bottom padding.
+  const contentPad = 0;
+  // Lead Match: the footer is a floating translucent pill (like the header) and
+  // hides while the keyboard is up so it never covers the chat box.
+  const floatingFooter = tab === 'leadmatch';
+  const [kbVisible, setKbVisible] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener('keyboardDidShow', () => setKbVisible(true));
+    const b = Keyboard.addListener('keyboardDidHide', () => setKbVisible(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  const floatBottom = floatingFooter && !kbVisible ? 56 + Math.max(insets.bottom, 6) + 4 + 8 : 0;
+
+  return (
+    <View style={s.root}>
+      {/* App-wide mint background behind every tab. */}
+      <PageBackdrop />
+
+      {/* ── Floating header (rounded translucent pill, like the footer) ──
+          Absolutely positioned over the content: on Lead Match / My Group /
+          CRM the lists scroll behind it (they start below it via
+          FloatTopContext); other tabs are pushed below it. Its height is
+          measured so the Lead Match search row is included when open. */}
+      <View
+        pointerEvents="box-none"
+        style={[s.floatHeaderWrap, { top: insets.top + 6 }]}
+        onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setHeaderH((v) => (v === h ? v : h)); }}
+      >
+
+      {/* ── Top Navbar — shown on every tab ── */}
+      {(tab === 'mygroup' || tab === 'crm' || tab === 'chat' || tab === 'ai' || tab === 'leadmatch' || tab === 'marketplace') && (
       <View style={s.navbar}>
-        <HeaderPhoto width={Math.round(winW * 0.6)} height={66} />
         <View style={s.navLeft}>
           <Pressable onPress={openSidebar} hitSlop={8} style={s.menuBtn}>
             <Menu size={24} color={colors.ink} />
           </Pressable>
-          <View style={s.logoBox}><Home size={22} color="#fff" strokeWidth={2.4} /></View>
-          <View>
-            <Text style={s.brandName}>HomeInTown</Text>
-            <Text style={s.brandTagline}>Your Dream Home, Our Priority</Text>
-          </View>
+          <View style={s.logoBox}><Home size={24} color={HG.green} strokeWidth={2.4} /></View>
+          <Text style={s.brandName} numberOfLines={1}>HomeInTown</Text>
         </View>
-        {canUpload && (
-          <Pressable style={s.uploadBtn} onPress={() => router.push('/(dashboard)/add-project' as any)}>
-            <Plus size={16} color="#fff" strokeWidth={2.5} />
-            <Text style={s.uploadText}>Upload</Text>
-          </Pressable>
-        )}
+        {/* Header actions: transparent icons with small labels, no boxes. */}
+        {/* (was: Lead Match / My Group / CRM: the header actions sit in one rounded
+            translucent pill — removed, the whole header is the pill now) */}
+        <View style={s.navRight}>
+          {/* Lead Match: My Post · Matching · Search as boxless icons with a
+              tiny label below. Upload moved to the bottom nav "+". */}
+          {tab === 'leadmatch' && (
+            <>
+              <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => lmActionsRef.current?.post()} hitSlop={4} accessibilityRole="button" accessibilityLabel="My Post">
+                <Building2 size={19} color={HG.green} strokeWidth={2.2} />
+                <Text style={s.hdrActText}>My Post</Text>
+              </Pressable>
+              <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => lmActionsRef.current?.matching()} hitSlop={4} accessibilityRole="button" accessibilityLabel={lmBadge ? `Matching, ${lmBadge}` : 'Matching'}>
+                <View>
+                  <Target size={19} color={HG.green} strokeWidth={2.2} />
+                  {!!lmBadge && <View style={s.hdrBadge}><Text style={s.hdrBadgeText}>{lmBadge > 99 ? '99+' : lmBadge}</Text></View>}
+                </View>
+                <Text style={s.hdrActText}>Matching</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
+                onPress={() => { if (lmSearchOpen) setLmQuery(''); setLmSearchOpen((v) => !v); }}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={lmSearchOpen ? 'Close property search' : 'Search properties'}
+              >
+                <Search size={19} color={HG.green} strokeWidth={lmSearchOpen ? 2.8 : 2.2} />
+                <Text style={[s.hdrActText, lmSearchOpen && { textDecorationLine: 'underline' }]}>Search</Text>
+              </Pressable>
+            </>
+          )}
+          {/* CRM only: search icon beside "+", toggles the lead search. */}
+          {/* CRM: New Lead and Learn (icon + small label) before Search. */}
+          {tab === 'crm' && (
+            <>
+              <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => setCrmAddSignal((n) => n + 1)} hitSlop={4} accessibilityRole="button" accessibilityLabel="New lead">
+                <UserPlus size={19} color={HG.green} strokeWidth={2.2} />
+                <Text style={s.hdrActText}>New Lead</Text>
+              </Pressable>
+              <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => setCrmLearnSignal((n) => n + 1)} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: crmMode === 'course' }} accessibilityLabel="Learn about lead qualification">
+                <GraduationCap size={19} color={HG.green} strokeWidth={crmMode === 'course' ? 2.8 : 2.2} />
+                <Text style={[s.hdrActText, crmMode === 'course' && { textDecorationLine: 'underline' }]}>Learn</Text>
+              </Pressable>
+            </>
+          )}
+          {/* CRM search: transparent icon + small label, like its neighbours. */}
+          {tab === 'crm' && (
+            <Pressable
+              style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
+              onPress={() => setCrmSearch((v) => !v)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={crmSearch ? 'Close lead search' : 'Search leads'}
+            >
+              <Search size={19} color={HG.green} strokeWidth={crmSearch ? 2.8 : 2.2} />
+              <Text style={[s.hdrActText, crmSearch && { textDecorationLine: 'underline' }]}>Search</Text>
+            </Pressable>
+          )}
+          {/* Project (map): Lead Upload moved here from the footer. */}
+          {tab === 'marketplace' && canUpload && (
+            <Pressable
+              style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
+              onPress={goUpload}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Lead Upload"
+            >
+              <Upload size={19} color={HG.green} strokeWidth={2.2} />
+              <Text style={s.hdrActText}>Upload</Text>
+            </Pressable>
+          )}
+          {/* My Group: transparent search icon on the right of the header. */}
+          {tab === 'mygroup' && (
+            <Pressable
+              style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
+              onPress={() => setGroupSearchOpen((v) => !v)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={groupSearchOpen ? 'Close group search' : 'Search groups'}
+            >
+              <Search size={19} color={HG.green} strokeWidth={groupSearchOpen ? 2.8 : 2.2} />
+              <Text style={[s.hdrActText, groupSearchOpen && { textDecorationLine: 'underline' }]}>Search</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
+      )}
 
-      {/* ── Welcome Banner (only on AI tab, hidden once a chat is active) ── */}
-      {tab === 'ai' && !chatActive && (
-        <View style={s.welcomeCard}>
-          <View style={s.welcomeGlow} />
-          <View style={s.welcomeInner}>
-            <View>
-              <Text style={s.greeting}>{greetingText()}</Text>
-              <Text style={s.welcomeName}>{user?.name || 'Welcome'}</Text>
-            </View>
-            <View style={s.welcomeStats}>
-              <View style={s.welcomeStat}>
-                <Text style={s.welcomeStatNum}>{loading ? '—' : stats.views}</Text>
-                <Text style={s.welcomeStatLabel}>VIEWS</Text>
-              </View>
-              <View style={s.welcomeStat}>
-                <Text style={s.welcomeStatNum}>{loading ? '—' : stats.leads}</Text>
-                <Text style={s.welcomeStatLabel}>LEADS</Text>
-              </View>
-            </View>
-          </View>
+      {/* Lead Match search field (opened by the header search icon). */}
+      {tab === 'leadmatch' && lmSearchOpen && (
+        <View style={s.lmSearchRow}>
+          <Search size={16} color={HG.muted} />
+          <TextInput
+            value={lmQuery}
+            onChangeText={setLmQuery}
+            placeholder="Search property, area, city, BHK"
+            placeholderTextColor={HG.muted}
+            style={s.lmSearchInput}
+            autoFocus
+            returnKeyType="search"
+          />
+          {!!lmQuery && (
+            <Pressable onPress={() => setLmQuery('')} hitSlop={8} accessibilityLabel="Clear search">
+              <Text style={{ color: HG.muted, fontSize: 18 }}>×</Text>
+            </Pressable>
+          )}
         </View>
       )}
 
-      {/* ── Tab Switcher (always visible): Lead Matching · AI · CRM · Project ──
-          Warm reskin: a horizontal-scroll row of outlined peach pills on a peach
-          track (was one connected brand pill). Icons stay brand-orange and labels
-          navy in both states; the active pill reads via its filled peach fill +
-          orange outline. The "AI" segment renders the HIT AI Assistant chat
-          (AiAssistant) directly. The Project segment keeps its historical 'marketplace'
-          state value. */}
-      <View style={s.tabRow}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={s.tabTrack}
-          contentContainerStyle={s.tabPill}
-          accessibilityRole="tablist"
-        >
-          <SectionTab
-            active={tab === 'ai'}
-            // Always bump the reset signal — tapping "Lead Matching" should land on the
-            // default page whether we're switching to it or already on it.
-            onPress={() => { setTab('ai'); setAiResetKey((k) => k + 1); }}
-            icon={<Zap size={15} color={colors.brand} />}
-            label="Lead Matching"
-          />
-          <SectionTab
-            active={tab === 'chat'}
-            onPress={() => setTab('chat')}
-            icon={<Sparkle size={14} color={colors.brand} fill={colors.brand} />}
-            label="AI"
-          />
-          <SectionTab
-            active={tab === 'crm'}
-            onPress={() => setTab('crm')}
-            icon={<BarChart3 size={15} color={colors.brand} />}
-            label="CRM"
-            badge={crmHot > 0}
-          />
-          <SectionTab
-            active={tab === 'marketplace'}
-            onPress={() => setTab('marketplace')}
-            icon={<ShoppingBag size={15} color={colors.brand} />}
-            label="Project"
-          />
-        </ScrollView>
       </View>
 
+      {/* The Home (All Properties) tab was removed (user request). Map View is
+          now its own bottom-nav tab, so it no longer needs a back bar. */}
+
+      {/* Tab content wrapper: carries the tab-switch slide (see tabX). */}
+      {/* Tabs whose controls sit at the very bottom (Ask AI composer, the map's
+          bottom controls, an open group chat's composer) keep them above the
+          floating pill. List tabs scroll behind it instead (see FLOAT_NAV_SPACE). */}
+      <FloatTopContext.Provider value={usesFloatTop ? floatTop : 0}>
+      <FloatBottomContext.Provider value={floatBottom}>
+      <Animated.View style={{ flex: 1, opacity: tabFade, transform: [{ translateX: tabX }], paddingTop: usesFloatTop ? 0 : floatTop, paddingBottom: contentPad }}>
       {/* ── CRM tab ── */}
       {tab === 'crm' && (
         <View style={{ flex: 1 }}>
-          <CrmLeadsScreen embedded />
+          <CrmLeadsScreen embedded searchVisible={crmSearch} addLeadSignal={crmAddSignal} learnSignal={crmLearnSignal} onModeChange={setCrmMode} />
         </View>
       )}
 
       {/* ── Project tab: full Google-map property view ── */}
       {tab === 'marketplace' && (
         <View style={{ flex: 1 }}>
-          <PropertyMap isAdmin={user?.role === 'admin'} />
+          <PropertyMap isAdmin={user?.role === 'admin'} focusProjectId={focusProjectId} />
         </View>
       )}
 
-      {/* ── AI tab: the HIT AI Assistant chat, opened directly ──
-          Previously this rendered ChatEmbedded, the conversation LIST (Vishal /
-          Test Builder / HIT AI Assistant rows). The user wants tapping "AI" to
-          drop straight into the AI Assistant interface — the slot-filling HIT AI
-          Assistant chat with its own message bubbles and composer — not a list of
-          conversations. So we render AiAssistant, the same assistant component the
-          app already hosts inside the AI Lead Matching room. No props: it manages
-          its own lead-chat session, and its default (hideOwnChrome=false) font
-          sizes are kept as-is per the request. */}
-      {tab === 'chat' && (
-        <View style={{ flex: 1 }}>
-          <AiAssistant />
-        </View>
-      )}
-
-      {/* ── AI Lead Matching tab: the AI Lead Matching hub (banner is now above) ── */}
+      {/* ── Lead Match tab: the AI Lead Matching assistant chat, no sub-row. ── */}
+      {/* Ask AI opens the existing HIT AI Assistant chat directly (its own
+          input bar and controls), not the group landing that needed a second
+          tap. A fresh key per open starts a new conversation. Match-card
+          actions show the property on the existing Project map. */}
       {tab === 'ai' && (
         <View style={{ flex: 1 }}>
-          {/* The actual AI Lead Matching feature (AI Lead Matching / Groups / Chats) */}
-          <View style={{ flex: 1 }}>
-            <LeadMatchingHub embedded onChatActiveChange={setChatActive} resetSignal={aiResetKey} />
-          </View>
+          <AiAssistant
+            key={`ask-ai-${aiResetKey}`}
+            // Jump straight into the flow with the intent picked in the
+            // Buy / Sell / Rent popup.
+            onReady={(api) => {
+              const intent = pendingIntentRef.current;
+              if (!intent) return;
+              pendingIntentRef.current = null;
+              setTimeout(() => api.startWithIntent(intent), 300);
+            }}
+            onViewProject={(projectId) => viewPropertyOnMap(projectId)}
+            onJoinProjectGroup={(projectId) => viewPropertyOnMap(projectId)}
+          />
         </View>
+      )}
+
+
+      {/* ── Lead Match tab (restored): the original AI Lead Matching hub —
+          AI Lead Matching room (buyer requirements via Buy/Sell/Rent starters,
+          auto property matching, match results) with My Post / Matching. Same
+          component and backend APIs as before; nothing duplicated. ── */}
+      {tab === 'leadmatch' && (
+        <View style={{ flex: 1 }}>
+          <LeadMatchingHub
+            key="hub-leadmatch"
+            embedded
+            view="leadmatch"
+            onChatActiveChange={setChatActive}
+            resetSignal={leadMatchReset}
+            feedQuery={lmQuery}
+            onHostActions={handleLmActions}
+            onMatchCount={handleLmMatchCount}
+            onAskAI={openAskAI}
+            onViewPropertyMap={viewPropertyOnMap}
+          />
+        </View>
+      )}
+
+      {/* ── My Group tab: the same hub opened on its Groups pane, with the
+          Chats / My Post / Matching action pills in the sub-row. ── */}
+      {tab === 'mygroup' && (
+        <View style={{ flex: 1 }}>
+          <LeadMatchingHub
+            key="hub-mygroup"
+            embedded
+            view="mygroup"
+            groupSearchOpen={groupSearchOpen}
+            onGroupRoomOpenChange={setGroupRoomOpen}
+            onChatActiveChange={setChatActive}
+            onViewPropertyMap={viewPropertyOnMap}
+          />
+        </View>
+      )}
+
+      </Animated.View>
+      </FloatBottomContext.Provider>
+      </FloatTopContext.Provider>
+
+      {/* ── Buy / Sell / Rent popup (opened by the Ask AI chat icon) ── */}
+      <Modal visible={showIntentPicker} transparent animationType="fade" onRequestClose={() => setShowIntentPicker(false)}>
+        <Pressable style={s.ipOverlay} onPress={() => setShowIntentPicker(false)}>
+          <Pressable style={s.ipCard} onPress={() => {}}>
+            <Text style={s.ipTitle}>What would you like to do?</Text>
+            <Text style={s.ipSub}>HIT AI will guide you step by step.</Text>
+            {([
+              { k: 'buy', label: 'Buy', hint: 'Find a property to buy', Icon: Home },
+              { k: 'sell', label: 'Sell', hint: 'List a property for sale', Icon: Tag },
+              { k: 'rent', label: 'Rent', hint: 'Rent or let out a property', Icon: KeyRound },
+            ] as const).map(({ k, label, hint, Icon }) => (
+              <Pressable key={k} style={({ pressed }) => [s.ipRow, pressed && { opacity: 0.85 }]} onPress={() => startAi(k)}
+                accessibilityRole="button" accessibilityLabel={label}>
+                <View style={s.ipIcon}><Icon size={20} color={HG.green} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.ipLabel}>{label}</Text>
+                  <Text style={s.ipHint}>{hint}</Text>
+                </View>
+              </Pressable>
+            ))}
+            <Pressable onPress={() => setShowIntentPicker(false)} style={s.ipCancel} hitSlop={8}>
+              <Text style={s.ipCancelText}>Cancel</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── Bottom navigation: full-width white bar, icon + label per tab, a
+          round "+" in the middle (same layout as the YouTube footer reference). */}
+      {!(floatingFooter && kbVisible) && (
+      <View
+        pointerEvents={floatingFooter ? 'box-none' : 'auto'}
+        style={floatingFooter ? [s.floatFootWrap, { bottom: Math.max(insets.bottom, 6) + 4 }] : [s.floatNavWrap, { paddingBottom: Math.max(insets.bottom, 4) }]}
+      >
+        <View style={[s.bottomNav, floatingFooter && s.bottomNavPill]} accessibilityRole="tablist">
+          <BottomNavItem
+            active={tab === 'leadmatch'}
+            onPress={() => { setTab('leadmatch'); setLeadMatchReset((k) => k + 1); }}
+            icon={(c) => <Zap size={23} color={c} strokeWidth={tab === 'leadmatch' ? 2.5 : 1.9} />}
+            label="Lead Match"
+          />
+          <BottomNavItem
+            active={tab === 'mygroup'}
+            onPress={() => setTab('mygroup')}
+            icon={(c) => <Users size={23} color={c} strokeWidth={tab === 'mygroup' ? 2.5 : 1.9} />}
+            label="My Group"
+          />
+          <BottomNavItem
+            active={tab === 'crm'}
+            onPress={() => setTab('crm')}
+            icon={(c) => <BarChart3 size={23} color={c} strokeWidth={tab === 'crm' ? 2.5 : 1.9} />}
+            label="CRM"
+            badge={crmHot > 0}
+          />
+          <BottomNavItem
+            active={tab === 'marketplace'}
+            onPress={() => { setFocusProjectId(null); setTab('marketplace'); }}
+            icon={(c) => <MapIcon size={23} color={c} strokeWidth={tab === 'marketplace' ? 2.5 : 1.9} />}
+            label="Project"
+          />
+        </View>
+      </View>
       )}
 
     </View>
@@ -285,19 +545,55 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.cream },
 
   // Navbar — overflow:hidden clips the HeaderPhoto that bleeds in from the right.
+  // Floating header holder (absolute, above the content).
+  floatHeaderWrap: { position: 'absolute', left: 12, right: 12, zIndex: 20 },
+  // The header itself: one rounded translucent pill, same look as the floating
+  // footer (see-through white, faint green outline, no shadow, no inner boxes).
+  // Floating pill: tighter gap between logo + name and the action icons.
   navbar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, paddingVertical: 10,
-    backgroundColor: colors.white, overflow: 'hidden',
-    borderBottomWidth: 1, borderBottomColor: colors.line,
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.62)', overflow: 'hidden',
+    borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)',
   },
-  navLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  navLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   menuBtn: { padding: 2 },
   // Orange rounded square holding the Home icon (was a tiny 'H' letterbox).
-  logoBox: { width: 42, height: 42, borderRadius: 13, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  brandName: { fontSize: 17, fontWeight: '800', color: colors.ink, letterSpacing: 0.2 },
+  // App logo: transparent, green house icon, tighter.
+  logoBox: { width: 26, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  brandName: { fontSize: 15.5, fontWeight: '800', color: HG.green, letterSpacing: 0.1, flexShrink: 1 },
+  // Lead Match header actions: boxless icon with a tiny label below.
+  hdrAct: { alignItems: 'center', justifyContent: 'center', minWidth: 40, paddingHorizontal: 2, gap: 2 },
+  hdrActText: { fontSize: 9, fontWeight: '700', color: HG.green },
+  hdrActPressed: { opacity: 0.6, transform: [{ scale: 0.94 }] },
+  hdrUploadPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: HG.green, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
+  hdrUploadText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
+  hdrBadge: { position: 'absolute', top: -5, right: -9, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: '#E0475B', alignItems: 'center', justifyContent: 'center' },
+  hdrBadgeText: { fontSize: 8.5, fontWeight: '800', color: '#fff' },
+  // Green "+" upload box in the bottom nav.
+  navPlus: { width: 42, height: 34, borderRadius: 12, backgroundColor: HG.green, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   brandTagline: { fontSize: 9.5, fontWeight: '600', color: colors.brand, marginTop: 1 },
-  uploadBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.brand, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 22, shadowColor: colors.brandDark, shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  navRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  // Rounded translucent pill (matches the floating footer): see-through white,
+  // faint green outline, no shadow, no per-button boxes.
+  glassPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
+  // Floats under the header pill (inside floatHeaderWrap), so it is a frosted
+  // pill too; a bit more opaque so typed text stays readable over the cards.
+  lmSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, paddingHorizontal: 14, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.85)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.14)' },
+  lmSearchInput: { flex: 1, fontSize: 14, color: HG.ink, paddingVertical: 0 },
+  // Buy / Sell / Rent popup
+  ipOverlay: { flex: 1, backgroundColor: 'rgba(10,20,15,0.45)', justifyContent: 'center', padding: 24 },
+  ipCard: { backgroundColor: HG.bg, borderRadius: 22, padding: 20, gap: 10 },
+  ipTitle: { fontSize: 18, fontWeight: '800', color: HG.ink },
+  ipSub: { fontSize: 13, color: HG.muted, marginBottom: 6 },
+  ipRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: HG.line },
+  ipIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: HG.greenSoft, alignItems: 'center', justifyContent: 'center' },
+  ipLabel: { fontSize: 16, fontWeight: '800', color: HG.ink },
+  ipHint: { fontSize: 12, color: HG.muted, marginTop: 1 },
+  ipCancel: { alignSelf: 'center', paddingVertical: 8, marginTop: 4 },
+  ipCancelText: { fontSize: 14, fontWeight: '700', color: HG.green },
+  searchBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: HG.greenSoft },
+  uploadBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: HG.green, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   uploadText: { color: '#fff', fontSize: 13, fontWeight: '700' },
 
   // Welcome card — warm brandDark orange surface (was near-black #1C1917) so it
@@ -323,21 +619,26 @@ const s = StyleSheet.create({
   // tabRow is the full-width band on the page background; tabTrack is the
   // rounded peach container; tabPill is its scroll content laying out the pills
   // in a row. Hardcoded warm hexes here match the reference exactly (lighter
-  // than the theme tokens): track #FFF3E4 on #F6DFC3, pills #FFFBF5 on #F3DDC2,
-  // active fill #FDE6CC on #F3B684.
-  tabRow: { paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#FFF9F2' },
+  // than the theme tokens): track #EEF3EE on #DCE5DE, pills #FFFBF5 on #DCE5DE,
+  // active fill #E7F0EA on #C9DCCF.
+  tabRow: { paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#EAF8EE' },
+  // Full-width track so the three pills can be spread evenly across the row (was
+  // a horizontal-scroll track sized to its content, which left the pills bunched
+  // at the left with empty space on the right).
   tabTrack: {
-    flexGrow: 0,
-    backgroundColor: '#FFF3E4',
+    alignSelf: 'stretch',
+    backgroundColor: '#EEF3EE',
     borderWidth: 1,
-    borderColor: '#F6DFC3',
+    borderColor: '#DCE5DE',
     borderRadius: 24,
   },
+  // space-evenly puts an equal gap between Lead Match · CRM · Project AND equal
+  // margins at the two ends, so the three buttons are evenly distributed with the
+  // same distance between each (user request).
   tabPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 6,
+    justifyContent: 'space-evenly',
     paddingVertical: 6,
   },
   // Fixed height on every segment keeps the pills aligned across the row.
@@ -346,7 +647,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#F3DDC2',
+    borderColor: '#DCE5DE',
     backgroundColor: '#FFFBF5',
     alignItems: 'center',
     justifyContent: 'center',
@@ -355,9 +656,9 @@ const s = StyleSheet.create({
   // Animated active fill. Absolute so it never affects layout.
   segmentFill: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-    backgroundColor: '#FDE6CC',
+    backgroundColor: '#E7F0EA',
     borderWidth: 1,
-    borderColor: '#F3B684',
+    borderColor: '#C9DCCF',
     borderRadius: 18,
   },
   segmentInner: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -365,5 +666,34 @@ const s = StyleSheet.create({
   // Label stays navy ink in both states; the active pill reads via its fill.
   segmentLabel: { fontSize: 12.5, fontWeight: '600', color: colors.ink },
   segmentLabelActive: { color: colors.ink, fontWeight: '700' },
+
+  // ── Back bar on Map View / Ask AI ──
+  subBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: HG.bg, borderBottomWidth: 1, borderBottomColor: HG.line },
+  subBack: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  subTitle: { fontSize: 17, fontWeight: '800', color: HG.ink },
+
+  // ── Floating bottom navigation (rounded translucent pill) ──
+  // Full-width solid white bar fixed at the bottom (a normal flex child).
+  floatFootWrap: { position: 'absolute', left: 12, right: 12, zIndex: 20 },
+  bottomNavPill: { borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)', paddingHorizontal: 6, overflow: 'hidden' },
+  floatNavWrap: { backgroundColor: '#FFFFFF', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E3E6E4' },
+  bottomNav: {
+    // Row of equal slots inside the white bar (the bar itself is floatNavWrap).
+    flexDirection: 'row', alignItems: 'center', height: 56,
+    backgroundColor: 'transparent', borderWidth: 0,
+  },
+  navItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1 },
+  navIconWrap: { position: 'relative', width: 46, height: 28, alignItems: 'center', justifyContent: 'center' },
+  // Round "+" in the middle, like the reference footer.
+  navPlusCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F3F2', borderWidth: 1, borderColor: '#D9DEDB' },
+  // Active-tab marker under the icon (transparent when inactive, so all icons
+  // keep the same vertical position).
+  navDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
+  navLabel: { fontSize: 10.5, fontWeight: '600', marginTop: 1 },
+  // Round green Ask AI (chat) button.
+  aiRound: { width: 40, height: 40, borderRadius: 20, backgroundColor: HG.green, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  aiRoundActive: { borderWidth: 2, borderColor: HG.greenSoft },
+  // Translucent green tint for the selected tab (matches the glass bar).
+  navIconWrapActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
 
 });

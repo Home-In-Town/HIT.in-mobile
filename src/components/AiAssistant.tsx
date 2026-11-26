@@ -13,8 +13,11 @@ import {
 import {
   Send, Building2, MapPin, Check, Pencil, Plus, List as ListIcon,
   ArrowRight, CheckCircle2, CheckCheck, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon,
-  Eye, MessageCircle,
+  Eye, MessageCircle, Camera, Image as ImageIcon, FileText,
 } from '../icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import PhotoCard from './PhotoCard';
 import { leadChatApi, placesApi, PlacePrediction } from '../lib/api';
 import { cleanAreaText } from '../lib/displayText';
 import { isPlotData, plotSizeLabel } from '../lib/plotSummary';
@@ -62,6 +65,9 @@ interface Msg {
   messageType: 'text' | 'system';
   template?: Template;
   createdAt: string;
+  // Photo / PDF the user attached from the chat bar. Shown in the transcript
+  // on this device only: the lead-chat API accepts text answers, not files.
+  attachment?: { kind: 'image' | 'pdf'; uri: string; name: string };
 }
 
 const INTENT_ICON: Record<string, string> = { sell: '🏷️', buy: '🔑', rent: '🏠' };
@@ -766,6 +772,18 @@ export default function AiAssistant({
     return () => clearInterval(id);
   }, [disappearMs]);
 
+  // Add a picked photo / PDF to the transcript as the user's own message.
+  const addAttachment = useCallback((a: { kind: 'image' | 'pdf'; uri: string; name: string }) => {
+    setMessages(prev => [...prev, {
+      _id: `att_${Date.now()}`,
+      sender: { id: user?.id, name: user?.name },
+      content: a.kind === 'pdf' ? a.name : '',
+      messageType: 'text',
+      createdAt: new Date().toISOString(),
+      attachment: a,
+    }]);
+  }, [user?.id, user?.name]);
+
   const visibleMessages = React.useMemo(() => {
     if (!disappearMs) return messages;
     const cutoff = nowTick - disappearMs;
@@ -1041,6 +1059,9 @@ export default function AiAssistant({
       {/* Structured answer controls (choice chips / multichoice / number unit picker).
           TextControl and PhoneControl are intentionally excluded here — the
           PersistentChatBar below handles those input types directly. */}
+      {/* Camera / Gallery / PDF, just above the message box. */}
+      {!hideOwnChrome && <AttachBar onAttach={addAttachment} disabled={sending} />}
+
       {hideOwnChrome ? (
         // Inside the group: render the rich pickers inline (chips for choices,
         // Places autocomplete for city/locality). Remaining typed slots are
@@ -1721,6 +1742,52 @@ function SendBtn({ onPress, disabled }: { onPress: () => void; disabled: boolean
   );
 }
 
+// ── Camera / Gallery / PDF attach bar (above the message box) ──
+function AttachBar({ onAttach, disabled }: {
+  onAttach: (a: { kind: 'image' | 'pdf'; uri: string; name: string }) => void;
+  disabled?: boolean;
+}) {
+  const toast = useToast();
+  const fromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) { toast.show('Camera permission needed', 'error'); return; }
+    const r = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+    if (!r.canceled && r.assets?.[0]) onAttach({ kind: 'image', uri: r.assets[0].uri, name: r.assets[0].fileName || 'Photo' });
+  };
+  const fromGallery = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) { toast.show('Photos permission needed', 'error'); return; }
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+    if (!r.canceled && r.assets?.[0]) onAttach({ kind: 'image', uri: r.assets[0].uri, name: r.assets[0].fileName || 'Photo' });
+  };
+  const fromPdf = async () => {
+    const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+    if (!r.canceled && r.assets?.[0]) onAttach({ kind: 'pdf', uri: r.assets[0].uri, name: r.assets[0].name || 'Document.pdf' });
+  };
+  const Item = ({ label, Icon, onPress }: { label: string; Icon: any; onPress: () => void }) => (
+    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [att.item, (pressed || disabled) && { opacity: 0.6 }]}
+      accessibilityRole="button" accessibilityLabel={label}>
+      <Icon size={16} color={colors.brand} />
+      <Text style={att.label}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={att.bar}>
+      <Item label="Camera" Icon={Camera} onPress={fromCamera} />
+      <Item label="Gallery" Icon={ImageIcon} onPress={fromGallery} />
+      <Item label="PDF" Icon={FileText} onPress={fromPdf} />
+    </View>
+  );
+}
+
+const att = StyleSheet.create({
+  bar: { flexDirection: 'row', gap: 18, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 2, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
+  label: { fontSize: 12.5, fontWeight: '700', color: colors.brand },
+  img: { width: 200, height: 150, borderRadius: 12, backgroundColor: colors.line },
+  pdfRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 220 },
+});
+
 // ── Plain text bubble ──
 // Memoised because it is the overwhelming majority of the transcript. Previously
 // every bubble was rebuilt on each parent render, and with the transcript in a
@@ -1734,7 +1801,16 @@ const TextBubble = React.memo(function TextBubble({ msg }: { msg: Msg }) {
           shows a brand-orange 'H' chip (HomeInTown), matching ChatEmbedded. */}
       {isSystem && <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>}
       <View style={[mb.bubble, isSystem ? mb.bubbleThem : mb.bubbleMe]}>
-        <Text style={[mb.text, isSystem ? mb.textThem : mb.textMe]}>{msg.content}</Text>
+        {msg.attachment?.kind === 'image' ? (
+          <Image source={{ uri: msg.attachment.uri }} style={att.img} resizeMode="cover" />
+        ) : msg.attachment?.kind === 'pdf' ? (
+          <Pressable onPress={() => Linking.openURL(msg.attachment!.uri).catch(() => {})} style={att.pdfRow} accessibilityRole="button" accessibilityLabel={`Open ${msg.attachment.name}`}>
+            <FileText size={18} color="#fff" />
+            <Text style={[mb.text, mb.textMe, { flexShrink: 1 }]} numberOfLines={2}>{msg.attachment.name}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[mb.text, isSystem ? mb.textThem : mb.textMe]}>{msg.content}</Text>
+        )}
         {/* Own (user) messages get a CheckCheck "sent" tick beside the time,
             per the reference. System (assistant) messages keep time only. */}
         <View style={mb.metaRow}>
@@ -1847,10 +1923,16 @@ const MATCH_PREVIEW_COUNT = 3;
  * must be exactly one match card in the app. Pure extraction: the markup and the
  * `rs` styles are byte-identical, so the AI Assist chat looks the same.
  */
-export const MatchResultCard = React.memo(function MatchResultCard({ match: m, onJoinGroup, isJoined }: {
+const G_GREEN = '#1F4D3A';
+
+export const MatchResultCard = React.memo(function MatchResultCard({ match: m, onJoinGroup, isJoined, green = false }: {
   match: MatchCard;
   onJoinGroup?: (projectId: string) => void;
   isJoined?: boolean;
+  // Green PhotoCard variant (My Group "Your Matches" sheet). The AI chat bubble
+  // keeps the compact row. The label stays "Join Group" / "View Group": the
+  // button creates a deal room, it is not a chat.
+  green?: boolean;
 }) {
   const spec = [
     isPlotData(m) ? plotSizeLabel(m) : (m.bhkOptions || []).filter(Boolean).join('/'),
@@ -1862,6 +1944,36 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
   const where = m.location || m.city || '';
   const title = where ? `${m.projectName || 'Project'} - ${where}` : (m.projectName || 'Project');
   const phone = String(m.whatsappNumber || m.callNumber || '').replace(/[^0-9]/g, '');
+
+  if (green) {
+    // Same reference photo card as the rest of the app; the score is in the tag.
+    // Our spec chip keeps plot size for plot matches (incoming showed BHK only).
+    return (
+      <PhotoCard
+        image={m.coverImageUrl || null}
+        seed={m.projectId}
+        tag={`HOME IN TOWN · ${Math.round(m.score)}% MATCH`}
+        price={m.startingPrice ? fmtPrice(m.startingPrice) : undefined}
+        chips={[isPlotData(m) ? plotSizeLabel(m) : (m.bhkOptions || []).filter(Boolean).join('/'), m.projectStatus || '']}
+        title={m.projectName || 'Project'}
+        location={where || undefined}
+        imageHeight={170}
+        style={{ marginBottom: 12 }}
+        onPress={() => onJoinGroup?.(m.projectId)}
+        footer={
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+            <Text style={rs.matchBuilder} numberOfLines={1}>
+              {m.builderCompany || m.builderName || ''}{m.isVerifiedBuilder ? ' · Verified' : ''}
+            </Text>
+            <View style={rs.gAction}>
+              <UsersIcon size={14} color={G_GREEN} />
+              <Text style={rs.gActionText}>{isJoined ? 'View Group' : 'Join Group'}</Text>
+            </View>
+          </View>
+        }
+      />
+    );
+  }
 
   return (
     <View style={rs.matchCard}>
@@ -2180,7 +2292,7 @@ const rs = StyleSheet.create({
   thumb: { width: 54, height: 54, borderRadius: 12, backgroundColor: colors.brandTint },
   thumbFallback: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  matchName: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '800', color: colors.ink },
+  matchName: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '800', color: colors.brand },
   scorePill: { paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 8, backgroundColor: colors.greenBg, borderWidth: 1, borderColor: colors.greenBorder },
   scorePillText: { fontSize: 9.5, fontWeight: '900', color: colors.greenText },
   matchSpec: { fontSize: 11, color: colors.ink, marginTop: 3 },
@@ -2205,11 +2317,15 @@ const rs = StyleSheet.create({
   addGroupBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: `${colors.brand}55`, backgroundColor: colors.brandTint },
   addGroupText: { fontSize: 11.5, fontWeight: '800', color: colors.brand },
   // Match-card actions (View Details / Join Group)
-  actionRow: { flexDirection: 'row', gap: 8 },
-  actionBtn: { flex: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 10 },
+  // Compact right-aligned pills (green restyle). Were full-width flex cells.
+  actionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 4 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, height: 30, borderRadius: 11 },
+  // Green PhotoCard footer action (text link, not a pill).
+  gAction: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
+  gActionText: { fontSize: 13, fontWeight: '800', color: G_GREEN },
   actionBtnGhost: { borderWidth: 1, borderColor: `${colors.brand}55`, backgroundColor: colors.brandTint },
   actionBtnPrimary: { backgroundColor: colors.brand },
-  actionBtnSecondary: { borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.white },
+  actionBtnSecondary: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CFE0D6', shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   actionBtnWhatsapp: { backgroundColor: '#25D366' },
   actionText: { fontSize: 11.5, fontWeight: '800' },
 });

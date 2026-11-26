@@ -225,6 +225,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
   // so the field here only shows when the hub asks for it.
   showSearch?: boolean;
+  // FEAT-003 hub (lead-matching.tsx) passes these for the green Lead Match feed /
+  // My Group row. They are declared here so the hub type-checks; FEAT-004 ports
+  // the GroupChatEmbedded internals that read them (feed-only mode, composer,
+  // feed query/header, filter-row extras, Chats button, map hand-off).
+  onViewPropertyMap?: (projectId: string) => void;
+  filterRowExtra?: React.ReactNode;
+  readOnly?: boolean;
+  showComposer?: boolean;
+  feedQuery?: string;
+  feedHeader?: React.ReactNode;
+  onInventoryCardChat?: () => void;
+  onChatsPress?: () => void;
   onRoomOpenChange?: (open: boolean) => void;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
