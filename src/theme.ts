@@ -1,4 +1,4 @@
-// Central theme — Warm Orange & Cream (HomeInTown reference redesign).
+// Central theme — Dark Green & Cream (app-wide green theme; was warm orange).
 // StyleSheet-based (no NativeWind, which crashes production builds).
 //
 // Re-skin note (warm port): token KEYS are unchanged so every existing screen
@@ -14,19 +14,19 @@
 //   slateBorder #E2E8F0, slateText #475569.
 //
 // WATCH OUT: `night2` flipped from a DARK surface (#292524) to a LIGHT peach
-// (#FBE9D6). Call sites that drew white text / icons on night2 were fixed to
+// (#E7F0EA). Call sites that drew white text / icons on night2 were fixed to
 // use `ink` (now navy) instead — see MapLayersSheet.tsx and crm/LeadDetailView.tsx.
 
 export const colors = {
-  brand: '#E8731C',
-  brandDark: '#C25A0C',
-  brandTint: '#E8731C1A', // ~10% orange tint for subtle backgrounds
-  cream: '#FAF3E8',
+  brand: '#1F4D3A', // dark green (app-wide green theme)
+  brandDark: '#173D2E',
+  brandTint: '#1F4D3A14', // ~8% green tint for subtle backgrounds
+  cream: '#EAF8EE',
   ink: '#17233A', // primary text (dark navy)
   night: '#17233A', // deep navy surface
-  night2: '#FBE9D6', // pale warm peach (was dark #292524)
-  line: '#ECE0CE',
-  muted: '#A89F90',
+  night2: '#E7F0EA', // pale green (was dark #292524, then peach)
+  line: '#ECE5D8',
+  muted: '#8A918C',
   muted2: '#6B7280',
   white: '#FFFFFF',
 
@@ -63,11 +63,11 @@ export const colors = {
   pinkBg: '#FDF2F8',
   pinkBorder: '#FBCFE8',
   pinkText: '#BE185D',
-  // neutral chip family — warm beige on cream background (was cool slate)
+  // neutral chip family — cool grey-green on the green-tinted background
   slate: '#6B7280',
-  slateBg: '#F1E3D0',
-  slateBorder: '#E6D6BF',
-  slateText: '#5B5143',
+  slateBg: '#EEF2EE',
+  slateBorder: '#DCE5DE',
+  slateText: '#3F4B44',
   yellow: '#EAB308',
 };
 
@@ -97,3 +97,10 @@ export const spacing = {
   xl: 20,
   '2xl': 24,
 };
+
+// Floating bottom navigation pill (dashboard). Lists that scroll behind it add
+// FLOAT_NAV_SPACE of bottom padding so their last rows can scroll clear of it
+// (pill height + its gap above the system inset + a little breathing room).
+export const FLOAT_NAV_HEIGHT = 60;
+// The footer is a normal full-width bar now, so lists only need a little air.
+export const FLOAT_NAV_SPACE = 24;

@@ -55,6 +55,10 @@ export { default as GraduationCap } from 'lucide-react-native/dist/esm/icons/gra
 export { default as HandCoins } from 'lucide-react-native/dist/esm/icons/hand-coins';
 export { default as HardHat } from 'lucide-react-native/dist/esm/icons/hard-hat';
 export { default as Hash } from 'lucide-react-native/dist/esm/icons/hash';
+export { default as Heart } from 'lucide-react-native/dist/esm/icons/heart';
+export { default as Bath } from 'lucide-react-native/dist/esm/icons/bath';
+export { default as Upload } from 'lucide-react-native/dist/esm/icons/upload';
+export { default as SquareParking } from 'lucide-react-native/dist/esm/icons/square-parking';
 export { default as HelpCircle } from 'lucide-react-native/dist/esm/icons/circle-help';
 export { default as Home } from 'lucide-react-native/dist/esm/icons/house';
 export { default as IdCard } from 'lucide-react-native/dist/esm/icons/id-card';
@@ -70,6 +74,7 @@ export { default as LayoutTemplate } from 'lucide-react-native/dist/esm/icons/la
 export { default as Link } from 'lucide-react-native/dist/esm/icons/link';
 export { default as Link2 } from 'lucide-react-native/dist/esm/icons/link-2';
 export { default as List } from 'lucide-react-native/dist/esm/icons/list';
+export { default as ListPlus } from 'lucide-react-native/dist/esm/icons/list-plus';
 export { default as Locate } from 'lucide-react-native/dist/esm/icons/locate';
 export { default as Lock } from 'lucide-react-native/dist/esm/icons/lock';
 export { default as LogOut } from 'lucide-react-native/dist/esm/icons/log-out';

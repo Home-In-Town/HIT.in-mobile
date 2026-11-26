@@ -71,7 +71,16 @@ function DashboardShell() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.cream },
-          animation: 'fade',
+          // Native slide: a pushed screen enters from the right and going back slides it
+          // out to the right (was a fade). Runs on the native thread.
+          animation: 'slide_from_right',
+          animationTypeForReplace: 'push',
+          animationDuration: 280,
+          // Swipe-back: iOS full-screen swipe; Android uses the system back gesture.
+          gestureEnabled: true,
+          fullScreenGestureEnabled: true,
+          // freezeOnBlur deliberately NOT enabled: it can leave the previous screen
+          // blank for a frame while the back slide starts.
         }}
       >
         <Stack.Screen name="crm" />

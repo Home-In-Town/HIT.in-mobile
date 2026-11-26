@@ -155,6 +155,15 @@ export function roomDisplayName(room?: GroupRoom | null): string {
 }
 
 /**
+ * True for a company/builder group whose owner is verified. Drives the green
+ * tick beside the name in the Groups row. Only builder rooms can be verified:
+ * project/area rooms have no builder identity of their own to vouch for.
+ */
+export function roomIsVerified(room?: GroupRoom | null): boolean {
+  return room?.roomType === 'builder' && room.builder?.isVerified === true;
+}
+
+/**
  * One-line summary shown under a group name. Property groups lead with the
  * linked property's location, price and configuration; area groups fall back to
  * their locality.
@@ -173,17 +182,12 @@ export function roomLines(room: GroupRoom): { primary: string; secondary: string
 
   if (room.roomType === 'builder') {
     const who = room.builder?.role === 'agent' ? 'Agent' : 'Builder';
-    // "N projects" answers the first thing a user asks of a company row — how
-    // much inventory is in there. The number is supplied by the server on the
-    // room (one aggregation for the whole list); this component must NOT fetch a
-    // portfolio per row. Until the server sends the field it is undefined and the
-    // segment is simply absent, so this renders correctly before and after that
-    // backend change.
-    const projectText = typeof room.projectCount === 'number' && room.projectCount > 0
-      ? `${room.projectCount} project${room.projectCount !== 1 ? 's' : ''}`
-      : '';
+    // The row's primary line is now just the member count. It used to read
+    // "N members · N projects · Verified", which crowded the narrow row; the
+    // project count is dropped and verification is a green tick next to the
+    // name (see roomIsVerified / GroupRow) instead of the word "Verified".
     return {
-      primary: [memberText, projectText, room.builder?.isVerified ? 'Verified' : ''].filter(Boolean).join(' · '),
+      primary: memberText,
       secondary: `${who} · Tap to see their properties`,
     };
   }
