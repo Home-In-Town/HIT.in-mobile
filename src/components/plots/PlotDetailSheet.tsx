@@ -64,7 +64,8 @@ const STATUS_PILL_COLORS: Record<
 > = {
   available: { bg: colors.greenBg, border: colors.greenBorder, text: colors.greenText },
   booked: { bg: colors.redBg, border: colors.redBorder, text: colors.redText },
-  sold: { bg: colors.redBg, border: colors.redBorder, text: colors.redText },
+  // Sold was the same red as booked, so the two pills read identically; slate matches the map.
+  sold: { bg: colors.slateBg, border: colors.slateBorder, text: colors.slateText },
   'on-hold': { bg: colors.amberBg, border: colors.amberBorder, text: colors.amberText },
 };
 
