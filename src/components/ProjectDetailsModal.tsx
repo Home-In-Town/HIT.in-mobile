@@ -634,7 +634,7 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
                 </View>
                 {project.reraApproved && (
                   <View style={[g.pill, { backgroundColor: '#FFFFFFEE' }]}>
-                    <ShieldCheck size={12} color={G.green} />
+                    <ShieldCheck size={12} color={colors.verifiedBlue} />
                     <Text style={[g.pillText, { color: G.green }]}>RERA</Text>
                   </View>
                 )}
@@ -742,7 +742,7 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
                       <Text style={g.ownerName}>{project.owner.name}</Text>
                       <Text style={g.ownerRole}>{project.owner.companyName || project.owner.role}</Text>
                     </View>
-                    {project.reraApproved && <CheckCircle size={18} color={G.green} />}
+                    {project.reraApproved && <CheckCircle size={18} color={colors.verifiedBlue} />}
                   </View>
                 </>
               ) : null}

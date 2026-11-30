@@ -180,7 +180,7 @@ export default function AdminUsersScreen() {
             style={[s.actionBtn, isBuilderVerified(u) ? s.btnGreen : s.btnSlate]}
           >
             <CheckCircle size={15} color={isBuilderVerified(u) ? colors.verifiedBlue : colors.brand} />
-            <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.greenText : '#173D2E' }]}>
+            <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.verifiedBlue : '#173D2E' }]}>
               {isBuilderVerified(u) ? 'Verified' : 'Verify'}
             </Text>
           </Pressable>

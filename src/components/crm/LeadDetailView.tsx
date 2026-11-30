@@ -850,10 +850,10 @@ const s = StyleSheet.create({
   matchBuilder: { fontSize: 10.5, color: colors.muted2, flexShrink: 1 },
   verifiedChip: {
     flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0',
+    backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE',
     paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6,
   },
-  verifiedChipText: { fontSize: 8.5, fontWeight: 'bold', color: '#15803D' },
+  verifiedChipText: { fontSize: 8.5, fontWeight: 'bold', color: colors.verifiedBlue },
   reraChip: {
     backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line,
     paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6,
