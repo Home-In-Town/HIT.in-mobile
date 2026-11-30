@@ -9,13 +9,13 @@
 //   4) if publishing: projectsApiExtended.publish(id)
 // Backend nested shape: pricing{}, configuration{}, media{}, cta{}, amenities[] top-level.
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TextInput, Pressable,
   StyleSheet, ActivityIndicator, Image, Switch, KeyboardAvoidingView, Platform, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -27,8 +27,11 @@ import { projectsApiExtended, mediaApi } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import { colors } from '../../src/theme';
 import UnitSetupForm, { UnitSetupDraft, draftToSetup, emptyUnitDraft } from '../../src/components/units/UnitSetupForm';
-import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftToSetup } from '../../src/components/units/PlotSetupForm';
 import { previewUnitSetup, unitModeFor } from '../../src/lib/units';
+import { isPlotLike } from '../../src/lib/plotBookingStatus';
+import { listLayouts } from '../../src/lib/plotMapEditorApi';
+import { LAYOUT_ROW_LABEL, layoutRowState, showLayoutEditorSection, type LayoutRowState } from '../../src/lib/layoutEditorEntry';
+import { LayoutTemplate } from '../../src/icons';
 import { createSubmitGuard } from '../../src/lib/submitGuard';
 import { planSubmit, UploadKey } from '../../src/lib/projectSubmit';
 import PlotDetailsFields from '../../src/components/plotform/PlotDetailsFields';
@@ -132,14 +135,13 @@ export default function AddProjectScreen() {
   const [floorRange, setFloorRange] = useState('');
   const [plotSizeRange, setPlotSizeRange] = useState('');
   const [gatedCommunity, setGatedCommunity] = useState(false);
-  // Optional unit inventory, flats OR plots. Sent as `unitSetup`; the server
-  // generates the units, so a raw unit list is never posted from here. The two
-  // drafts are held side by side and kept across a mode flip — the property
-  // type can change several times while the form is being filled in, and
-  // throwing away typed numbers on each flip would be the worse surprise.
+  // Optional FLAT unit inventory (towers x floors). Sent as `unitSetup`; the server
+  // generates the units, so a raw unit list is never posted from here. Plots / lands
+  // have no unit inventory at all: their booking status comes from the Layout Editor
+  // map. Previous behaviour: a plot-block form (PlotSetupForm) was offered here too,
+  // which gave plots a second, competing source of booking status.
   const [unitsEnabled, setUnitsEnabled] = useState(false);
   const [unitDraft, setUnitDraft] = useState<UnitSetupDraft>(() => emptyUnitDraft());
-  const [plotDraft, setPlotDraft] = useState<PlotSetupDraft>(() => emptyPlotDraft());
   const [facingOptions, setFacingOptions] = useState<string[]>([]);
   // Plot / land fields. Held even while another family is selected: the type can
   // change several times while the form is filled in, and typed numbers should
@@ -200,22 +202,72 @@ export default function AddProjectScreen() {
   // Previous behaviour: isPlotType() here, which also matched any custom type
   // containing "plot" or "land" as a substring ("Plotted Development").
   const family = useMemo(() => familyOf({ propertyType: effectiveType, category }), [effectiveType, category]);
-  const isPlot = family === 'plot';
-  /**
-   * Which inventory form the Configuration section offers.
-   *
-   * Deliberately NOT `isPlot`. unitModeFor mirrors the server's
-   * PropertyTypeNormalizer, which tests mixed-use first, so
-   * 'Residential + Commercial Plot' resolves to flat here while it is a plot
-   * family type. The inventory has to agree with the server (and with the
-   * group sheet, which also goes through unitModeFor) because the server
-   * generates the units from what we send.
-   */
-  const unitMode = useMemo(() => unitModeFor({ propertyType: effectiveType }), [effectiveType]);
-  // The flat tower x floor grid is hidden for the plot family (fixture: plot
-  // hides unitSetup). Previous behaviour: 'Residential + Commercial Plot' offered
-  // it, because unitModeFor calls that type flat. Only the plot-block form stays.
-  const inventoryAvailable = !isPlot || unitMode === 'plot';
+  // Classified by propertyType as well as the family: a plot label (or a custom type
+  // the server's normaliser reads as land, e.g. "Open Land") must never get BHK or
+  // flat units, whatever the category chip says.
+  const isPlot = family === 'plot' || isPlotLike({ propertyType: effectiveType });
+  // The flat tower x floor grid is for flats / apartments only. Previous behaviour:
+  // plots were offered a plot-block form (PlotSetupForm) here; their booking status
+  // now comes only from the Layout Editor map. A custom type the server's normaliser
+  // reads as land also gets no flat grid, because the server would store it as a plot.
+  const inventoryAvailable = !isPlot && unitModeFor({ propertyType: effectiveType }) !== 'plot';
+
+  // Family flip. Previous behaviour: BHK / carpet / floors / unit draft kept their
+  // typed values after the type was switched to a plot (and plot fields after a
+  // switch back), so the stale values were still in state and could reach the
+  // payload. Now each side is cleared when the form leaves it. The first render is
+  // skipped so an untouched form is not reset.
+  const wasPlotRef = useRef(isPlot);
+  useEffect(() => {
+    if (wasPlotRef.current === isPlot) return;
+    wasPlotRef.current = isPlot;
+    if (isPlot) {
+      setBhkOptions([]); setCarpetAreaRange(''); setFloorRange('');
+      setUnitsEnabled(false); setUnitDraft(emptyUnitDraft());
+    } else {
+      setPlot(emptyPlotFormValues());
+    }
+  }, [isPlot]);
+
+  // Optional Layout Editor section (plot / land only). The project has to exist
+  // before the editor can attach layout images, so "Open Layout Editor" creates it
+  // as a draft first (createdIdRef, the same id the final Save / Publish reuses, so
+  // no second project is created) and then opens the existing native editor.
+  const [layoutState, setLayoutState] = useState<LayoutRowState>('none');
+  const [openingEditor, setOpeningEditor] = useState(false);
+  const refreshLayoutState = async () => {
+    const id = createdIdRef.current;
+    if (!id) return;
+    try {
+      const r = await listLayouts(id);
+      setLayoutState(layoutRowState(r.layouts));
+    } catch { /* the row just keeps its last state; the editor shows real errors */ }
+  };
+  useFocusEffect(useCallback(() => { refreshLayoutState(); }, []));
+
+  const openLayoutEditor = async () => {
+    if (openingEditor || submitting) return;
+    const err = validate();
+    if (err) { toast.show(err, 'error'); return; }
+    setOpeningEditor(true);
+    try {
+      if (!createdIdRef.current) {
+        const created = await projectsApiExtended.create(buildPayload());
+        if (!created.id) throw new Error('Project created but no id returned');
+        createdIdRef.current = created.id;
+        setLocked(true);
+        Keyboard.dismiss();
+      }
+      router.push({
+        pathname: '/(dashboard)/layout-editor',
+        params: { projectId: createdIdRef.current, name: name.trim(), from: 'add-project' },
+      } as any);
+    } catch (e: any) {
+      toast.show(`Layout Editor: ${e?.message || 'Could not save the project draft'}`, 'error');
+    } finally {
+      setOpeningEditor(false);
+    }
+  };
   const isMixed = family === 'mixed_use';
   const propertyTypes = group ? (CATEGORY_PROPERTY_TYPES[group] || []) : [];
   const amenityOptions = isPlot ? PLOT_AMENITY_OPTIONS : AMENITIES;
@@ -310,20 +362,19 @@ export default function AddProjectScreen() {
   // lived in this component and read twenty state variables directly.
   // skipUnits: the render-time price hint needs none of the inventory work.
   function formValues(skipUnits = false) {
-    const unitSetup = !skipUnits && unitsEnabled && inventoryAvailable
-      ? (unitMode === 'plot' ? plotDraftToSetup(plotDraft) : draftToSetup(unitDraft))
-      : null;
-    // Was `unitsEnabled && !isPlot` — the toggle could not be switched on for a
-    // plot, so the check was unreachable there. Now it validates whichever
-    // draft the active mode will actually send.
+    // Flat inventory only; a plot never sends a unitSetup (its status is the layout map).
+    const unitSetup = !skipUnits && unitsEnabled && inventoryAvailable ? draftToSetup(unitDraft) : null;
     const unitRaw = unitSetup ? previewUnitSetup(unitSetup as any).error : null;
     return {
       name, category, propertyType: effectiveType, city, location, latitude, longitude, googleMapLink,
-      reraApproved, reraNumber, projectStatus, amenities, bhkOptions, carpetAreaRange, floorRange,
+      // Plot family: BHK / carpet / floors are never sent, even if state still holds
+      // values typed before the type was switched to a plot.
+      reraApproved, reraNumber, projectStatus, amenities,
+      bhkOptions: isPlot ? [] : bhkOptions, carpetAreaRange: isPlot ? '' : carpetAreaRange, floorRange: isPlot ? '' : floorRange,
       plotSizeRange, gatedCommunity, facingOptions, startingPrice, priceUnit, priceRange, paymentPlan,
       bankLoanAvailable, gstPercentage, stampDutyPercentage, registrationCharges, maintenanceCharges,
       otherCharges, ctaButtonText, whatsappNumber, callNumber, hasCover: !!coverImage,
-      unitError: unitRaw ? `${unitMode === 'plot' ? 'Plot' : 'Unit'} inventory: ${unitRaw}` : null,
+      unitError: unitRaw ? `Unit inventory: ${unitRaw}` : null,
       unitSetup, plot,
     };
   }
@@ -572,39 +623,27 @@ export default function AddProjectScreen() {
               <Chips options={FACING_OPTIONS} selected={facingOptions} onToggle={(v) => toggleIn(facingOptions, v, setFacingOptions)} />
             </Field>
 
-            {/* Unit / plot inventory — the vacant/booked grid shown in the
-                property's group. Optional in both modes; can also be set up
-                later from the property detail sheet ("Setup Units" / "Setup
-                Plots"). Flats get towers × floors, land gets blocks × plot
-                number ranges.
-
-                Previous behaviour: the whole block was wrapped in `{!isPlot ? (`
-                so a plot project was offered no inventory. That was a
-                client-side gate the server never had — POST /projects and
-                PUT /projects/:id/units both dispatch on `unitSetup.mode` — so
-                plot projects simply had no form to produce one. */}
+            {/* Flat unit inventory (towers x floors), flats / apartments only.
+                Optional; can also be set up later from the property detail
+                sheet. Plots / lands have no unit grid: their booking status comes
+                from the Layout Editor section at the bottom of this form. */}
             {inventoryAvailable ? (
             <>
               <View style={s.toggleRow}>
-                <Text style={s.toggleLabel}>{unitMode === 'plot' ? 'Plot Inventory (vacant / booked grid)' : 'Unit Inventory (vacant / booked grid)'}</Text>
+                <Text style={s.toggleLabel}>Unit Inventory (vacant / booked grid)</Text>
                 <Switch
                   value={unitsEnabled}
                   onValueChange={(on) => {
                     setUnitsEnabled(on);
-                    // Pre-fill BHK when exactly one is selected above. Flat path
-                    // only — the plot draft has no BHK (land has no bedrooms).
-                    if (on && unitMode !== 'plot' && !unitDraft.bhk && bhkOptions.length === 1) setUnitDraft({ ...unitDraft, bhk: bhkOptions[0] });
+                    // Pre-fill BHK when exactly one is selected above.
+                    if (on && !unitDraft.bhk && bhkOptions.length === 1) setUnitDraft({ ...unitDraft, bhk: bhkOptions[0] });
                   }}
                   trackColor={{ true: colors.brand }}
                   thumbColor="#fff"
                 />
               </View>
               {unitsEnabled ? (
-                unitMode === 'plot' ? (
-                  <PlotSetupForm value={plotDraft} onChange={setPlotDraft} />
-                ) : (
-                  <UnitSetupForm value={unitDraft} onChange={setUnitDraft} bhkOptions={BHK_OPTIONS} />
-                )
+                <UnitSetupForm value={unitDraft} onChange={setUnitDraft} bhkOptions={BHK_OPTIONS} />
               ) : null}
             </>
             ) : null}
@@ -758,6 +797,31 @@ export default function AddProjectScreen() {
         </Section>
         </View>
 
+        {/* Layout Editor (optional), plot / land only, never for flats. Outside the
+            frozen wrapper above so it still works after the draft has been created.
+            Booking status for plots comes only from the map published here. */}
+        {showLayoutEditorSection(isPlot) ? (
+          <View style={s.section}>
+            <View style={s.sectionHead}>
+              <View style={s.sectionIcon}><LayoutTemplate size={16} color={colors.brand} /></View>
+              <Text style={s.sectionTitle}>Layout Editor (optional)</Text>
+            </View>
+            <Text style={s.layoutHint}>
+              Add your layout image(s), generate the plot map, check & fix it and publish. Plot booking status is shown from this map. You can skip this and do it later.
+            </Text>
+            <Text style={s.layoutState}>{LAYOUT_ROW_LABEL[layoutState]}</Text>
+            <Pressable
+              style={[s.layoutBtn, (openingEditor || submitting) && { opacity: 0.6 }]}
+              onPress={openLayoutEditor}
+              disabled={openingEditor || submitting}
+              accessibilityRole="button"
+              accessibilityLabel="Open Layout Editor"
+            >
+              {openingEditor ? <ActivityIndicator color={colors.brand} /> : <Text style={s.layoutBtnText}>{createdIdRef.current ? 'Open Layout Editor' : 'Save draft & open Layout Editor'}</Text>}
+            </Pressable>
+          </View>
+        ) : null}
+
         {progress ? <Text style={s.progress}>{progress}</Text> : null}
 
         {/* Save Draft + Publish (matches website's two actions) */}
@@ -864,6 +928,11 @@ const s = StyleSheet.create({
   smallUploadText: { fontSize: 11.5, fontWeight: '800', color: colors.brand },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.cream },
   fileChipText: { flex: 1, fontSize: 11.5, fontWeight: '600', color: colors.ink },
+
+  layoutHint: { fontSize: 12, color: colors.muted2, lineHeight: 17, marginBottom: 8 },
+  layoutState: { fontSize: 12, fontWeight: '700', color: colors.ink, marginBottom: 10 },
+  layoutBtn: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.brand, borderRadius: 12, paddingVertical: 12 },
+  layoutBtnText: { color: colors.brand, fontSize: 13, fontWeight: '800' },
 
   progress: { fontSize: 12, fontWeight: '700', color: colors.brand, textAlign: 'center', marginBottom: 10 },
   actionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },

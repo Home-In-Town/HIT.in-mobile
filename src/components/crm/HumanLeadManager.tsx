@@ -4,12 +4,13 @@ import {
 } from 'react-native';
 import { Plus, Search, X, ChevronRight, AlertTriangle, Clock, Calendar, MapPin, CheckCircle2 } from '../../icons';
 import {
-  projectsApi, ProjectLite, ProjectAsset, humanLeadsApi,
+  projectsApi, ProjectLite, ProjectAsset, humanLeadsApi, siteVisitsApi,
   HumanLead, LeadPerson, LeadStage, QUALIFIED_STAGE, LeadRequirementsInput,
 } from '../../lib/api';
 import { useSiteVisitTracking, SiteVisitTrackingState, DWELL_MS } from '../../hooks/useSiteVisitTracking';
 import { useToast } from '../Toast';
 import { useAuth } from '../../lib/authContext';
+import { scheduleOutcomeNotice } from '../../lib/groupChat/siteVisitCard';
 import LeadDetailView from './LeadDetailView';
 import { colors } from '../../theme';
 
@@ -226,6 +227,21 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
       const { lead: updated } = await humanLeadsApi.update(schedulingLead.id, { siteVisitDate: visitDate, siteVisitTime: visitTime });
       setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       toast.success('Site visit scheduled');
+      // Saving the date also creates the visit, so the project group gets a
+      // "scheduled" card. Previous behaviour: only the lead's date changed and the
+      // group saw nothing until the agent arrived on site. Best effort: the date is
+      // already saved, so a failure here (no project linked, project has no map
+      // location, not a room member) is reported but never undoes the schedule.
+      const project = projectsList.find((p) => p.name === schedulingLead.project);
+      if (project) {
+        try {
+          const res = await siteVisitsApi.create({ leadId: schedulingLead.id, projectId: project.id });
+          const notice = scheduleOutcomeNotice(res);
+          if (notice.type === 'info') toast.show(notice.text, 'info');
+        } catch (e: any) {
+          toast.show(e?.message || 'Visit saved, but the group card could not be posted.', 'info');
+        }
+      }
     } catch {
       toast.error('Could not schedule visit');
     }

@@ -45,6 +45,8 @@ import type { ProjectUnit, UnitStatus } from '../lib/api';
 import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf, unitModeFor } from '../lib/units';
 import UnitGrid from './units/UnitGrid';
 import PlotMapEntry from './plotmap/PlotMapEntry';
+import PlotBookingStatusRow from './plotmap/PlotBookingStatusRow';
+import { isPlotLike, unitsForDisplay } from '../lib/plotBookingStatus';
 import UnitSetupForm, { UnitSetupDraft, draftFromSetup, draftToSetup, emptyUnitDraft } from './units/UnitSetupForm';
 import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftFromSetup, plotDraftToSetup } from './units/PlotSetupForm';
 import PropertyGroupInfo from './groupChat/PropertyGroupInfo';
@@ -82,9 +84,11 @@ import { normalizeMsg } from '../lib/groupChat/messages';
 // useMemo, and handed to each bubble as a prop. unitStatusMeta went with
 // MessageBubble, which is the only thing that renders a status label.
 import { buildUnitDayGroups } from '../lib/groupChat/unitSummaries';
-import { GROUP_FILTERS, GROUP_FILTER_LABELS, canUseGroupCardActions, isOrphanedPropertyGroup, isPropertyRoomType, quotationParamsForRoom, roomDisplayName } from '../lib/groupChat/rooms';
+import { GROUP_FILTERS, GROUP_FILTER_LABELS, canScheduleSiteVisit, canUseGroupCardActions, isOrphanedPropertyGroup, isPropertyRoomType, quotationParamsForRoom, roomDisplayName } from '../lib/groupChat/rooms';
 import { visitingCardSendError } from '../lib/groupChat/visitingCard';
 import VisitingCardSendSheet from './groupChat/VisitingCardSendSheet';
+import ScheduleSiteVisitSheet from './groupChat/ScheduleSiteVisitSheet';
+import { Calendar as CalendarIcon } from '../icons';
 // MatchGroupInfo moved to lib/groupChat/rooms because it has a reader on each
 // side of the phase-3 split: handlePreviewMatch here and GroupMatchCard in
 // src/components/groupChat/. A child module must never import from its parent,
@@ -643,6 +647,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Any member may use them (every allowed role may share their own card), so
   // this is independent of canUploadMedia.
   const cardActionsAllowed = canUseGroupCardActions(activeRoom, isAiRoom);
+  // "Schedule site visit": project rooms only (see canScheduleSiteVisit).
+  const scheduleVisitAllowed = canScheduleSiteVisit(activeRoom, isAiRoom);
+  const [showScheduleVisit, setShowScheduleVisit] = useState(false);
 
   /**
    * Who may change the group's profile picture on screen.
@@ -1390,6 +1397,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     } finally {
       setSendingCard(false);
     }
+  };
+
+  const openScheduleVisit = () => {
+    setShowAttachMenu(false);
+    setShowGroupMenu(false);
+    setPropertyDrawerVisible(false);
+    setShowScheduleVisit(true);
   };
 
   const openCardSend = () => {
@@ -2599,6 +2613,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     { mode: 'flat'; flat: UnitSetupDraft } | { mode: 'plot'; plot: PlotSetupDraft } | null
   >(null);
   const [unitSaving, setUnitSaving] = useState(false);
+
+  // Plot / land projects take booking status from the layout map, not from units.
+  const viewIsPlot = isPlotLike(viewProperty);
+  const viewUnits = useMemo(() => unitsForDisplay<ProjectUnit>(viewProperty, viewProperty?.units), [viewProperty]);
 
   const canEditViewUnits = useMemo(
     () => !!viewProperty?.shareProjectId && canEditUnits(user, viewProperty?.unitPerms),
@@ -4081,7 +4099,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const dGallery  = dSrc ? mediaUrls(dSrc.galleryImages) : mediaUrls(proj?.media?.galleryImages);
   const dVideos   = dSrc ? mediaUrls(dSrc.videos)        : mediaUrls(proj?.media?.videos);
   const dBrochure = dSrc ? oneUrl(dSrc.brochureUrl)      : oneUrl(proj?.media?.brochurePdf);
-  const dUnits    = dSrc?.units ?? [];
+  // Plots / lands: no flat units in the drawer, status comes from the layout map.
+  const dUnits    = unitsForDisplay<ProjectUnit>(dSrc, dSrc?.units);
 
   /**
    * The drawer's Details rows, in the order the suppressed `📋` server dump used
@@ -4709,6 +4728,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   <View style={[s.attachIcon, { backgroundColor: '#FFF8F0' }]}><FileText size={17} color={colors.brand} /></View>
                   <Text style={[s.attachLabel, { textAlign: 'center' }]}>Quotation banao</Text>
                 </Pressable>
+                {/* Project rooms only: the visit belongs to this room's project and
+                    its card is posted into this room. */}
+                {scheduleVisitAllowed && (
+                  <Pressable onPress={openScheduleVisit} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button" accessibilityLabel="Schedule site visit">
+                    <View style={[s.attachIcon, { backgroundColor: colors.brandTint }]}><CalendarIcon size={17} color={colors.brand} /></View>
+                    <Text style={[s.attachLabel, { textAlign: 'center' }]}>Schedule site visit</Text>
+                  </Pressable>
+                )}
               </>
             )}
           </View>
@@ -4967,21 +4994,35 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 </View>
               ) : (
                 <>
-                  {(viewProperty?.units || []).length > 0 ? (
+                  {/* Booking status split. Plots / lands show NO flat units: their
+                      status comes only from the published layout plot map
+                      (PlotBookingStatusRow). Previous behaviour: the flat grid and
+                      "Setup Units" were offered for any project, so a plot with stale
+                      flat units showed a floor/flat grid. Legacy kind:'plot' units
+                      (rooms set up before the Layout Editor) stay readable. */}
+                  {viewIsPlot ? (
+                    <PlotBookingStatusRow
+                      slug={viewProperty?.slug}
+                      propertyType={viewProperty?.propertyType}
+                      projectType={viewProperty?.projectType}
+                      style={{ paddingHorizontal: 0, paddingBottom: 0 }}
+                    />
+                  ) : null}
+                  {viewUnits.length > 0 ? (
                     <UnitGrid
-                      units={viewProperty.units}
+                      units={viewUnits}
                       canEdit={canEditViewUnits}
                       onChangeStatus={handleUnitStatusChange}
                       busyUnitId={unitBusyId}
                     />
                   ) : null}
-                  {canEditViewUnits ? (
+                  {canEditViewUnits && (!viewIsPlot || viewUnits.length > 0) ? (
                     <Pressable style={pd.actionRow} onPress={handleOpenUnitSetup} accessibilityRole="button">
                       <Building2 size={18} color={colors.brand} />
                       <Text style={pd.actionLabel}>
                         {unitMode === 'plot'
-                          ? ((viewProperty?.units || []).length ? 'Edit Plots (blocks / numbers)' : 'Setup Plots (vacant / booked grid)')
-                          : ((viewProperty?.units || []).length ? 'Edit Units (towers / floors)' : 'Setup Units (vacant / booked grid)')}
+                          ? (viewUnits.length ? 'Edit Plots (blocks / numbers)' : 'Setup Plots (vacant / booked grid)')
+                          : (viewUnits.length ? 'Edit Units (towers / floors)' : 'Setup Units (vacant / booked grid)')}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -5500,6 +5541,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onEditCard={openMyCardFromSheet}
       />
 
+      {/* "Schedule site visit" sheet. Same gate as the attach entry, so it can never
+          open over a builder, area or AI room. */}
+      <ScheduleSiteVisitSheet
+        visible={showScheduleVisit && !!activeRoom && scheduleVisitAllowed}
+        projectId={activeRoom?.project?.id}
+        projectName={(activeRoom?.project as any)?.name || (activeRoom?.project as any)?.projectName}
+        onClose={() => setShowScheduleVisit(false)}
+      />
+
       {/* ── Disappearing messages options (WhatsApp-style) ── */}
       <Modal visible={showDisappear} transparent animationType="slide" onRequestClose={() => setShowDisappear(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowDisappear(false)}>
@@ -5703,6 +5753,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     propertyType={drawerProject.propertyType}
                     projectType={drawerProject.type}
                     onBeforeNavigate={() => setPropertyDetailsVisible(false)}
+                  />
+                  <PlotBookingStatusRow
+                    slug={drawerProject.slug}
+                    propertyType={drawerProject.propertyType}
+                    projectType={drawerProject.type}
+                    style={{ paddingHorizontal: 0, paddingBottom: 0, marginTop: 8 }}
                   />
                 </View>
               )}

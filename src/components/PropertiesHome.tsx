@@ -29,6 +29,7 @@ import {
 import { Project, projectsApiExtended, invalidatePublicProjects } from '../lib/api';
 import { favouritePropertiesStorage } from '../lib/storage';
 import { cleanAreaText } from '../lib/displayText';
+import { isPlotLike } from '../lib/plotBookingStatus';
 import { useAuth } from '../lib/authContext';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import ProjectDetailsModal from './ProjectDetailsModal';
@@ -88,6 +89,7 @@ function fmtPrice(n: number | undefined, rent: boolean): string {
 /** BHK numbers present on the project, e.g. ["2 BHK","3 BHK"] → [2,3]. */
 function bhkNumbers(p: Project): number[] {
   const out = new Set<number>();
+  if (isPlotLike(p)) return [];
   for (const o of p.bhkOptions || []) {
     const m = String(o).match(/(\d+(?:\.\d+)?)/);
     if (m) out.add(Math.floor(parseFloat(m[1])));
@@ -154,7 +156,8 @@ export function PropertyCard({ project: p, onPress, actions, tag, footerNote, on
   const cover = coverOf(p);
   const area = areaText(p);
   const place = [p.location, p.city].filter(Boolean).join(', ');
-  const beds = (p.bhkOptions || []).filter(Boolean).join(', ');
+  // A plot has no bedrooms; stale bhkOptions on a plot must not print as a BHK.
+  const beds = isPlotLike(p) ? '' : (p.bhkOptions || []).filter(Boolean).join(', ');
   // Property type label: Apartment / Plot / Villa / Commercial / Flat
   const typeLabelRaw = p.propertyType || p.category || '';
   const typeLabel = typeLabelRaw
