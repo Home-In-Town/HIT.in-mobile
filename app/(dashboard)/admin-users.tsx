@@ -179,7 +179,7 @@ export default function AdminUsersScreen() {
             disabled={acting === uid}
             style={[s.actionBtn, isBuilderVerified(u) ? s.btnGreen : s.btnSlate]}
           >
-            <CheckCircle size={15} color={isBuilderVerified(u) ? colors.greenText : colors.brand} />
+            <CheckCircle size={15} color={isBuilderVerified(u) ? colors.verifiedBlue : colors.brand} />
             <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.greenText : '#173D2E' }]}>
               {isBuilderVerified(u) ? 'Verified' : 'Verify'}
             </Text>

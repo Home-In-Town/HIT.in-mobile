@@ -56,7 +56,7 @@ const VisitingCardBubble = React.memo(function VisitingCardBubble({ msg, isMe }:
           <View style={st.info}>
             <View style={st.nameRow}>
               <Text style={st.name} numberOfLines={1}>{view.name}</Text>
-              {view.verified && <BadgeCheck size={14} color={colors.greenText} />}
+              {view.verified && <BadgeCheck size={14} color={colors.verifiedBlue} />}
             </View>
             {!!view.subtitle && <Text style={st.sub} numberOfLines={1}>{view.subtitle}</Text>}
             {!!view.phone && (

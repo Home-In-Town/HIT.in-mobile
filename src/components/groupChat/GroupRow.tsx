@@ -50,7 +50,7 @@ const GroupRow = React.memo(function GroupRow({ room, joined, joining, onPress, 
           {/* Verified builders show a verification tick next to the name
               (bigger than before). Bright green, not the brand green, so it stays distinguishable. */}
           {verified && (
-            <BadgeCheck size={18} color={colors.green} style={s.verifiedTick} />
+            <BadgeCheck size={18} color={colors.verifiedBlue} style={s.verifiedTick} />
           )}
           {/* Sponsored groups carry a small "Sponsored" label. */}
           {sponsored && (
@@ -111,7 +111,7 @@ const s = StyleSheet.create({
   roomAvatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: GREEN_SOFT, borderWidth: 1, borderColor: GREEN_LINE, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   roomNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   roomName: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  // Verification tick (bright green, distinct from brand green) shown next to a verified builder's name (replaces the
+  // Verification tick (blue) shown next to a verified builder's name (replaces the
   // old "Company" chip + "Verified" text; now bigger).
   verifiedTick: { flexShrink: 0 },
   // "Sponsored" label pill — a soft green badge next to the name.

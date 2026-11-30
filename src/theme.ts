@@ -43,6 +43,9 @@ export const colors = {
   blueBg: '#EFF6FF',
   blueBorder: '#BFDBFE',
   blueText: '#1D4ED8',
+  // Verified tick everywhere (Lead Match, groups, cards, sheets). Was green
+  // (#16A34A / #15803D / #1F4D3A) in different places; the designer's spec is one blue.
+  verifiedBlue: '#2563EB',
   green: '#16A34A',
   greenBg: '#F0FDF4',
   greenBorder: '#BBF7D0',

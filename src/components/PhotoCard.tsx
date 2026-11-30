@@ -20,6 +20,7 @@ import React from 'react';
 import { View, Text, Pressable, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { MapPin, Eye, MessageCircle, BedDouble, Ruler, Home as HomeIcon, BadgeCheck } from '../icons';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
+import { colors } from '../theme';
 
 export const CARD_GREEN = '#1F4D3A';
 
@@ -103,7 +104,7 @@ export default function PhotoCard({
             {!!broker && (
               <View style={s.broker}>
                 <Text style={s.brokerTxt}>{broker}</Text>
-                <BadgeCheck size={14} color={CARD_GREEN} />
+                <BadgeCheck size={14} color={colors.verifiedBlue} />
               </View>
             )}
           </View>

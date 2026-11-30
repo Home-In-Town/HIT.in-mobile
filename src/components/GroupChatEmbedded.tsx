@@ -1677,8 +1677,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   };
 
   // Re-post an already-published project's card into the group (after cooldown).
+  // "Post to Group" in My Post uses these. Destination is the open room; with no
+  // open room (My Post sheet opened from the Lead Match pane) it falls back to the
+  // universal room instead of silently doing nothing, which is what the button did
+  // before it was wired.
+  const postTargetRoom = () =>
+    activeRoom || aiRoom || myRooms.find(r => r.isUniversal) || myRooms.find(r => /hit community/i.test(r.name)) || null;
+
   const repostProject = async (project: any, disp: any) => {
-    if (!activeRoom) return;
+    const room = postTargetRoom();
+    if (!room) { toast.show('Group nahi mila, pehle group kholein', 'error'); return; }
     try {
       const card: InventoryCard = {
         project: project.id,
@@ -1696,8 +1704,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         callNumber: project.cta?.callNumber || project.cta?.whatsappNumber || '',
         description: disp.fields.map((f: any) => `${f.label}: ${f.value}`).join(' • '),
       };
-      const res = await groupChatApi.postMessage(activeRoom.id, { messageType: 'inventory_card', inventoryCard: card });
-      if (res?.message) appendMessage(normalizeMsg(res.message, activeRoom.id));
+      const res = await groupChatApi.postMessage(room.id, { messageType: 'inventory_card', inventoryCard: card });
+      if (res?.message && activeRoom && activeRoom.id === room.id) appendMessage(normalizeMsg(res.message, room.id));
       // Record a fresh cooldown timestamp for this project.
       const updated = await postedListStorage.add({
         title: disp.title, subtitle: disp.subtitle, price: disp.price,
@@ -1719,15 +1727,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Re-post a posted-list entry that has no backend project (create had failed),
   // rebuilding the inventory card from its saved AI fields, and refresh cooldown.
   const repostFromEntry = async (entry: any, disp: any) => {
-    if (!activeRoom) return;
+    const room = postTargetRoom();
+    if (!room) { toast.show('Group nahi mila, pehle group kholein', 'error'); return; }
     try {
       const built = buildProjectFromDraft(entry);
       const inventoryCard: InventoryCard = {
         ...built.card,
         project: entry.projectId || undefined,
       };
-      const res = await groupChatApi.postMessage(activeRoom.id, { messageType: 'inventory_card', inventoryCard });
-      if (res?.message) appendMessage(normalizeMsg(res.message, activeRoom.id));
+      const res = await groupChatApi.postMessage(room.id, { messageType: 'inventory_card', inventoryCard });
+      if (res?.message && activeRoom && activeRoom.id === room.id) appendMessage(normalizeMsg(res.message, room.id));
       const updated = await postedListStorage.add({ ...entry, postedAt: Date.now() } as any);
       setPostedList(updated);
       // Same reason as repostProject: the cooldown changed, so My Posts must
@@ -4032,9 +4041,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     let context = '';
     if (activeRoom.roomType === 'builder') {
-      context = activeRoom.builder?.isVerified
-        ? 'Verified'
-        : (activeRoom.builder?.role === 'agent' ? 'Agent' : 'Builder');
+      // Was the word 'Verified' (replacing Agent/Builder). Verification is now a
+      // blue tick drawn after the subtitle, so the role label always shows.
+      context = activeRoom.builder?.role === 'agent' ? 'Agent' : 'Builder';
     } else if (activeRoom.roomType === 'project') {
       context = [proj?.location, proj?.city].filter(Boolean).join(', ') || 'Project group';
     } else {
@@ -4271,9 +4280,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 ? `${activeRoom.members.length} members`
                 : roomDisplayName(activeRoom)}
             </Text>
-            <Text style={s.threadSub} numberOfLines={1}>
-              {threadSubtitle}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={[s.threadSub, { flexShrink: 1 }]} numberOfLines={1}>
+                {threadSubtitle}
+              </Text>
+              {activeRoom.roomType === 'builder' && !!activeRoom.builder?.isVerified && (
+                <BadgeCheck size={14} color={colors.verifiedBlue} />
+              )}
+            </View>
           </View>
         </Pressable>
 
@@ -4843,8 +4857,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     posting={false}
                     onPost={() => {
                       // Re-post this property's card into the group (after cooldown).
-                      if (backend) repostProject(backend, disp);
-                      else repostFromEntry({ ...(local || {}), leadId: disp.id, title: disp.title, subtitle: disp.subtitle, price: disp.price, fields: disp.fields, isSellable: true, intent: 'sell' }, disp);
+                      if (backend) return repostProject(backend, disp);
+                      return repostFromEntry({ ...(local || {}), leadId: disp.id, title: disp.title, subtitle: disp.subtitle, price: disp.price, fields: disp.fields, isSellable: true, intent: 'sell' }, disp);
                     }}
                     onView={() => setViewProperty(disp)}
                   />
@@ -5278,8 +5292,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   )}
                   <View style={gi.nameRow}>
                     <Text style={gi.name} numberOfLines={2}>{roomDisplayName(activeRoom)}</Text>
-                    {/* Green stays the verification colour everywhere in the app. */}
-                    {activeRoom.builder?.isVerified && <BadgeCheck size={16} color={colors.greenText} />}
+                    {/* Blue is the verification colour everywhere (was green; changed per designer spec). */}
+                    {activeRoom.builder?.isVerified && <BadgeCheck size={16} color={colors.verifiedBlue} />}
                   </View>
                   <Text style={gi.counts}>
                     {[
@@ -5289,7 +5303,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                       activeRoom.roomType === 'builder' && builderProjects.length > 0
                         ? `${builderProjects.length} project${builderProjects.length !== 1 ? 's' : ''}`
                         : '',
-                      activeRoom.builder?.isVerified ? 'Verified' : '',
                     ].filter(Boolean).join(' · ')}
                   </Text>
 

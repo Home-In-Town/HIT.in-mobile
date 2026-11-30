@@ -69,7 +69,7 @@ export default function BookingRequestCard({
           <View style={s.nameRow}>
             <Text style={s.name} numberOfLines={1}>{r.name}</Text>
             {/* Badge only when the server snapshot says verified; never inferred. */}
-            {r.verified ? <BadgeCheck size={16} color={colors.green} /> : null}
+            {r.verified ? <BadgeCheck size={16} color={colors.verifiedBlue} /> : null}
           </View>
           {r.companyName ? <Text style={s.line} numberOfLines={1}>{r.companyName}</Text> : null}
           {sub ? <Text style={s.line} numberOfLines={1}>{sub}</Text> : null}

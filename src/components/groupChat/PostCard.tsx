@@ -15,29 +15,54 @@ function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView }: {
   posted: boolean;
   cooldownLeftMs: number;
   posting: boolean;
-  onPost: () => void;
+  onPost: () => void | Promise<unknown>;
   onView: () => void;
 }) {
-  // "Post to Group" / "View Property" buttons were removed (user request): the
-  // whole card now opens the property details. onPost / cooldown props are kept
-  // so callers stay unchanged.
-  void onPost; void cooldownLeftMs; void posting;
+  // The card body opens the property details. The "Post to Group" button was
+  // removed earlier (the whole card became the tap target) and the designer asked
+  // for it back, so it sits under the card and calls the existing onPost logic
+  // (repostProject / repostFromEntry / publishDraft), keeping the 8h cooldown.
+  const [busy, setBusy] = React.useState(false);
+  const cooling = posted && cooldownLeftMs > 0;
+  const disabled = busy || posting || cooling;
+  const hrs = Math.floor(cooldownLeftMs / 3600000);
+  const mins = Math.ceil((cooldownLeftMs % 3600000) / 60000);
+  const label = busy || posting ? 'Posting…'
+    : cooling ? `Post again in ${hrs > 0 ? `${hrs}h ` : ''}${mins}m`
+    : 'Post to Group';
+  const handlePost = async () => {
+    if (disabled) return;
+    setBusy(true);
+    try { await (onPost as () => unknown)(); } finally { setBusy(false); }
+  };
   // Same reference photo card as the rest of the app.
   const usePhotoCard = true;
   if (usePhotoCard) {
     return (
-      <PhotoCard
-        image={item.image || null}
-        seed={item.title || 'post'}
-        tag={`HOME IN TOWN · ${posted ? 'LISTED' : 'READY TO POST'}`}
-        price={item.price || undefined}
-        chips={(item.tags || []).slice(0, 3)}
-        title={item.title || 'Property'}
-        location={item.subtitle || undefined}
-        imageHeight={170}
-        onPress={onView}
-        accessibilityLabel={`View ${item.title || 'property'} details`}
-      />
+      <View style={{ gap: 8 }}>
+        <PhotoCard
+          image={item.image || null}
+          seed={item.title || 'post'}
+          tag={`HOME IN TOWN · ${posted ? 'LISTED' : 'READY TO POST'}`}
+          price={item.price || undefined}
+          chips={(item.tags || []).slice(0, 3)}
+          title={item.title || 'Property'}
+          location={item.subtitle || undefined}
+          imageHeight={170}
+          onPress={onView}
+          accessibilityLabel={`View ${item.title || 'property'} details`}
+        />
+        <Pressable
+          onPress={handlePost}
+          disabled={disabled}
+          style={({ pressed }) => [pd.postBtn, disabled && pd.postBtnDim, pressed && { opacity: 0.85 }]}
+          accessibilityRole="button"
+          accessibilityState={{ disabled }}
+          accessibilityLabel={`Post ${item.title || 'property'} to group`}
+        >
+          <Text style={pd.postBtnText}>{label}</Text>
+        </Pressable>
+      </View>
     );
   }
   return (
@@ -101,6 +126,9 @@ const pd = StyleSheet.create({
   ctaMini: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EFE3D1', shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   ctaMiniDim: { opacity: 0.5 },
   ctaMiniText: { fontSize: 11, fontWeight: '700', color: '#17233A' },
+  postBtn: { alignItems: 'center', justifyContent: 'center', height: 40, borderRadius: 12, backgroundColor: colors.brand },
+  postBtnDim: { opacity: 0.5 },
+  postBtnText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
   badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
   badgeText: { fontSize: 8.5, fontWeight: '800', letterSpacing: 0.3 },
 });

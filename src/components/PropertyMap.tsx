@@ -331,6 +331,12 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
             <View style={[styles.marker, selectedIndex === index && styles.markerActive]}>
               <View style={[styles.markerDot, selectedIndex === index && styles.markerDotActive]} />
               <Text style={[styles.markerPrice, selectedIndex === index && styles.markerPriceActive]}>
+                {/* Favourites pins carry the property name before the price
+                    (previously price only, so the user's own uploads could not be
+                    told apart on the map). Long names are cut to keep the pill small. */}
+                {activeCategory === FAVOURITES && property.property_name
+                  ? `${property.property_name.length > 14 ? property.property_name.slice(0, 13) + '…' : property.property_name} · `
+                  : ''}
                 {property.price_short}
               </Text>
             </View>

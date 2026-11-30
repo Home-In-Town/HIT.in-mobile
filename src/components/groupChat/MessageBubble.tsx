@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated, Image, Linking } from 'react-native';
 import {
   Building2, MapPin, BadgeCheck, CheckCircle2, ChevronDown, ChevronUp, FileText,
-  ArrowRight, Home, Maximize,
+  ArrowRight, Home, Maximize, BedDouble,
 } from '../../icons';
 import type { GroupMessage, InventoryCard } from '../../lib/api';
+import { fetchPublicProjectsRaw } from '../../lib/api';
 import { colors } from '../../theme';
 import { useToast } from '../Toast';
 import { messageClock, fmtPrice } from '../../lib/groupChat/formatting';
@@ -14,7 +15,6 @@ import { cleanAreaText } from '../../lib/displayText';
 // that is misleading in a real-estate app, so we never port propertyPhotos.ts
 // and instead render this neutral peach/cream tile at the photo slot.
 import PropertyCoverPlaceholder from '../PropertyCoverPlaceholder';
-import PhotoCard from '../PhotoCard';
 import { isProjectSummaryMessage } from '../../lib/groupChat/messages';
 import { unitStatusMeta } from '../../lib/groupChat/unitSummaries';
 import { isSafeHttpUrl } from '../../lib/safeUrl';
@@ -26,6 +26,14 @@ import VisitingCardBubble from './VisitingCardBubble';
 // Legacy text-format shared cards (older clients posted the card as plain text);
 // new cards still go through our server-built visitingCard bubble above.
 import SharedVisitingCard, { parseVisitingCardText } from './SharedVisitingCard';
+
+// Stable per-broker colour for the posted-property card (djb2 hash over the id/name).
+const BROKER_COLORS = ['#1A6B4A', '#2563EB', '#7C3AED', '#BE185D', '#D97706', '#0891B2', '#16A34A', '#B45309'];
+function brokerColor(seed: string): string {
+  let h = 5381;
+  for (let i = 0; i < seed.length; i++) h = ((h << 5) + h) + seed.charCodeAt(i);
+  return BROKER_COLORS[Math.abs(h) % BROKER_COLORS.length];
+}
 
 // ── Message bubble ──
 // Memoised: without this, every keystroke in the composer (whose state lives in
@@ -356,6 +364,25 @@ const MessageBubble = React.memo(function MessageBubble({
     const coverUrl = projObj?.media?.coverImage?.url || '';
     const title = inv.projectName || projObj?.projectName || 'Property';
 
+    // Only look the project up when the card itself lacks data worth showing.
+    const needsProjectData = !!cardProjectId && (
+      !inv.priceRange?.min || !(inv.bhkOptions || []).filter(Boolean).length ||
+      !inv.propertyType || !(inv.area || inv.city)
+    );
+    const [projectFallback, setProjectFallback] = useState<any>(null);
+    useEffect(() => {
+      if (!needsProjectData) return;
+      let alive = true;
+      (async () => {
+        try {
+          const list = await fetchPublicProjectsRaw();
+          const hit = (list || []).find((p: any) => String(p?._id || p?.id) === cardProjectId);
+          if (alive && hit) setProjectFallback(hit);
+        } catch { /* leave the card as-is; the fallback is best-effort */ }
+      })();
+      return () => { alive = false; };
+    }, [needsProjectData, cardProjectId]);
+
     const price = inv.priceRange?.min ? fmtPrice(inv.priceRange.min * 100000) : '';
     const priceMax = inv.priceRange?.max ? fmtPrice(inv.priceRange.max * 100000) : '';
     const priceText = price && priceMax && priceMax !== price ? `${price} – ${priceMax}` : price;
@@ -427,7 +454,13 @@ const MessageBubble = React.memo(function MessageBubble({
     // everywhere. Tap behaviour is unchanged: it still opens the property's
     // own group via openCard. Every field falls back from the posted card, to
     // the linked project, to the poster's description text, and is never invented.
-    const po: any = projObj || {};
+    // Previous behaviour: `po` was only the populated project. The backend
+    // populates inventoryCard.project with just `projectName slug media`, so for
+    // project-type cards whose snapshot was thin (e.g. posted by the designer's
+    // build) price, BHK, type and location all came out empty. `projectFallback`
+    // is filled from the shared /public/projects cache (no new request) and sits
+    // UNDER whatever the card or the populated project already carries.
+    const po: any = { ...(projectFallback || {}), ...(projObj || {}) };
     const desc = (inv.description || '').replace(/\s+/g, ' ').trim();
     const firstLine = (inv.description || '').trim().split(/\n/)[0] || '';
     const rentHinted = /\b(rent|rental|lease|kiraya|किराया)\b/i.test(inv.description || '');
@@ -496,31 +529,91 @@ const MessageBubble = React.memo(function MessageBubble({
       inv.commissionPercent ? `${inv.commissionPercent}% Commission` : '',
       urgencyLabel,
     ].filter(Boolean).join(' · ');
-    const extraNode = (extras || firstLine) ? (
-      <View style={{ gap: 2 }}>
-        {!!extras && <Text style={{ fontSize: 10.5, color: '#1F4D3A', fontWeight: '600' }} numberOfLines={1}>{extras}</Text>}
-        {!!firstLine && <Text style={{ fontSize: 10.5, color: '#6B7280', lineHeight: 14 }} numberOfLines={2}>{firstLine}</Text>}
-      </View>
-    ) : undefined;
+
+    // Lead Match layout (item 1): the designer's code (7fa6f69) renders slim
+    // cards, an "uploaded property" card for project-linked posts and a lighter
+    // "posted" card otherwise, instead of the full-width photo card this used to
+    // return. That matches the confirmed 2nd screenshot layout, so we follow her
+    // card shapes. Her cards printed only inv.priceRange / bhkOptions, which is why
+    // project-type posts came out as a bare name; every field here goes through
+    // the chain above (card -> project -> description text), and the flat/plot
+    // type is added to the BHK line so type, BHK, price and location all show
+    // whenever the data exists.
+    const bubbleName = (hasGroup && projectLabel) ? projectLabel : (projectLabel || heading);
+    const specLine = [typeLabel, bhkText, areaShown].filter(Boolean).join('  |  ');
+    const showTick = isVerified;
+    const bubbleSender = senderName !== 'Unknown' ? senderName : '';
+
+    if (hasGroup && !!cardProjectId) {
+      return (
+        <Animated.View style={[mbs.upWrap, { backgroundColor: bgColor }]}>
+          <Pressable onPress={openCard} accessibilityRole="button" accessibilityLabel={`${bubbleName}. Open property group`} style={mbs.upCard}>
+            {!!bubbleSender && (
+              <View style={mbs.upBrokerRow}>
+                <Text style={mbs.upBroker} numberOfLines={1}>{bubbleSender}</Text>
+                {showTick && <BadgeCheck size={14} color={colors.verifiedBlue} />}
+              </View>
+            )}
+            <Home size={80} color="rgba(31,77,58,0.09)" style={mbs.upWatermark} />
+            {!!bubbleName && <Text style={mbs.upName} numberOfLines={2}>{bubbleName}</Text>}
+            {!!locShown && (
+              <View style={mbs.upLocRow}>
+                <MapPin size={14} color={colors.brand} />
+                <Text style={mbs.upLoc} numberOfLines={1}>{locShown}</Text>
+              </View>
+            )}
+            {!!specLine && (
+              <View style={mbs.upLocRow}>
+                <BedDouble size={14} color={colors.brand} />
+                <Text style={mbs.upLoc} numberOfLines={1}>{specLine}</Text>
+              </View>
+            )}
+            {!!statusShown && <Text style={mbs.upStatus} numberOfLines={1}>{statusShown}</Text>}
+            <View style={mbs.upBottomRow}>
+              {!!priceShown && <Text style={mbs.upPrice} numberOfLines={1}>{priceShown}</Text>}
+              <Pressable
+                onPress={() => onPropertyViewDetails(cardProjectId, inv, msg.id)}
+                style={mbs.upViewBtn} hitSlop={8}
+                accessibilityRole="button" accessibilityLabel="View Property"
+              >
+                <Home size={12} color={colors.brand} />
+                <Text style={mbs.upViewTxt} numberOfLines={1}>View Property</Text>
+              </Pressable>
+            </View>
+            {!!extras && <Text style={mbs.upExtras} numberOfLines={1}>{extras}</Text>}
+          </Pressable>
+        </Animated.View>
+      );
+    }
 
     return (
-      <Animated.View style={[mbs.cardWrap, mbs.inventoryWrap, { borderRadius: 22, backgroundColor: bgColor }]}>
-        <PhotoCard
-          image={coverUrl || null}
-          seed={msg.id + (cardProjectId || title || '')}
-          price={priceShown || undefined}
-          pricePerSqft={perSqft || undefined}
-          // Positional on purpose: [BHK, area, type]; empty ones stay empty.
-          chips={[bhkText, areaShown, typeLabel]}
-          title={heading}
-          location={locShown || undefined}
-          status={statusShown || undefined}
-          listingLabel={rentHinted ? 'For Rent' : 'For Sale'}
-          broker={senderName !== 'Unknown' ? senderName : undefined}
-          footer={extraNode}
-          onPress={openCard}
-          accessibilityLabel={cardProjectId ? `${heading}. Open property group` : `${heading}. View details`}
-        />
+      <Animated.View style={[isMe ? mbs.propCardWrapMe : mbs.propCardWrapThem, { backgroundColor: bgColor, borderRadius: 14 }]}>
+        <Pressable onPress={openCard} accessibilityRole="button" accessibilityLabel={`${bubbleName}. View details`} style={mbs.propCard}>
+          <View style={{ gap: 3, minWidth: 0 }}>
+            {!!bubbleSender && (
+              <View style={mbs.propBrokerRow}>
+                <Text style={[mbs.propBroker, { color: brokerColor(msg.sender.id || bubbleSender) }]} numberOfLines={1}>{bubbleSender}</Text>
+                {showTick && <BadgeCheck size={12} color={colors.verifiedBlue} />}
+              </View>
+            )}
+            {!!bubbleName && <Text style={mbs.propName} numberOfLines={2}>{bubbleName}</Text>}
+            {!!locShown && (
+              <View style={mbs.propLocRow}>
+                <MapPin size={11} color="#2E8B4F" />
+                <Text style={mbs.propLoc} numberOfLines={1}>{locShown}</Text>
+              </View>
+            )}
+            {!!specLine && (
+              <View style={mbs.propLocRow}>
+                <BedDouble size={11} color="#2E8B4F" />
+                <Text style={mbs.propLoc} numberOfLines={1}>{specLine}</Text>
+              </View>
+            )}
+            {!!priceShown && <Text style={mbs.propPrice} numberOfLines={1}>{priceShown}</Text>}
+            {!!extras && <Text style={mbs.upExtras} numberOfLines={1}>{extras}</Text>}
+            {!!firstLine && <Text style={mbs.upNote} numberOfLines={2}>{firstLine}</Text>}
+          </View>
+        </Pressable>
       </Animated.View>
     );
   }
@@ -670,6 +763,41 @@ const mbs = StyleSheet.create({
   // keys unused. `unitDot` stays — it is shared by the summary segments AND the
   // expanded rows, so it must not be resized for one of them.
   unitDot: { width: 10, height: 10, borderRadius: 5 },
+  // Lead Match slim cards (designer 7fa6f69 shapes, values from our theme).
+  upWrap: { alignSelf: 'flex-end', maxWidth: '94%', width: '94%', borderRadius: 18 },
+  upCard: {
+    backgroundColor: '#E2F0DC', borderRadius: 18, borderWidth: 1, borderColor: '#86BC96',
+    paddingHorizontal: 14, paddingVertical: 12, gap: 5, overflow: 'hidden',
+  },
+  upWatermark: { position: 'absolute', bottom: 6, right: 10 },
+  upBrokerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  upBroker: { fontSize: 13, fontWeight: '800', color: '#1F4D3A', flexShrink: 1 },
+  upName: { fontSize: 14, fontWeight: '800', color: '#173D2E', lineHeight: 19 },
+  upLocRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  upLoc: { flexShrink: 1, fontSize: 13, color: '#1F4D3A', lineHeight: 18 },
+  upStatus: { fontSize: 11.5, fontWeight: '700', color: '#1F4D3A' },
+  upBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  upPrice: { fontSize: 16, fontWeight: '900', color: '#173D2E', flexShrink: 1 },
+  upViewBtn: {
+    marginLeft: 'auto', flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#F8FBF5', borderRadius: 20, borderWidth: 1, borderColor: '#1F4D3A',
+    paddingHorizontal: 10, paddingVertical: 5, zIndex: 2,
+  },
+  upViewTxt: { fontSize: 11, fontWeight: '700', color: '#1F4D3A' },
+  upExtras: { fontSize: 10.5, color: '#1F4D3A', fontWeight: '600' },
+  upNote: { fontSize: 10.5, color: '#6B7280', lineHeight: 14 },
+  propCardWrapThem: { alignSelf: 'flex-start', maxWidth: '92%', width: '92%' },
+  propCardWrapMe: { alignSelf: 'flex-end', maxWidth: '92%', width: '92%' },
+  propCard: {
+    backgroundColor: '#FDFDFA', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(31,77,58,0.13)',
+    paddingHorizontal: 12, paddingVertical: 10,
+  },
+  propBrokerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  propBroker: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  propName: { fontSize: 14, fontWeight: '800', color: '#173D2E', lineHeight: 19 },
+  propLocRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  propLoc: { flexShrink: 1, fontSize: 11.5, color: '#3B6648', lineHeight: 16 },
+  propPrice: { fontSize: 14, fontWeight: '800', color: '#1F4D3A', marginTop: 2 },
   cardWrap: { width: '92%', maxWidth: 380, minWidth: 0 },
   // Warm-port: inventory cards run the full list width in the reference.
   inventoryWrap: { width: '100%', maxWidth: '100%', alignSelf: 'stretch' },

@@ -13,7 +13,7 @@ import {
 import {
   Send, Building2, MapPin, Check, Pencil, Plus, List as ListIcon,
   ArrowRight, CheckCircle2, CheckCheck, Undo2, Redo2, RotateCcw, XCircle, Users as UsersIcon,
-  Eye, MessageCircle, Camera, Image as ImageIcon, FileText,
+  Eye, MessageCircle, Camera, Image as ImageIcon, FileText, BadgeCheck,
 } from '../icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -1962,9 +1962,10 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
         onPress={() => onJoinGroup?.(m.projectId)}
         footer={
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
-            <Text style={rs.matchBuilder} numberOfLines={1}>
-              {m.builderCompany || m.builderName || ''}{m.isVerifiedBuilder ? ' · Verified' : ''}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+              <Text style={[rs.matchBuilder, { flexShrink: 1 }]} numberOfLines={1}>{m.builderCompany || m.builderName || ''}</Text>
+              {m.isVerifiedBuilder && <BadgeCheck size={13} color={colors.verifiedBlue} />}
+            </View>
             <View style={rs.gAction}>
               <UsersIcon size={14} color={G_GREEN} />
               <Text style={rs.gActionText}>{isJoined ? 'View Group' : 'Join Group'}</Text>
@@ -1995,10 +1996,10 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
           </View>
           {!!spec && <Text style={rs.matchSpec} numberOfLines={1}>{spec}</Text>}
           {!!(m.builderCompany || m.builderName) && (
-            <Text style={rs.matchBuilder} numberOfLines={1}>
-              {m.builderCompany || m.builderName}
-              {m.isVerifiedBuilder ? ' · Verified' : ''}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={[rs.matchBuilder, { flexShrink: 1 }]} numberOfLines={1}>{m.builderCompany || m.builderName}</Text>
+              {m.isVerifiedBuilder && <BadgeCheck size={13} color={colors.verifiedBlue} />}
+            </View>
           )}
         </View>
       </View>
