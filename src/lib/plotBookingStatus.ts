@@ -42,6 +42,23 @@ export function canSetupFlatUnits(p: TypeFields): boolean {
   return !isPlotLike(p);
 }
 
+/**
+ * Configuration fields a project may carry into a group inventory card ("Post to Group").
+ * Previous behaviour: `bhkOptions` / `carpetAreaRange` were copied as-is, so a stored plot
+ * with stale 3 BHK / 4 BHK printed "Configuration: 3 BHK" in the group. Plots send no BHK
+ * and use their plot size text as the area instead.
+ */
+export function inventoryCardConfig(project: any): { bhkOptions: string[]; carpetAreaRange: string } {
+  if (isPlotLike(project)) {
+    const size = project?.plotSizeRange ?? project?.configuration?.plotSizeRange;
+    return { bhkOptions: [], carpetAreaRange: typeof size === 'string' ? size : '' };
+  }
+  return {
+    bhkOptions: Array.isArray(project?.bhkOptions) ? project.bhkOptions : [],
+    carpetAreaRange: project?.carpetAreaRange || '',
+  };
+}
+
 export type PlotBookingCounts = { available: number; booked: number; sold: number; total: number };
 export type PlotBookingStatus =
   | { state: 'published'; counts: PlotBookingCounts }

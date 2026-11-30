@@ -46,7 +46,7 @@ import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf,
 import UnitGrid from './units/UnitGrid';
 import PlotMapEntry from './plotmap/PlotMapEntry';
 import PlotBookingStatusRow from './plotmap/PlotBookingStatusRow';
-import { isPlotLike, unitsForDisplay } from '../lib/plotBookingStatus';
+import { inventoryCardConfig, isPlotLike, unitsForDisplay } from '../lib/plotBookingStatus';
 import UnitSetupForm, { UnitSetupDraft, draftFromSetup, draftToSetup, emptyUnitDraft } from './units/UnitSetupForm';
 import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftFromSetup, plotDraftToSetup } from './units/PlotSetupForm';
 import PropertyGroupInfo from './groupChat/PropertyGroupInfo';
@@ -1706,8 +1706,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         project: project.id,
         projectName: project.name || project.projectName || disp.title,
         propertyType: project.propertyType || project.type || '',
-        carpetAreaRange: project.carpetAreaRange || '',
-        bhkOptions: Array.isArray(project.bhkOptions) ? project.bhkOptions : [],
+        ...inventoryCardConfig(project),
         priceRange: { min: Math.round((project.startingPrice || 0) / 100000), max: 0 },
         area: project.location || '',
         city: project.city || '',

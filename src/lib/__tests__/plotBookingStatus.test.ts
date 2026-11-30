@@ -1,5 +1,5 @@
 import {
-  canSetupFlatUnits, isPlotLike, plotBookingStatusFromPayload, unitCountsForCard, unitsForDisplay,
+  inventoryCardConfig, canSetupFlatUnits, isPlotLike, plotBookingStatusFromPayload, unitCountsForCard, unitsForDisplay,
 } from '../plotBookingStatus';
 
 const flatUnit = { _id: 'u1', kind: 'flat' };
@@ -24,6 +24,23 @@ describe('isPlotLike (read rule: propertyType OR projectType, case-insensitive)'
     [undefined, false],
   ])('%j -> %s', (p, expected) => {
     expect(isPlotLike(p as any)).toBe(expected);
+  });
+});
+
+describe('inventoryCardConfig (Post to Group)', () => {
+  it('plot with stale BHK sends no BHK and uses plot size text', () => {
+    expect(inventoryCardConfig({
+      propertyType: 'Residential Plot', projectType: 'flat',
+      bhkOptions: ['3 BHK', '4 BHK'], carpetAreaRange: '800 sqft', plotSizeRange: '1000-2000 sqft',
+    })).toEqual({ bhkOptions: [], carpetAreaRange: '1000-2000 sqft' });
+  });
+  it('plot without plot size sends empty area', () => {
+    expect(inventoryCardConfig({ type: 'plot', bhkOptions: ['3 BHK'], carpetAreaRange: '800' }))
+      .toEqual({ bhkOptions: [], carpetAreaRange: '' });
+  });
+  it('flat keeps BHK and carpet area', () => {
+    expect(inventoryCardConfig({ propertyType: 'Apartment / Flat', bhkOptions: ['2 BHK'], carpetAreaRange: '900' }))
+      .toEqual({ bhkOptions: ['2 BHK'], carpetAreaRange: '900' });
   });
 });
 
