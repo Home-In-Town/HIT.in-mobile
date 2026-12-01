@@ -11,6 +11,7 @@
 // every published project even though another screen had just fetched the same
 // list. The transform below still belongs here — it is map-specific.
 import { fetchPublicProjectsRaw } from './api';
+import { isPlotLike } from './plotBookingStatus';
 
 export interface MapProperty {
   id: string;
@@ -182,6 +183,7 @@ function mapProject(raw: RawProject): MapProperty | null {
     ? raw.owner
     : String(owner?._id || owner?.id || '');
   const builderName = raw.builderName || owner?.name || '';
+  const plotLike = isPlotLike({ propertyType: raw.propertyType, projectType: raw.projectType });
 
   return {
     id: raw._id || (raw as any).id,
@@ -200,10 +202,12 @@ function mapProject(raw: RawProject): MapProperty | null {
     lng,
     slug: raw.slug,
     cta: raw.cta,
-    bhkOptions: raw.configuration?.bhkOptions,
+    // A plot has no BHK / carpet / floors. Previous behaviour: stale values on a plot
+    // (bhkOptions [3BHK], carpet '850 sqft') flowed to the map card and sheet.
+    bhkOptions: plotLike ? [] : raw.configuration?.bhkOptions,
     projectStatus: raw.projectStatus,
-    carpetAreaRange: raw.configuration?.carpetAreaRange,
-    floorRange: raw.configuration?.floorRange,
+    carpetAreaRange: plotLike ? undefined : raw.configuration?.carpetAreaRange,
+    floorRange: plotLike ? undefined : raw.configuration?.floorRange,
     plotSizeRange: raw.configuration?.plotSizeRange,
     pricePerSqFt: raw.pricing?.pricePerSqFt,
     startingPrice: raw.pricing?.startingPrice,

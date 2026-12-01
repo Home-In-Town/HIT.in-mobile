@@ -707,7 +707,7 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
                   <Row label="Landmarks" value={project.landmarks.map(l => l?.name).filter(Boolean).join(', ')} />
                 )}
                 <Row label="Bank Loan" value={project.bankLoanAvailable ? 'Available' : 'Not available'} />
-                {!!project.floorRange && <Row label="Floors" value={project.floorRange} />}
+                {!!project.floorRange && !isPlotData(project) && <Row label="Floors" value={project.floorRange} />}
                 {!!project.facingOptions?.length && <Row label="Facing" value={project.facingOptions.join(', ')} />}
                 {project.gatedCommunity && <Row label="Community" value="Gated Community" />}
                 {!!project.paymentPlan && <Row label="Payment Plan" value={project.paymentPlan} />}

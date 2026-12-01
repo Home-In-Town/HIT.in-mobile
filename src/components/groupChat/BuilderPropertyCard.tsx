@@ -6,6 +6,8 @@ import type { OwnerPortfolioProject, UnitStatus } from '../../lib/api';
 import { statusMeta } from '../../lib/units';
 import { fmtPrice } from '../../lib/groupChat/formatting';
 import { isPlotData, plotCountLabel, plotSizeLabel } from '../../lib/plotSummary';
+import { isPlotLike, unitCountsForCard } from '../../lib/plotBookingStatus';
+import PlotBookingStatusRow from '../plotmap/PlotBookingStatusRow';
 
 // ── Builder property card ──
 // Shown as a horizontal strip inside a company group: the properties that
@@ -28,6 +30,8 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
   onOpenGroup: (project: OwnerPortfolioProject) => void;
   onShare: (project: OwnerPortfolioProject) => void;
 }) {
+  const plotCard = isPlotLike(project);
+  const counts = unitCountsForCard(project, project.unitCounts);
   const where = [project.location, project.city].filter(Boolean).join(', ');
   const price = project.startingPrice ? fmtPrice(project.startingPrice) : '';
   // Plot projects show plots / size here instead of BHK (stale bhkOptions can linger on them).
@@ -74,19 +78,32 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
           pressables swallow taps), and opens the detail sheet with the full
           grid — the body tap is Share, so without this the grid would not be
           reachable from a builder group at all. */}
-      {project.unitCounts && project.unitCounts.total > 0 ? (
+      {/* Plots / lands never show flat unit counts. Previous behaviour: the same
+          unitCounts row rendered for every project, so a plot with stale flat units
+          showed a flat availability row. A plot's booking status comes only from its
+          published layout map (PlotBookingStatusRow; "Layout not published yet"
+          when there is none). Flats are unchanged. */}
+      {plotCard ? (
+        <PlotBookingStatusRow
+          slug={project.slug}
+          propertyType={project.propertyType}
+          projectType={project.projectType}
+          onPress={() => onDetails(project)}
+        />
+      ) : null}
+      {counts && counts.total > 0 ? (
         <Pressable
           onPress={() => onDetails(project)}
           disabled={loadingDetails}
           style={({ pressed }) => [bp.unitRow, pressed && { opacity: 0.7 }]}
           accessibilityRole="button"
-          accessibilityLabel={`${project.unitCounts.available} of ${project.unitCounts.total} units vacant. View unit availability`}
+          accessibilityLabel={`${counts.available} of ${counts.total} units vacant. View unit availability`}
         >
           {([
-            ['available', project.unitCounts.available],
-            ['booked', project.unitCounts.booked],
-            ['sold', project.unitCounts.sold],
-            ['on-hold', project.unitCounts.onHold],
+            ['available', counts.available],
+            ['booked', counts.booked],
+            ['sold', counts.sold],
+            ['on-hold', counts.onHold],
           ] as [UnitStatus, number][])
             .filter(([st, n]) => n > 0 || st === 'available')
             .map(([st, n]) => (

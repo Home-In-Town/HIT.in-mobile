@@ -966,14 +966,16 @@ export const siteVisitsApi = {
    * longitude, so a 400 here is the honest "this project is not trackable"
    * answer rather than a watcher that can never fire.
    */
-  async create(input: { leadId: string; projectId?: string }): Promise<{ visit: SiteVisit; created: boolean; target?: { latitude: number; longitude: number } }> {
+  async create(input: { leadId: string; projectId?: string }): Promise<{ visit: SiteVisit; created: boolean; target?: { latitude: number; longitude: number }; groupCard?: { posted?: boolean; reason?: string | null } }> {
     const response = await fetch(`${API_URL}/site-visits`, {
       method: 'POST',
       headers: await authHeaders(),
       body: JSON.stringify(input),
     });
-    const data = await handleResponse<{ visit: SiteVisit; created?: boolean; target?: { latitude: number; longitude: number } }>(response);
-    return { visit: data.visit, created: data.created === true, target: data.target };
+    const data = await handleResponse<{ visit: SiteVisit; created?: boolean; target?: { latitude: number; longitude: number }; groupCard?: { posted?: boolean; reason?: string | null } }>(response);
+    // groupCard is absent on a server without the scheduled-card change; the caller
+    // then treats it as "nothing to report" (see scheduleOutcomeNotice).
+    return { visit: data.visit, created: data.created === true, target: data.target, groupCard: data.groupCard };
   },
 
   async list(params?: { leadId?: string; status?: SiteVisit['status'] }): Promise<SiteVisit[]> {
@@ -2518,11 +2520,16 @@ export interface GroupMessage {
    */
   siteVisit?: {
     visit: string;
-    kind: 'arrived' | 'completed';
+    // 'scheduled' and 'cancelled' are new (backend feat/plot-flat-split). An older
+    // server never sends them; an unknown kind falls back to the message text.
+    kind: 'scheduled' | 'arrived' | 'completed' | 'cancelled';
     project: string;
     projectName?: string;
     leadName?: string;
     performedByName?: string;
+    /** scheduled cards only: the lead's visit date (ISO) and the free-text time. */
+    scheduledFor?: string;
+    scheduledTime?: string;
     arrivedAt?: string;
     completedAt?: string;
     dwellMinutes?: number;

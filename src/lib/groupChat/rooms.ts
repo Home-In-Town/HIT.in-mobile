@@ -141,6 +141,16 @@ export function quotationParamsForRoom(room?: GroupRoom | null): { projectId: st
   return room?.roomType === 'project' && room.project?.id ? { projectId: room.project.id } : undefined;
 }
 
+/**
+ * "Schedule site visit" is offered in a PROJECT room only: the visit belongs to that
+ * room's project and its card is posted into that room. Never in a builder room (no
+ * single project), an area / universal room or AI Assist. The server still decides who
+ * may create a visit (access to the lead) and who may see the card (room members).
+ */
+export function canScheduleSiteVisit(room?: GroupRoom | null, isAiRoom = false): boolean {
+  return canUseGroupCardActions(room, isAiRoom) && room?.roomType === 'project' && !!room.project?.id;
+}
+
 // Display name override: the universal / "HIT Community" room shows as "AI Lead Matching".
 export function roomDisplayName(room?: GroupRoom | null): string {
   if (!room) return '';

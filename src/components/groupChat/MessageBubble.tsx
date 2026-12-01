@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated, Image, Linking } from 'react-native';
 import {
   Building2, MapPin, BadgeCheck, CheckCircle2, ChevronDown, ChevronUp, FileText,
-  ArrowRight, Home, Maximize, BedDouble,
+  ArrowRight, Home, Maximize, BedDouble, Calendar, XCircle,
 } from '../../icons';
+import { siteVisitCardView } from '../../lib/groupChat/siteVisitCard';
 import type { GroupMessage, InventoryCard } from '../../lib/api';
 import { fetchPublicProjectsRaw } from '../../lib/api';
 import { colors } from '../../theme';
@@ -187,14 +188,22 @@ const MessageBubble = React.memo(function MessageBubble({
   //
   // Same `&& msg.siteVisit` conjunct as unit_update above: a malformed payload
   // must keep falling through to a plain text bubble rather than vanishing here.
-  if (msg.messageType === 'site_visit' && msg.siteVisit) {
+  //
+  // Four kinds now: scheduled, arrived, completed, cancelled (the view-model is
+  // lib/groupChat/siteVisitCard.ts). A kind this build does not know yields a null
+  // view, so the message falls through to the plain text bubble (the server's
+  // `content`) instead of drawing a wrong card. Client names are first-name only.
+  const siteVisitView = msg.messageType === 'site_visit' ? siteVisitCardView(msg.siteVisit) : null;
+  if (msg.messageType === 'site_visit' && msg.siteVisit && siteVisitView) {
     const sv = msg.siteVisit;
-    const done = sv.kind === 'completed';
-    // Palette per the established card spec: white card on colors.line with
-    // brand-orange accents. Completion keeps the green tick because, like the
-    // status pills, it carries meaning — the visit actually happened.
-    const accent = done ? colors.greenText : colors.brand;
-    const when = messageClock(done ? (sv.completedAt || msg.createdAt) : (sv.arrivedAt || msg.createdAt));
+    const view = siteVisitView;
+    // Palette per the established card spec: white card on colors.line with brand
+    // accents. Completed keeps the green tick and cancelled the red cross because,
+    // like the status pills, they carry meaning.
+    const accent = view.tone === 'done' ? colors.greenText : view.tone === 'cancelled' ? colors.redText : colors.brand;
+    const done = view.tone === 'done';
+    const stamp = view.kind === 'completed' ? sv.completedAt : view.kind === 'arrived' ? sv.arrivedAt : undefined;
+    const when = messageClock(stamp || msg.createdAt);
 
     return (
       <View style={[mbs.cardWrap, { alignSelf: 'center' }]}>
@@ -202,30 +211,28 @@ const MessageBubble = React.memo(function MessageBubble({
           onPress={() => sv.project && onPropertyViewDetails(sv.project)}
           style={mbs.visitCard}
           accessibilityRole="button"
-          accessibilityLabel={`${done ? 'Site visit completed' : 'Arrived'} at ${sv.projectName || 'the site'}. Tap to open the project.`}
+          accessibilityLabel={view.accessibility}
         >
           <View style={mbs.visitHeaderRow}>
             {done
               ? <CheckCircle2 size={15} color={accent} />
-              : <MapPin size={15} color={accent} />}
-            <Text style={[mbs.visitTag, { color: accent }]} numberOfLines={1}>
-              {done ? 'Site visit completed' : 'Arrived on site'}
-            </Text>
+              : view.tone === 'cancelled'
+                ? <XCircle size={15} color={accent} />
+                : view.kind === 'scheduled'
+                  ? <Calendar size={15} color={accent} />
+                  : <MapPin size={15} color={accent} />}
+            <Text style={[mbs.visitTag, { color: accent }]} numberOfLines={1}>{view.tag}</Text>
             {when ? <Text style={mbs.visitClock}>{when}</Text> : null}
           </View>
 
-          <Text style={mbs.visitProject} numberOfLines={1}>{sv.projectName || 'the site'}</Text>
-          <Text style={mbs.visitSub} numberOfLines={2}>
-            {`with ${sv.leadName || 'a client'}`}
-            {sv.performedByName ? ` · by ${sv.performedByName}` : ''}
-          </Text>
+          <Text style={mbs.visitProject} numberOfLines={1}>{view.project}</Text>
+          <Text style={mbs.visitSub} numberOfLines={2}>{view.sub}</Text>
 
+          {view.when ? <Text style={[mbs.visitDwell, { color: accent }]}>{view.when}</Text> : null}
           {/* `dwellMinutes` is undefined when the server never measured a dwell,
               which is NOT the same as a 0-minute visit — so the line is omitted
               rather than printing "0 min on site". */}
-          {done && typeof sv.dwellMinutes === 'number' ? (
-            <Text style={[mbs.visitDwell, { color: accent }]}>{`${sv.dwellMinutes} min on site`}</Text>
-          ) : null}
+          {view.dwell ? <Text style={[mbs.visitDwell, { color: accent }]}>{view.dwell}</Text> : null}
         </Pressable>
       </View>
     );
