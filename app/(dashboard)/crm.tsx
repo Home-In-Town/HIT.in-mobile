@@ -58,7 +58,7 @@ function BottomNavItem({ active, icon, label, badge, onPress }: {
   const color = active ? HG.green : '#5E6661';
   return (
     <Pressable
-      style={({ pressed }) => [s.navItem, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+      style={({ pressed }) => [s.navItem, active && s.navItemActive, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
       hitSlop={4}
       onPress={onPress}
       accessibilityRole="tab"
@@ -233,11 +233,7 @@ export default function HomeDashboard() {
   // Lead Match / My Group / CRM scroll behind the header (their lists add
   // floatTop as top padding); other tabs simply start below it.
   const usesFloatTop = tab === 'leadmatch' || tab === 'mygroup' || tab === 'crm';
-  // The footer is a normal full-width bar now (not floating), so the content
-  // area already ends above it and needs no extra bottom padding.
-  const contentPad = 0;
-  // Lead Match: the footer is a floating translucent pill (like the header) and
-  // hides while the keyboard is up so it never covers the chat box.
+  // Lead Match: its chat box is the bottom element; it keeps the safe area clear.
   const floatingFooter = tab === 'leadmatch';
   const [kbVisible, setKbVisible] = useState(false);
   useEffect(() => {
@@ -245,7 +241,13 @@ export default function HomeDashboard() {
     const b = Keyboard.addListener('keyboardDidHide', () => setKbVisible(false));
     return () => { a.remove(); b.remove(); };
   }, []);
-  const floatBottom = floatingFooter && !kbVisible ? 56 + Math.max(insets.bottom, 6) + 4 + 8 : 0;
+  // Nothing sits below the content any more (the nav bar moved to the top), so
+  // non-chat tabs only keep the safe area clear. 0 while the keyboard is up.
+  const contentPad = tab === 'leadmatch' || kbVisible ? 0 : Math.max(insets.bottom, 0);
+  // Was the floating bottom pill's height (56 + gaps), so the chat box sat above it.
+  // The pill is gone; the chat box with the Buy/Sell/Rent bar above it only needs the safe area.
+  const floatBottom = floatingFooter && !kbVisible ? Math.max(insets.bottom, 0) : 0;
+
 
   return (
     <View style={s.root}>
@@ -360,6 +362,38 @@ export default function HomeDashboard() {
         </View>
       </View>
       )}
+
+      {/* ── Main tabs (Lead Match · My Group · CRM · Project) ──
+          Moved from the bottom bar to the top, inside the floating header, so the
+          measured header height (and floatTop) already includes them and no feed
+          slides under them. Previously they sat below the message input. ── */}
+      <View style={s.topTabs} accessibilityRole="tablist">
+          <BottomNavItem
+            active={tab === 'leadmatch'}
+            onPress={() => { setTab('leadmatch'); setLeadMatchReset((k) => k + 1); }}
+            icon={(c) => <Zap size={23} color={c} strokeWidth={tab === 'leadmatch' ? 2.5 : 1.9} />}
+            label="Lead Match"
+          />
+          <BottomNavItem
+            active={tab === 'mygroup'}
+            onPress={() => setTab('mygroup')}
+            icon={(c) => <Users size={23} color={c} strokeWidth={tab === 'mygroup' ? 2.5 : 1.9} />}
+            label="My Group"
+          />
+          <BottomNavItem
+            active={tab === 'crm'}
+            onPress={() => setTab('crm')}
+            icon={(c) => <BarChart3 size={23} color={c} strokeWidth={tab === 'crm' ? 2.5 : 1.9} />}
+            label="CRM"
+            badge={crmHot > 0}
+          />
+          <BottomNavItem
+            active={tab === 'marketplace'}
+            onPress={() => { setFocusProjectId(null); setTab('marketplace'); }}
+            icon={(c) => <MapIcon size={23} color={c} strokeWidth={tab === 'marketplace' ? 2.5 : 1.9} />}
+            label="Project"
+          />
+      </View>
 
       {/* Lead Match search field (opened by the header search icon). */}
       {tab === 'leadmatch' && lmSearchOpen && (
@@ -499,43 +533,6 @@ export default function HomeDashboard() {
           </Pressable>
         </Pressable>
       </Modal>
-
-      {/* ── Bottom navigation: full-width white bar, icon + label per tab, a
-          round "+" in the middle (same layout as the YouTube footer reference). */}
-      {!(floatingFooter && kbVisible) && (
-      <View
-        pointerEvents={floatingFooter ? 'box-none' : 'auto'}
-        style={floatingFooter ? [s.floatFootWrap, { bottom: Math.max(insets.bottom, 6) + 4 }] : [s.floatNavWrap, { paddingBottom: Math.max(insets.bottom, 4) }]}
-      >
-        <View style={[s.bottomNav, floatingFooter && s.bottomNavPill]} accessibilityRole="tablist">
-          <BottomNavItem
-            active={tab === 'leadmatch'}
-            onPress={() => { setTab('leadmatch'); setLeadMatchReset((k) => k + 1); }}
-            icon={(c) => <Zap size={23} color={c} strokeWidth={tab === 'leadmatch' ? 2.5 : 1.9} />}
-            label="Lead Match"
-          />
-          <BottomNavItem
-            active={tab === 'mygroup'}
-            onPress={() => setTab('mygroup')}
-            icon={(c) => <Users size={23} color={c} strokeWidth={tab === 'mygroup' ? 2.5 : 1.9} />}
-            label="My Group"
-          />
-          <BottomNavItem
-            active={tab === 'crm'}
-            onPress={() => setTab('crm')}
-            icon={(c) => <BarChart3 size={23} color={c} strokeWidth={tab === 'crm' ? 2.5 : 1.9} />}
-            label="CRM"
-            badge={crmHot > 0}
-          />
-          <BottomNavItem
-            active={tab === 'marketplace'}
-            onPress={() => { setFocusProjectId(null); setTab('marketplace'); }}
-            icon={(c) => <MapIcon size={23} color={c} strokeWidth={tab === 'marketplace' ? 2.5 : 1.9} />}
-            label="Project"
-          />
-        </View>
-      </View>
-      )}
 
     </View>
   );
@@ -682,7 +679,10 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', height: 56,
     backgroundColor: 'transparent', borderWidth: 0,
   },
-  navItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1 },
+  navItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 999 },
+  navItemActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
+  // Top tab row: same frosted pill as the header, directly under it.
+  topTabs: { flexDirection: 'row', alignItems: 'center', height: 50, marginTop: 6, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)', overflow: 'hidden' },
   navIconWrap: { position: 'relative', width: 46, height: 28, alignItems: 'center', justifyContent: 'center' },
   // Round "+" in the middle, like the reference footer.
   navPlusCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F3F2', borderWidth: 1, borderColor: '#D9DEDB' },

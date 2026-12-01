@@ -229,7 +229,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, filterRowExtra, readOnly = false, showComposer = false, feedQuery = '', feedHeader, onInventoryCardChat, onChatsPress }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, filterRowExtra, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
@@ -239,6 +239,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   onChatsPress?: () => void;
   // Lead Match: banner rendered as the feed's scrolling list header.
   feedHeader?: React.ReactNode;
+  // Lead Match: Buy / Sell / Rent bar rendered directly above the message input.
+  // It used to be the feed's list header (top of the screen, scrolling away); the
+  // user wanted it pinned just above the chat box, so it is no longer scrolled.
+  composerTop?: React.ReactNode;
   /** Lead Match feed: chat button on each inventory card calls this. */
   onInventoryCardChat?: () => void;
   // Lead Match search text: filters the property cards in the AI room feed.
@@ -4686,6 +4690,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         </View>
       )}
 
+      {feedOnly && showComposer && !!composerTop && (
+        <View style={s.composerTop}>{composerTop}</View>
+      )}
+
       {/* Composer — the SINGLE input box. Routes to the group when in normal
           mode, and to the AI assistant when AI mode is active.
           Hidden while the assistant question renders its OWN input (option
@@ -6468,6 +6476,7 @@ const s = StyleSheet.create({
   // for fully transparent trees.
   qrExporter: { position: 'absolute', left: -1000, top: -1000, width: 352, height: 352, padding: 16, backgroundColor: '#fff' },
 
+  composerTop: { backgroundColor: '#EAF8EE', paddingHorizontal: 12, paddingTop: 8 },
   composer: { backgroundColor: '#EAF8EE', borderTopWidth: 1, borderTopColor: '#ECE5D8', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
   quickRow: { flexDirection: 'row', gap: 8 },
   aiInlineBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.brandTint, borderBottomWidth: 1, borderBottomColor: `${colors.brand}33` },
