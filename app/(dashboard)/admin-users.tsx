@@ -179,15 +179,15 @@ export default function AdminUsersScreen() {
             disabled={acting === uid}
             style={[s.actionBtn, isBuilderVerified(u) ? s.btnGreen : s.btnSlate]}
           >
-            <CheckCircle size={15} color={isBuilderVerified(u) ? colors.greenText : colors.brand} />
-            <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.greenText : '#5C3A1A' }]}>
+            <CheckCircle size={15} color={isBuilderVerified(u) ? colors.verifiedBlue : colors.brand} />
+            <Text style={[s.actionBtnText, { color: isBuilderVerified(u) ? colors.verifiedBlue : '#173D2E' }]}>
               {isBuilderVerified(u) ? 'Verified' : 'Verify'}
             </Text>
           </Pressable>
 
           <Pressable onPress={() => setPickerUser(u)} disabled={acting === uid} style={[s.actionBtn, s.btnBrand]}>
             <Shield size={15} color={colors.brand} />
-            <Text style={[s.actionBtnText, { color: '#B4510A' }]}>Change role</Text>
+            <Text style={[s.actionBtnText, { color: '#1F4D3A' }]}>Change role</Text>
           </Pressable>
         </View>
       </View>
@@ -300,13 +300,13 @@ export default function AdminUsersScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  root: { flex: 1, backgroundColor: '#EAF8EE' },
   title: { fontSize: 25, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 14, color: '#64718C', marginTop: 1 },
-  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECE5D8', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: 14, color: colors.ink, padding: 0 },
   filterScroll: { marginTop: 10, marginBottom: 6, flexGrow: 0, flexShrink: 0, height: 36 },
-  pill: { height: 34, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#EFDFC8' },
+  pill: { height: 34, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EFDFC8' },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   pillText: { fontSize: 13, fontWeight: '500', color: colors.ink },
   pillTextActive: { color: '#fff' },
@@ -315,7 +315,7 @@ const s = StyleSheet.create({
   emptyText: { fontSize: 14, color: colors.muted, textAlign: 'center' },
   retryBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.brand },
   retryText: { fontSize: 12.5, fontWeight: '700', color: colors.brand },
-  card: { backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 14, gap: 12, shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 14, gap: 12, shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
@@ -329,8 +329,8 @@ const s = StyleSheet.create({
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 34, borderRadius: 12, borderWidth: 1 },
   actionBtnText: { fontSize: 13, fontWeight: '500' },
   btnGreen: { backgroundColor: colors.greenBg, borderColor: colors.greenBorder },
-  btnSlate: { backgroundColor: '#FBEFDD', borderColor: '#F3E1C6' },
-  btnBrand: { backgroundColor: '#FFF7EE', borderColor: '#F7D9B8' },
+  btnSlate: { backgroundColor: '#EEF3EE', borderColor: '#DCE5DE' },
+  btnBrand: { backgroundColor: '#FFF7EE', borderColor: '#C9DCCF' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#FDF8F1', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32, gap: 2, maxHeight: '75%' },
   sheetTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },

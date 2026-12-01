@@ -100,12 +100,12 @@ const GroupMatchCard = React.memo(function GroupMatchCard({
 const mbs = StyleSheet.create({
   // Group match card — one per matching result.
   // Warm-port (decision 1a): was a plain white card on a 20%-brand border. The
-  // reference reskins match/inventory cards to a warm cream surface (#FFFDF9) on
+  // reference reskins match/inventory cards to a warm cream surface (#FFFFFF) on
   // a soft beige border with a low warm shadow. The score pill and the verified
   // tick elsewhere keep their meaning colours; only the card surface changed.
   matchCard: {
-    backgroundColor: '#FFFDF9', borderRadius: 16, borderWidth: 1, borderColor: '#F6ECDD', padding: 10, gap: 4,
-    shadowColor: '#B9803F', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
+    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F6ECDD', padding: 10, gap: 4,
+    shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
   },
   matchCardHead: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0 },
   matchScorePill: { flexShrink: 0, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },

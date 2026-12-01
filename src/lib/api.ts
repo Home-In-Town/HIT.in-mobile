@@ -7,6 +7,7 @@ import Constants from 'expo-constants';
 import { tokenStorage } from './storage';
 import { normalizeMsg } from './groupChat/messages';
 import { classifySessionStatus } from './sessionRetry';
+import type { PlotDetails } from './propertySchema';
 
 const API_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
@@ -40,7 +41,7 @@ export class ApiError extends Error {
   }
 }
 
-async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+export async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const token = await tokenStorage.get();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -100,7 +101,7 @@ export function setSessionExpiredHandler(fn: (() => void) | null): () => void {
 // a 401 there can arrive with a perfectly valid HIT token. PREVIOUS BEHAVIOUR
 // (D10 first cut): Overview's getAnalytics 401 logged the user out on every
 // open, a login -> Overview -> logout loop.
-async function handleResponse<T>(
+export async function handleResponse<T>(
   response: Response,
   opts?: { authFlow?: boolean; noSessionExpiry?: boolean },
 ): Promise<T> {
@@ -1394,6 +1395,12 @@ export interface AppNotification {
   read: boolean;
   createdAt: string;
   reference?: { model?: string; id?: string } | null;
+  // Plot-booking notifications carry the deep-link ids here. Previously 'data'
+  // was dropped by transformNotification, so a tap could not open the plot.
+  data?: {
+    projectId?: string; slug?: string; plotId?: string; plotNumber?: string;
+    bookingId?: string; layoutId?: string; reason?: string;
+  } | null;
 }
 
 export interface NotificationsResponse {
@@ -1413,6 +1420,7 @@ function transformNotification(n: any): AppNotification {
     read: !!n?.read,
     createdAt: n?.createdAt || n?.updatedAt || new Date().toISOString(),
     reference: n?.reference ?? null,
+    data: n?.data && typeof n.data === 'object' ? n.data : null,
   };
 }
 
@@ -1465,14 +1473,17 @@ export interface ProjectAnalyticsOverview {
   totalForms: number;
 }
 
-export interface ProjectAnalyticsDetail {
-  projectId: string;
-  projectName: string;
+// GET /analytics/projects/:id body (AnalyticsService.getProjectStats): raw
+// CtaClick and Visit documents, no projectId/projectName.
+// PREVIOUS TYPE (ProjectAnalyticsDetail) declared ctaClicks as {type,count} and
+// recentVisits as {date,visits,leads}, which the backend never sends, so any
+// reader of it would have got zeros, the same defect 56ee570 fixed for the overview.
+export interface ProjectAnalyticsRaw {
   totalVisits: number;
   uniqueLeads: number;
   totalTimeSpent: number;
-  ctaClicks: Array<{ type: string; count: number }>;
-  recentVisits: Array<{ date: string; visits: number; leads: number }>;
+  ctaClicks: Array<{ _id?: string; ctaType?: string }>;
+  recentVisits: Array<{ _id?: string; timestamp?: string; duration?: number }>;
 }
 
 // GET /analytics/overview rows come from HIT_Backend AnalyticsService
@@ -1510,9 +1521,9 @@ export const analyticsApi = {
     const r = await fetch(`${API_URL}/analytics/global-overview`, { headers: await authHeaders() });
     return handleResponse<any>(r);
   },
-  async projectDetail(projectId: string): Promise<ProjectAnalyticsDetail> {
+  async projectDetail(projectId: string): Promise<ProjectAnalyticsRaw> {
     const r = await fetch(`${API_URL}/analytics/projects/${encodeURIComponent(projectId)}`, { headers: await authHeaders() });
-    return handleResponse<ProjectAnalyticsDetail>(r);
+    return handleResponse<ProjectAnalyticsRaw>(r);
   },
   async ownerAnalytics(): Promise<any> {
     const r = await fetch(`${API_URL}/analytics/owner`, { headers: await authHeaders() });
@@ -1550,6 +1561,8 @@ export interface Project {
   projectStatus: string;
   category?: string;
   propertyType?: string;
+  /** Plot / land facts. Absent on every project created before project categories. */
+  plotDetails?: PlotDetails | null;
   bankLoanAvailable: boolean;
   gatedCommunity: boolean;
   isPublished: boolean;
@@ -1697,6 +1710,7 @@ function transformProject(p: any): Project {
     projectStatus: p?.projectStatus || 'pre-launch',
     category: p?.category,
     propertyType: p?.propertyType,
+    plotDetails: p?.plotDetails ?? null,
     bankLoanAvailable: p?.pricing?.bankLoanAvailable ?? p?.bankLoanAvailable ?? false,
     gatedCommunity: p?.configuration?.gatedCommunity ?? p?.gatedCommunity ?? false,
     isPublished: p?.status === 'published' || !!p?.isPublished,
@@ -1786,6 +1800,10 @@ export interface OwnerPortfolioProject {
   startingPrice: number;
   bhkOptions: string[];
   carpetAreaRange: string;
+  /** For plot cards: the server's projectType, plot size and plot facts instead of BHK / carpet. */
+  projectType?: string;
+  plotSizeRange?: string;
+  plotDetails?: PlotDetails | null;
   // Vacant/booked summary for the card. Counts only — the public endpoint never
   // returns unit-level data. total 0 = no grid set up.
   unitCounts?: UnitCounts;
@@ -1931,6 +1949,9 @@ export const projectsApiExtended = {
         startingPrice: Number(p.pricing?.startingPrice) || 0,
         bhkOptions: p.configuration?.bhkOptions || [],
         carpetAreaRange: p.configuration?.carpetAreaRange || '',
+        projectType: p.projectType,
+        plotSizeRange: p.configuration?.plotSizeRange || '',
+        plotDetails: p.plotDetails ?? null,
         unitCounts: p.unitCounts || undefined,
       })),
     };

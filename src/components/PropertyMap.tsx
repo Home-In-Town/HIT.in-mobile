@@ -11,6 +11,7 @@
 // thread is a different component (GroupChatEmbedded's own viewProperty modal)
 // and still has its View Details button.
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import SlidePageModal from './SlidePageModal';
 import {
   View, Text, StyleSheet, TextInput, Pressable, FlatList,
   ActivityIndicator, Dimensions, Platform, Linking, Alert, Modal, Image,
@@ -56,7 +57,7 @@ const CATEGORY_TABS = [
   { name: 'Rent', icon: '💰' },
 ];
 
-export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function PropertyMap({ isAdmin = false, focusProjectId = null }: { isAdmin?: boolean; focusProjectId?: string | null }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const myId = user?.id ? String(user.id) : '';
@@ -219,6 +220,41 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
     return () => clearTimeout(t);
   }, [filteredProperties, selectedIndex]);
 
+  // "View Property" on a Lead Match card asks the host to show this tab with a
+  // focusProjectId. Once the property list is loaded, centre the map on that
+  // property, highlight its marker and scroll the carousel to it. Before, the
+  // map always opened on fit-all, so View Property landed on the wrong view.
+  //
+  // Depends on properties (not ilteredProperties) so a target hidden by an
+  // active category/search filter can still be centred; the marker/carousel
+  // highlight only applies when the target is in the filtered set.
+  const lastFocusedRef = useRef<string | null>(null);
+  useEffect(() => {
+    // The host clears focusProjectId before setting it again; forget the last one
+    // then, so pressing View Property on the same property twice re-focuses.
+    if (!focusProjectId) { lastFocusedRef.current = null; return; }
+    if (properties.length === 0) return;
+    if (lastFocusedRef.current === focusProjectId) return;
+    const target = properties.find((p) => p.id === focusProjectId);
+    if (!target) return;
+    lastFocusedRef.current = focusProjectId;
+    // Delay past fitMapToProperties' own 500ms setTimeout so this focus wins on
+    // first open instead of being overwritten by the fit-all.
+    const t = setTimeout(() => {
+      mapRef.current?.animateToRegion(
+        { latitude: target.lat, longitude: target.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 },
+        600,
+      );
+      const idx = filteredProperties.findIndex((p) => p.id === focusProjectId);
+      if (idx >= 0) {
+        setSelectedIndex(idx);
+        cardListRef.current?.scrollToIndex({ index: idx, animated: true });
+      }
+    }, 650);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusProjectId, properties]);
+
   const handleSearch = () => {
     const first = filteredProperties[0];
     if (first && mapRef.current) {
@@ -295,6 +331,12 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
             <View style={[styles.marker, selectedIndex === index && styles.markerActive]}>
               <View style={[styles.markerDot, selectedIndex === index && styles.markerDotActive]} />
               <Text style={[styles.markerPrice, selectedIndex === index && styles.markerPriceActive]}>
+                {/* Favourites pins carry the property name before the price
+                    (previously price only, so the user's own uploads could not be
+                    told apart on the map). Long names are cut to keep the pill small. */}
+                {activeCategory === FAVOURITES && property.property_name
+                  ? `${property.property_name.length > 14 ? property.property_name.slice(0, 13) + '…' : property.property_name} · `
+                  : ''}
                 {property.price_short}
               </Text>
             </View>
@@ -727,8 +769,8 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
           on the child is also deliberate: this modal's own groupModalHeader is
           the chrome, so the thread must not inset a third time.
           ── */}
-      <Modal visible={!!joinProjectId} animationType="slide" statusBarTranslucent onRequestClose={() => setJoinProjectId(null)}>
-        <View style={{ flex: 1, backgroundColor: '#FFF9F2', paddingTop: insets.top }}>
+      <SlidePageModal visible={!!joinProjectId} onRequestClose={() => setJoinProjectId(null)}>
+        <View style={{ flex: 1, backgroundColor: '#EAF8EE', paddingTop: insets.top }}>
           <PageBackdrop />
           <PhotoHeader height={62} photoWidth={200} style={{ gap: 12 }}>
             <Pressable onPress={() => setJoinProjectId(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to map">
@@ -751,7 +793,7 @@ export default function PropertyMap({ isAdmin = false }: { isAdmin?: boolean }) 
             />
           )}
         </View>
-      </Modal>
+      </SlidePageModal>
     </View>
   );
 }
@@ -781,7 +823,7 @@ const styles = StyleSheet.create({
   measureBtn: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.slateBg },
   measureDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.white, borderWidth: 3, borderColor: colors.brand },
   chipList: { marginTop: 10, gap: 8, paddingRight: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFBF5', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, gap: 5, borderWidth: 1, borderColor: '#F3B684', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
+  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFBF5', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, gap: 5, borderWidth: 1, borderColor: '#C9DCCF', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   // Active chip/marker switched from blue to brand orange to match the warm theme.
   chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipIcon: { fontSize: 12 },

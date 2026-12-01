@@ -8,6 +8,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '../src/lib/authContext';
 import { ToastProvider } from '../src/components/Toast';
 import { colors } from '../src/theme';
+import { applyFontScaling } from '../src/lib/fontScale';
+
+// Font sizes follow the phone's screen width (see src/lib/fontScale.ts).
+applyFontScaling();
 
 // Keep the splash visible until we're mounted, then hide it. If this throws
 // (e.g. already hidden), ignore it — never let it block startup.

@@ -151,8 +151,8 @@ export default function LeadCourse() {
         {/* Hero */}
         <View style={{ padding: 24, backgroundColor: colors.night }}>
           <View style={s.premiumBadge}>
-            <Sparkles size={12} color="#F5C77E" />
-            <Text style={{ fontSize: 9, fontWeight: 'bold', textTransform: 'uppercase', color: '#F5C77E', letterSpacing: 1 }}>Premium Course</Text>
+            <Sparkles size={12} color="#9FC3AE" />
+            <Text style={{ fontSize: 9, fontWeight: 'bold', textTransform: 'uppercase', color: '#9FC3AE', letterSpacing: 1 }}>Premium Course</Text>
           </View>
           <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#fff' }}>Learn How to Get Leads Faster</Text>
           <Text style={{ fontSize: 11, marginTop: 8, lineHeight: 18, color: 'rgba(255,255,255,0.7)' }}>

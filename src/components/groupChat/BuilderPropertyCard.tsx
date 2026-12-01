@@ -5,6 +5,7 @@ import { colors, unitColors } from '../../theme';
 import type { OwnerPortfolioProject, UnitStatus } from '../../lib/api';
 import { statusMeta } from '../../lib/units';
 import { fmtPrice } from '../../lib/groupChat/formatting';
+import { isPlotData, plotCountLabel, plotSizeLabel } from '../../lib/plotSummary';
 
 // ── Builder property card ──
 // Shown as a horizontal strip inside a company group: the properties that
@@ -29,7 +30,10 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
 }) {
   const where = [project.location, project.city].filter(Boolean).join(', ');
   const price = project.startingPrice ? fmtPrice(project.startingPrice) : '';
-  const bhk = (project.bhkOptions || []).filter(Boolean).join('/');
+  // Plot projects show plots / size here instead of BHK (stale bhkOptions can linger on them).
+  const bhk = isPlotData(project)
+    ? [plotCountLabel(project), plotSizeLabel(project)].filter(Boolean).join(' / ')
+    : (project.bhkOptions || []).filter(Boolean).join('/');
 
   return (
     <View style={bp.card}>

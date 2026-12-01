@@ -7,45 +7,33 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Building2, Plus, Search,
   Pencil, LayoutTemplate, BarChart3, Link as LinkIcon, ExternalLink, Trash2, X, UserPlus,
-  Users, UserMinus, FileText,
+  Users, UserMinus, FileText, MapIcon, Share2, MoreVertical,
 } from '../../src/icons';
 import { useRouter } from 'expo-router';
-import { projectsApiExtended, Project, MarketplaceListing } from '../../src/lib/api';
+import { projectsApiExtended, Project } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
+import { can, projectCtx } from '../../src/lib/permissions';
+import { isPlotPropertyType } from '../../src/lib/plotMap';
 import { useToast } from '../../src/components/Toast';
 import { SkeletonCard } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';
 import MenuButton from '../../src/components/MenuButton';
 import ProjectDetailsModal from '../../src/components/ProjectDetailsModal';
-import ListingCard from '../../src/components/ListingCard';
+import { PropertyCard, CardIconButton } from '../../src/components/PropertiesHome';
 import { ShareModal } from '../../src/components/ShareActions';
 import { colors, radius, spacing } from '../../src/theme';
-import { PageBackdrop, PhotoHeader, OrangeFill } from '../../src/components/AuthDecor';
+import { PageBackdrop } from '../../src/components/AuthDecor';
 import { matchesStatusFilter } from '../../src/lib/projectStatus';
 
 const SITE_ORIGIN = 'https://homeintown.in';
-// Web dashboard host (the "Advanced" web app). Edit Details / Layout Editor /
-// per-project Analytics open the existing web routes here.
+// Web dashboard host (the "Advanced" web app). Only Edit Details still opens a web
+// route here; Layout Editor and per-project Analytics were moved into the app.
 // Was 'https://sales.homeintown.in' — that domain now shows an unrelated
 // "PreSold CRM" landing page. The dashboard lives on www.homeintown.in.
 const WEB_DASHBOARD = 'https://www.homeintown.in';
 const visitUrlOf = (p: Project) => `${SITE_ORIGIN}${p.slug ? `/visit/${p.slug}` : ''}`;
 
-// Render a Project through the shared marketplace ListingCard. The card's helpers
-// accept the flat Project shape directly, so we wrap it in a loose listing object
-// and flag it `isStd` (renders as a plain project card: STD badge, no commission).
-function projectToListing(p: Project): MarketplaceListing {
-  return {
-    id: p.id,
-    isStd: true,
-    listingType: 'selling',
-    commissionType: 'percentage',
-    commissionValue: 0,
-    status: 'Active',
-    project: p as any,
-  } as any;
-}
-
+// (projectToListing removed: the cards no longer go through ListingCard.)
 // ── Project 3-dot menu rows. Options mirror the website exactly. ──
 // This is now a plain CONTENT component: it renders no RN Modal and no overlay of
 // its own. PREVIOUS BEHAVIOUR / WHY it was wrong: it owned an RN Modal, and so
@@ -58,12 +46,13 @@ function projectToListing(p: Project): MarketplaceListing {
 // every other row worked (the others open a native Alert or leave the app, so
 // this was the screen's only modal-from-modal path). Both bodies now live inside
 // one host Modal in ProjectsScreen and simply swap in place.
-function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics, onQuotation, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
+function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, onAnalytics, onQuotation, onCopyLink, onVisit, onDelete, onAssignCaptain, onAssignCoCaptain, onAssignAgent }: {
   project: Project;
-  user: { role?: string } | null;
+  user: { id?: string; role?: string } | null;
   onClose: () => void;
   onEdit: (p: Project) => void;
   onLayout: (p: Project) => void;
+  onPlotMap: (p: Project) => void;
   onAnalytics: (p: Project) => void;
   onQuotation: (p: Project) => void;
   onCopyLink: (p: Project) => void;
@@ -85,9 +74,18 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
   // and GET /projects/my-agents is restrictTo('captain'), so a builder has nothing
   // to pick from. This gate is PRESENTATION ONLY; restrictTo in
   // HIT_Backend/middleware/auth.js is the actual boundary.
-  const userRole = (user?.role || '').toString().trim().toLowerCase();
-  const isAdmin = userRole === 'admin';
-  const isCaptain = userRole === 'captain';
+  // Now decided by can() (src/lib/permissions.ts); previously three inline role
+  // comparisons here. Same rows, same roles: assign captain / co-captain = admin,
+  // assign agent = captain.
+  const isAdmin = can(user, 'project.assignCaptain');
+  const isCaptain = can(user, 'project.assignAgent');
+  // Owner side = admin, project owner or co-captain. The assigned agent is NOT owner
+  // side, so this row stays hidden for them. The server decides anyway.
+  const canPlotMap = isPlotPropertyType(project.propertyType, project.type)
+    && can(user, 'plotmap.decide', projectCtx(user, project));
+  // "Known" non-plot = a type string exists and is not a plot type.
+  const knownNonPlot = !!(project.propertyType || project.type)
+    && !isPlotPropertyType(project.propertyType, project.type);
 
   // Visibility mirrors the website (ProjectTable kebab): Analytics + Visit only
   // appear for a published project; Visit also needs a slug.
@@ -120,9 +118,17 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onAnalytics
   // beats a name list that is sometimes empty.
   const coCaptainCount = project.coCaptains?.length ?? 0;
   const items = [
-    { key: 'edit', label: 'Edit Details', icon: <Pencil size={22} color={colors.ink} />, onPress: () => onEdit(project), show: true },
-    { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={22} color={colors.ink} />, onPress: () => onLayout(project), show: true },
-    { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={22} color={colors.ink} />, onPress: () => onAnalytics(project), show: !!project.isPublished },
+    // Edit has no native form yet, so the label says it leaves the app.
+    { key: 'edit', label: 'Edit Details · website par khulega', icon: <Pencil size={22} color={colors.ink} />, onPress: () => onEdit(project), show: true },
+    // Native Layout Editor. Previous behaviour: row was always shown and opened the
+    // website. Now owner side/admin only (the server rejects anyone else anyway), and
+    // hidden for a project KNOWN not to be a plot project. A missing type still shows
+    // the row, because older projects have no type and hiding them would remove the editor.
+    { key: 'layout', label: 'Layout Editor', icon: <LayoutTemplate size={22} color={colors.ink} />, onPress: () => onLayout(project), show: can(user, 'layout.edit', projectCtx(user, project)) && !knownNonPlot },
+    // Booking requests and plot status live in the native plot map screen (owner
+    // view); before this the owner had no way to reach them from the project list.
+    { key: 'plotmap', label: 'Plot Map & Requests', icon: <MapIcon size={22} color={colors.ink} />, onPress: () => onPlotMap(project), show: canPlotMap },
+    { key: 'analytics', label: 'View Analytics', icon: <BarChart3 size={22} color={colors.ink} />, onPress: () => onAnalytics(project), show: can(user, 'project.analytics', projectCtx(user, project)) && !!project.isPublished },
     // Shown for drafts too: a quotation can be prepared before the project is
     // published. DECISION 8: we keep our 'Create Quotation' row (the friend's
     // re-skin had no such row) — only the icon size is bumped to match.
@@ -167,7 +173,7 @@ const km = StyleSheet.create({
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 8 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingBottom: 6 },
   headTitle: { flex: 1, fontSize: 20, fontWeight: '800', color: colors.ink, marginRight: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: '#F0E3D0' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: '#ECE5D8' },
   rowIcon: { width: 30, alignItems: 'center' },
   // flex: 1 so the longer "Captain: <name> · Change" label truncates inside the
   // row instead of pushing the row wider than the sheet.
@@ -509,6 +515,7 @@ export default function ProjectsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
+  const [showSearch, setShowSearch] = useState(false);
   const [statusFilter, setStatusFilter] = useState('All');
   const [deleting, setDeleting] = useState<string | null>(null);
   const [detailProject, setDetailProject] = useState<Project | null>(null);
@@ -518,7 +525,7 @@ export default function ProjectsScreen() {
   const [assignProject, setAssignProject] = useState<Project | null>(null);
   const [assignMode, setAssignMode] = useState<'captain' | 'agent' | 'co-captain' | null>(null);
 
-  const canCreate = ['admin', 'builder'].includes(user?.role ?? '');
+  const canCreate = can(user, 'project.create');
 
   const load = useCallback(async () => {
     try {
@@ -584,12 +591,11 @@ export default function ProjectsScreen() {
   };
 
   // ── 3-dot menu actions ──
-  // Edit Details, Layout Editor and per-project Analytics reuse the EXISTING web
-  // dashboard implementations (there is no native RN screen for these). We open
-  // the same authenticated routes the website uses, via the browser — the same
-  // pattern the app already uses for the CRM "Advanced" panel and visit links.
-  // Publish (draft → live) lives inside the web edit form, so it is preserved
-  // there. Web dashboard host: https://www.homeintown.in
+  // Only Edit Details still opens the website: the edit form (publish draft → live
+  // lives inside it) has no native screen yet, so openWeb stays for it alone and the
+  // row is labelled "website par khulega". Previous behaviour: Layout Editor and
+  // Analytics also went to the browser; both now open native screens
+  // (layout-editor, project-analytics). Web dashboard host: https://www.homeintown.in
   const openWeb = async (path: string) => {
     try { await Linking.openURL(`${WEB_DASHBOARD}${path}`); }
     catch { toast.show('Could not open link', 'error'); }
@@ -599,8 +605,18 @@ export default function ProjectsScreen() {
   // and then fired the action 60 ms later — the same stacking that killed the two
   // assignment rows.
   const handleEdit = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/edit`); };
-  const handleLayout = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/projects/${p.id}/layout-editor`); };
-  const handleAnalytics = (p: Project) => { setMenuProject(null); openWeb(`/dashboard/analytics/${p.id}`); };
+  const handleLayout = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/layout-editor', params: { projectId: p.id, name: p.name } } as any);
+  };
+  const handlePlotMap = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/plot-map', params: { projectId: p.id, slug: p.slug ?? '' } } as any);
+  };
+  const handleAnalytics = (p: Project) => {
+    setMenuProject(null);
+    router.push({ pathname: '/(dashboard)/project-analytics', params: { projectId: p.id, name: p.name } } as any);
+  };
   const handleQuotation = (p: Project) => {
     setMenuProject(null);
     router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: p.id } } as any);
@@ -772,62 +788,70 @@ export default function ProjectsScreen() {
     return matchS && matchSt;
   });
 
-  const published = filtered.filter(p => p.isPublished).length;
-  const drafts = filtered.length - published;
-
   // Search + filter chips — rendered as the scrollable list header so they
   // move together with the project cards.
+  // Status tabs are boxless text (active = bold green + underline), with a
+  // search icon on the right that opens the search field in their place. The
+  // Total / Published / Draft counts that used to sit under the title were
+  // dropped with the plain header (green restyle); the filter tabs still split
+  // the list by status.
   const listHeader = (
-    <View style={{ paddingTop: 12 }}>
-      <View style={s.searchWrap}>
-        <Search size={22} color={colors.muted2} />
-        <TextInput value={search} onChangeText={setSearch} placeholder="Search name or city..."
-          placeholderTextColor={colors.muted} style={s.searchInput} />
-        {search ? <Pressable onPress={() => setSearch('')} hitSlop={8}><Text style={{ color: colors.muted, fontSize: 17 }}>×</Text></Pressable> : null}
-      </View>
-
-      <View style={s.filterBar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterContent}>
-          {statuses.map(st => (
-            <Pressable key={st} onPress={() => setStatusFilter(st)}
-              style={[s.pill, statusFilter === st && s.pillActive]}>
-              <Text style={[s.pillText, statusFilter === st && s.pillTextActive]} numberOfLines={1}>
-                {STATUS_LABEL[st] ?? st}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
+    <View style={{ paddingTop: 8 }}>
+      {showSearch ? (
+        <View style={s.searchWrap}>
+          <Search size={18} color={colors.muted2} />
+          <TextInput value={search} onChangeText={setSearch} placeholder="Search name or city..."
+            placeholderTextColor={colors.muted} style={s.searchInput} autoFocus returnKeyType="search" />
+          <Pressable onPress={() => { setSearch(''); setShowSearch(false); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close search">
+            <X size={18} color={colors.muted2} />
+          </Pressable>
+        </View>
+      ) : (
+        <View style={s.filterBar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterContent} style={{ flex: 1 }}>
+            {statuses.map(st => {
+              const active = statusFilter === st;
+              return (
+                <Pressable key={st} onPress={() => setStatusFilter(st)} style={s.tab}
+                  accessibilityRole="button" accessibilityState={{ selected: active }}>
+                  <Text style={[s.tabText, active && s.tabTextActive]} numberOfLines={1}>
+                    {STATUS_LABEL[st] ?? st}
+                  </Text>
+                  {active && <View style={s.tabUnderline} />}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <Pressable onPress={() => setShowSearch(true)} style={s.searchIconBtn} hitSlop={6}
+            accessibilityRole="button" accessibilityLabel="Search projects">
+            <Search size={20} color={colors.brand} />
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
       <PageBackdrop />
-      {/* Header */}
-      <PhotoHeader height={76} photoWidth={200} style={{ justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
-          <MenuButton color={colors.brand} />
-          <View>
+      {/* Header: plain (no photo), green round "+" instead of the "New" pill. */}
+      <View style={s.header}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+          <MenuButton color={colors.ink} />
+          <View style={{ flex: 1 }}>
             <Text style={s.title}>Projects</Text>
-            <Text style={s.sub}>
-              Total: {filtered.length}  •  Published: {published}  •  Draft: {drafts}
-            </Text>
           </View>
         </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {canCreate && (
-            <Pressable style={s.addBtn} onPress={() => router.push('/(dashboard)/add-project' as any)}>
-              <OrangeFill radius={12} />
-              <Plus size={18} color="#fff" />
-              <Text style={s.addBtnText}>New</Text>
-            </Pressable>
-          )}
-        </View>
-      </PhotoHeader>
+        {canCreate && (
+          <Pressable style={s.addBtn} onPress={() => router.push('/(dashboard)/add-project' as any)}
+            hitSlop={6} accessibilityRole="button" accessibilityLabel="Create new project">
+            <Plus size={22} color="#fff" strokeWidth={2.6} />
+          </Pressable>
+        )}
+      </View>
 
       {/* Search + Filters scroll WITH the list (ListHeaderComponent).
-          Project cards render through the shared marketplace ListingCard. */}
+          Project cards use the same PropertyCard as the Home page. */}
       {loading ? (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
           {listHeader}
@@ -862,12 +886,26 @@ export default function ProjectsScreen() {
               style={deleting === p.id ? s.cardDeleting : undefined}
               pointerEvents={deleting === p.id ? 'none' : 'auto'}
             >
-              <ListingCard
-                l={projectToListing(p)}
-                matchCount={matchCounts[p.id] || 0}
-                onView={() => setDetailProject(p)}
-                onShare={() => setShareProject(p)}
-                onMenu={() => setMenuProject(p)}
+              {/* Same card as the Home page. No "View Project" button: the whole
+                  card opens the details; share + menu are icons on the photo's
+                  right side. The buyer-match count moved into the footer note. */}
+              <PropertyCard
+                project={p}
+                onPress={() => setDetailProject(p)}
+                tag={p.isPublished ? undefined : 'Draft'}
+                footerNote={matchCounts[p.id] ? `${matchCounts[p.id]} buyer match${matchCounts[p.id] === 1 ? '' : 'es'}` : undefined}
+                // View Project -> the property's landing page on the map.
+                onViewProperty={() => (router as any).navigate({ pathname: '/(dashboard)/crm', params: { mapProject: p.id, mapNonce: String(Date.now()) } })}
+                actions={
+                  <>
+                    <CardIconButton onPress={() => setShareProject(p)} label={`Share ${p.name}`}>
+                      <Share2 size={17} color={colors.brand} />
+                    </CardIconButton>
+                    <CardIconButton onPress={() => setMenuProject(p)} label={`More options for ${p.name}`}>
+                      <MoreVertical size={17} color={colors.brand} />
+                    </CardIconButton>
+                  </>
+                }
               />
               {deleting === p.id ? (
                 <View style={s.deletingOverlay}>
@@ -880,7 +918,7 @@ export default function ProjectsScreen() {
       )}
 
       {/* Full project details popup */}
-      <ProjectDetailsModal project={detailProject} onClose={() => setDetailProject(null)} />
+      <ProjectDetailsModal project={detailProject} onClose={() => setDetailProject(null)} variant="green" />
 
       {/* Share sheet (Copy link, QR, brochure/PDF) */}
       {shareProject && <ShareModal project={shareProject} onClose={() => setShareProject(null)} />}
@@ -907,6 +945,7 @@ export default function ProjectsScreen() {
                 onClose={dismissSheet}
                 onEdit={handleEdit}
                 onLayout={handleLayout}
+                onPlotMap={handlePlotMap}
                 onAnalytics={handleAnalytics}
                 onQuotation={handleQuotation}
                 onCopyLink={handleCopyLink}
@@ -943,21 +982,23 @@ export default function ProjectsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink },
-  sub: { fontSize: 13, color: '#4A5873', fontWeight: '600', marginTop: 1 },
+  root: { flex: 1, backgroundColor: '#EAF8EE' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  title: { fontSize: 24, fontWeight: '800', color: colors.ink },
+  sub: { fontSize: 12.5, color: colors.muted2, fontWeight: '600', marginTop: 1 },
   cardDeleting: { opacity: 0.5 },
   deletingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { padding: 9, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  // Create button now uses the orange gradient (OrangeFill) under the label.
-  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 18, height: 46, borderRadius: 12, overflow: 'hidden' },
-  addBtnText: { color: '#fff', fontWeight: '800', fontSize: 16 },
-  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14 },
-  searchInput: { flex: 1, fontSize: 16, color: colors.ink, padding: 0 },
-  filterBar: { paddingTop: 6, paddingBottom: 12, marginHorizontal: -16 },
-  filterContent: { gap: 8, paddingHorizontal: 16, alignItems: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 42, paddingHorizontal: 20, borderRadius: 21, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#EFE3D1' },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
-  pillText: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  pillTextActive: { color: '#fff' },
+  // Green round "+" (was an orange-gradient "+ New" pill).
+  addBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10, paddingHorizontal: 14, height: 42, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
+  searchInput: { flex: 1, fontSize: 15, color: colors.ink, padding: 0 },
+  // Transparent floating-pill filter bar (same look as footer + My Group row).
+  filterBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, paddingHorizontal: 4, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
+  filterContent: { gap: 16, alignItems: 'center', paddingHorizontal: 8 },
+  tab: { paddingVertical: 8, paddingHorizontal: 4, position: 'relative' },
+  tabText: { fontSize: 13.5, fontWeight: '600', color: colors.muted },
+  tabTextActive: { color: colors.brand, fontWeight: '800' },
+  tabUnderline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2.5, borderRadius: 2, backgroundColor: colors.brand },
+  searchIconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

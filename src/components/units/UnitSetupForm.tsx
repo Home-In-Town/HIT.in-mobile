@@ -51,7 +51,7 @@ interface Props {
   bhkOptions?: string[];
 }
 
-export function UnitSetupForm({ value, onChange, bhkOptions = ['1BHK', '2BHK', '3BHK', '4BHK', '5BHK'] }: Props) {
+export function UnitSetupForm({ value, onChange, bhkOptions = ['1BHK', '2BHK', '3BHK', '4BHK', '5BHK'], accent = colors.brand }: Props & { accent?: string }) {
   const preview = previewUnitSetup(draftToSetup(value));
   const setTower = (i: number, patch: Partial<UnitSetupDraft['towers'][number]>) =>
     onChange({ ...value, towers: value.towers.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
@@ -118,8 +118,8 @@ export function UnitSetupForm({ value, onChange, bhkOptions = ['1BHK', '2BHK', '
 
       {value.towers.length < 26 ? (
         <Pressable onPress={addTower} style={f.addBtn} accessibilityRole="button" accessibilityLabel="Add tower">
-          <Plus size={14} color={colors.brand} />
-          <Text style={f.addText}>Add Tower</Text>
+          <Plus size={14} color={accent} />
+          <Text style={[f.addText, { color: accent }]}>Add Tower</Text>
         </Pressable>
       ) : null}
 
@@ -131,7 +131,7 @@ export function UnitSetupForm({ value, onChange, bhkOptions = ['1BHK', '2BHK', '
             <Pressable
               key={b}
               onPress={() => onChange({ ...value, bhk: on ? '' : b })}
-              style={[f.chip, on && f.chipOn]}
+              style={[f.chip, on && f.chipOn, on && { backgroundColor: accent, borderColor: accent }]}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
             >

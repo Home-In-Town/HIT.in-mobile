@@ -31,14 +31,37 @@ import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftToSetup } from 
 import { previewUnitSetup, unitModeFor } from '../../src/lib/units';
 import { createSubmitGuard } from '../../src/lib/submitGuard';
 import { planSubmit, UploadKey } from '../../src/lib/projectSubmit';
+import PlotDetailsFields from '../../src/components/plotform/PlotDetailsFields';
+import {
+  PLOT_AMENITY_OPTIONS,
+  PLOT_TYPE_LABELS,
+  buildCreatePayload,
+  categoryForPlotType,
+  derivedPricePerSqFt as derivePricePerSqFt,
+  emptyPlotFormValues,
+  familyOf,
+  priceInRupeesOf,
+  validateCreateForm,
+  type PlotFormValues,
+  type PriceUnit,
+} from '../../src/lib/propertySchema';
 
 // ── Options (mirror HIT_Frontend propertyConfig + project.ts) ──
-const CATEGORIES = ['Residential', 'Commercial', 'Mixed Use'];
+// The first chip row is the FAMILY the user is adding. Previous behaviour: three
+// categories only, and the plot types were scattered inside them (Residential
+// Plot and Farm Land under Residential, Commercial Plot / Land under Commercial,
+// Residential + Commercial Plot under Mixed Use), so a plot was just one more
+// flat-style type. Plots are now one family with their own fields; the
+// `category` sent to the server is still Residential / Commercial / Mixed Use,
+// derived from the plot type (propertySchema.categoryForPlotType).
+const PLOT_GROUP = 'Plot / Land';
+const CATEGORIES = [PLOT_GROUP, 'Residential', 'Commercial', 'Mixed Use'];
 
 const CATEGORY_PROPERTY_TYPES: Record<string, string[]> = {
-  Residential: ['Apartment / Flat', 'Villa', 'Independent House', 'Row House', 'Township', 'Residential Plot', 'Farm House', 'Farm Land', 'Studio Apartment', 'Penthouse', 'Duplex', 'Serviced Apartment', 'Other'],
-  Commercial: ['Office Space', 'Retail', 'Showroom', 'Commercial Plot / Land', 'Industry', 'Co-working Space', 'Warehouse / Storage', 'Hospitality', 'Other'],
-  'Mixed Use': ['Residential + Retail', 'Residential + Office', 'Residential + Commercial Complex', 'Mixed-Use Tower', 'Mixed-Use Township', 'Residential + Hospitality', 'Residential + Commercial Plot', 'Integrated Development', 'Other'],
+  [PLOT_GROUP]: PLOT_TYPE_LABELS,
+  Residential: ['Apartment / Flat', 'Villa', 'Independent House', 'Row House', 'Township', 'Farm House', 'Studio Apartment', 'Penthouse', 'Duplex', 'Serviced Apartment', 'Other'],
+  Commercial: ['Office Space', 'Retail', 'Showroom', 'Industry', 'Co-working Space', 'Warehouse / Storage', 'Hospitality', 'Other'],
+  'Mixed Use': ['Residential + Retail', 'Residential + Office', 'Residential + Commercial Complex', 'Mixed-Use Tower', 'Mixed-Use Township', 'Residential + Hospitality', 'Integrated Development', 'Other'],
 };
 
 const PROJECT_STATUS = [
@@ -67,30 +90,11 @@ const AMENITIES = [
 ];
 const AMENITIES_PREVIEW = 10; // "See more" reveals the rest (matches website)
 
-const PLOT_TYPES = ['Residential Plot', 'Commercial Plot / Land', 'Residential + Commercial Plot'];
-function isPlotType(pt: string): boolean {
-  if (!pt) return false;
-  if (PLOT_TYPES.includes(pt)) return true;
-  const l = pt.toLowerCase();
-  return l.includes('plot') || l.includes('land');
-}
-
 // File-size limits (mobile — 10 MB for images, generous for video/brochure)
 const IMG_MAX_BYTES = 10 * 1024 * 1024;     // cover + gallery: 10 MB
 const BROCHURE_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024;    // 50 MB
 const MAX_VIDEOS = 2;
-
-// Parse the lower-bound sqft number from an area range string ("650 - 1200 sqft").
-function parseAreaLowerBoundSqFt(str: string): number | null {
-  if (!str) return null;
-  const lower = str.toLowerCase();
-  if (/(acre|hectare|guntha|bigha)/.test(lower)) return null;
-  const m = lower.match(/\d[\d,]*/);
-  if (!m) return null;
-  const n = Number(m[0].replace(/,/g, ''));
-  return isNaN(n) || n <= 0 ? null : n;
-}
 
 type Media = { uri: string; name: string; mimeType: string };
 
@@ -101,7 +105,9 @@ export default function AddProjectScreen() {
 
   // Section 1 — Basic
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('');
+  // The family chip the user picked (Plot / Land, Residential, Commercial, Mixed
+  // Use). The `category` that is validated and sent is derived below.
+  const [group, setGroup] = useState('');
   const [propertyType, setPropertyType] = useState('');
   const [customType, setCustomType] = useState('');
   const [city, setCity] = useState('');
@@ -135,12 +141,16 @@ export default function AddProjectScreen() {
   const [unitDraft, setUnitDraft] = useState<UnitSetupDraft>(() => emptyUnitDraft());
   const [plotDraft, setPlotDraft] = useState<PlotSetupDraft>(() => emptyPlotDraft());
   const [facingOptions, setFacingOptions] = useState<string[]>([]);
+  // Plot / land fields. Held even while another family is selected: the type can
+  // change several times while the form is filled in, and typed numbers should
+  // survive that (they are only sent for the plot family).
+  const [plot, setPlot] = useState<PlotFormValues>(() => emptyPlotFormValues());
 
   // Section 5 — Pricing
   const [startingPrice, setStartingPrice] = useState('');
   // Unit for the starting price. Value entered is multiplied by this on save so
   // pricing.startingPrice is always stored in RUPEES (what the match engine expects).
-  const [priceUnit, setPriceUnit] = useState<'thousand' | 'lakh' | 'cr'>('lakh');
+  const [priceUnit, setPriceUnit] = useState<PriceUnit>('lakh');
   const [priceRange, setPriceRange] = useState('');
   const [paymentPlan, setPaymentPlan] = useState('');
   const [bankLoanAvailable, setBankLoanAvailable] = useState(false);
@@ -181,22 +191,35 @@ export default function AddProjectScreen() {
 
   // Effective property type (custom overrides dropdown when "Other")
   const effectiveType = propertyType === 'Other' ? customType.trim() : propertyType;
-  const isPlot = useMemo(() => isPlotType(effectiveType), [effectiveType]);
+  // Category sent to the server. For the plot family it follows the plot type
+  // (Residential Plot -> Residential, Industrial Plot -> Commercial, ...), the
+  // same mapping the server applies; otherwise it is the chip itself.
+  const category = group === PLOT_GROUP ? (categoryForPlotType(effectiveType) ?? '') : group;
+  // One decision for the whole form: which field groups to show, what to
+  // validate and what to send all read this (propertySchema.familyOf).
+  // Previous behaviour: isPlotType() here, which also matched any custom type
+  // containing "plot" or "land" as a substring ("Plotted Development").
+  const family = useMemo(() => familyOf({ propertyType: effectiveType, category }), [effectiveType, category]);
+  const isPlot = family === 'plot';
   /**
    * Which inventory form the Configuration section offers.
    *
    * Deliberately NOT `isPlot`. unitModeFor mirrors the server's
    * PropertyTypeNormalizer, which tests mixed-use first, so
-   * 'Residential + Commercial Plot' resolves to flat here while isPlotType
-   * calls it a plot. isPlot keeps driving the plot-size-range validation and
-   * the BHK/area sections exactly as before; the inventory has to agree with
-   * the server (and with the group sheet, which also goes through unitModeFor)
-   * because the server generates the units from what we send.
+   * 'Residential + Commercial Plot' resolves to flat here while it is a plot
+   * family type. The inventory has to agree with the server (and with the
+   * group sheet, which also goes through unitModeFor) because the server
+   * generates the units from what we send.
    */
   const unitMode = useMemo(() => unitModeFor({ propertyType: effectiveType }), [effectiveType]);
-  const isMixed = category === 'Mixed Use';
-  const propertyTypes = category ? (CATEGORY_PROPERTY_TYPES[category] || []) : [];
-  const visibleAmenities = showAllAmenities ? AMENITIES : AMENITIES.slice(0, AMENITIES_PREVIEW);
+  // The flat tower x floor grid is hidden for the plot family (fixture: plot
+  // hides unitSetup). Previous behaviour: 'Residential + Commercial Plot' offered
+  // it, because unitModeFor calls that type flat. Only the plot-block form stays.
+  const inventoryAvailable = !isPlot || unitMode === 'plot';
+  const isMixed = family === 'mixed_use';
+  const propertyTypes = group ? (CATEGORY_PROPERTY_TYPES[group] || []) : [];
+  const amenityOptions = isPlot ? PLOT_AMENITY_OPTIONS : AMENITIES;
+  const visibleAmenities = isPlot || showAllAmenities ? amenityOptions : AMENITIES.slice(0, AMENITIES_PREVIEW);
 
   const toggleIn = (arr: string[], val: string, setter: (v: string[]) => void) => {
     setter(arr.includes(val) ? arr.filter((a) => a !== val) : [...arr, val]);
@@ -282,117 +305,44 @@ export default function AddProjectScreen() {
     setCustomAmenity('');
   };
 
-  function validate(): string | null {
-    if (!name.trim()) return 'Project name is required';
-    if (!category) return 'Select a category';
-    if (!effectiveType) return propertyType === 'Other' ? 'Enter a custom property type' : 'Select a property type';
-    if (!city.trim()) return 'City is required';
-    if (!location.trim()) return 'Location is required';
-    if (!googleMapLink.trim()) return 'Google Map link is required';
-    if (reraApproved && !reraNumber.trim()) return 'RERA number is required when RERA approved';
-    const price = Number(startingPrice);
-    if (!price || price <= 0) return 'Enter a valid starting price';
-
-    if (isPlot) {
-      if (!plotSizeRange.trim() || parseAreaLowerBoundSqFt(plotSizeRange) === null) return 'Enter a valid plot size in sqft';
-    } else if (isMixed) {
-      if (parseAreaLowerBoundSqFt(carpetAreaRange) === null && parseAreaLowerBoundSqFt(plotSizeRange) === null) return 'Enter carpet area or plot size in sqft';
-    } else {
-      if (!carpetAreaRange.trim() || parseAreaLowerBoundSqFt(carpetAreaRange) === null) return 'Enter a valid carpet area in sqft';
-    }
-
-    if (!isPlot && !isMixed && bhkOptions.length === 0) return 'Select at least one BHK option';
-    if (unitsEnabled) {
-      // Was `unitsEnabled && !isPlot` — the toggle could not be switched on for
-      // a plot, so the check was unreachable there. Now it validates whichever
-      // draft the active mode will actually send.
-      const unitErr = previewUnitSetup(unitMode === 'plot' ? plotDraftToSetup(plotDraft) : draftToSetup(unitDraft)).error;
-      if (unitErr) return `${unitMode === 'plot' ? 'Plot' : 'Unit'} inventory: ${unitErr}`;
-    }
-    if (amenities.length === 0) return 'Select at least one amenity';
-    if (!coverImage) return 'Cover image is required';
-    if (!ctaButtonText.trim()) return 'CTA button text is required';
-    if (whatsappNumber.replace(/\D/g, '').length < 10) return 'Enter a valid WhatsApp number (10+ digits)';
-    if (callNumber.replace(/\D/g, '').length < 10) return 'Enter a valid call number (10+ digits)';
-    return null;
-  }
-
-  // Derived pricePerSqFt (round(price / lower-bound-of-area))
-  // Convert the entered price + unit into full rupees (the stored/match unit).
-  const PRICE_UNIT_MULTIPLIER: Record<'thousand' | 'lakh' | 'cr', number> = {
-    thousand: 1000,
-    lakh: 100000,
-    cr: 10000000,
-  };
-  const priceInRupees = useMemo(() => {
-    const v = Number(startingPrice);
-    if (!v || isNaN(v)) return 0;
-    return Math.round(v * PRICE_UNIT_MULTIPLIER[priceUnit]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startingPrice, priceUnit]);
-
-  const derivedPricePerSqFt = useMemo(() => {
-    if (!priceInRupees) return undefined;
-    const area = parseAreaLowerBoundSqFt(isPlot ? plotSizeRange : carpetAreaRange);
-    if (!area) return undefined;
-    return Math.round(priceInRupees / area);
-  }, [priceInRupees, carpetAreaRange, plotSizeRange, isPlot]);
-
-  const numOrUndef = (v: string) => {
-    const n = Number(v);
-    return v.trim() && !isNaN(n) ? n : undefined;
-  };
-
-  function buildPayload() {
+  // The form as one plain object: validation and the payload are pure functions
+  // of it (src/lib/propertySchema.ts, jest-tested). Previous behaviour: both
+  // lived in this component and read twenty state variables directly.
+  // skipUnits: the render-time price hint needs none of the inventory work.
+  function formValues(skipUnits = false) {
+    const unitSetup = !skipUnits && unitsEnabled && inventoryAvailable
+      ? (unitMode === 'plot' ? plotDraftToSetup(plotDraft) : draftToSetup(unitDraft))
+      : null;
+    // Was `unitsEnabled && !isPlot` — the toggle could not be switched on for a
+    // plot, so the check was unreachable there. Now it validates whichever
+    // draft the active mode will actually send.
+    const unitRaw = unitSetup ? previewUnitSetup(unitSetup as any).error : null;
     return {
-      projectName: name.trim(),
-      projectType: isPlot ? 'plot' : 'flat',
-      city: city.trim(),
-      location: location.trim(),
-      latitude: numOrUndef(latitude) ?? 0,
-      longitude: numOrUndef(longitude) ?? 0,
-      googleMapLink: googleMapLink.trim(),
-      category,
-      propertyType: effectiveType,
-      reraApproved,
-      reraNumber: reraApproved ? reraNumber.trim() : '',
-      projectStatus,
-      amenities,
-      pricing: {
-        // Always stored in full rupees (entered value × selected unit).
-        startingPrice: priceInRupees,
-        pricePerSqFt: derivedPricePerSqFt,
-        totalPriceRange: priceRange.trim(),
-        paymentPlan: paymentPlan.trim(),
-        bankLoanAvailable,
-        gstPercentage: numOrUndef(gstPercentage),
-        stampDutyPercentage: numOrUndef(stampDutyPercentage),
-        registrationCharges: numOrUndef(registrationCharges),
-        maintenanceCharges: maintenanceCharges.trim(),
-        otherCharges: otherCharges.trim(),
-      },
-      configuration: {
-        bhkOptions,
-        carpetAreaRange: carpetAreaRange.trim(),
-        floorRange: floorRange.trim(),
-        plotSizeRange: plotSizeRange.trim(),
-        facingOptions,
-        gatedCommunity,
-      },
-      cta: {
-        buttonText: ctaButtonText.trim(),
-        whatsappNumber: whatsappNumber.replace(/\D/g, ''),
-        callNumber: callNumber.replace(/\D/g, ''),
-      },
-      // Only when switched on. Plots send `{ mode: 'plot', blocks }`; flats keep
-      // sending `{ towers, bhk }` with NO mode key, which the server reads as
-      // flat and which is what the installed APK already posts.
-      ...(unitsEnabled
-        ? { unitSetup: unitMode === 'plot' ? plotDraftToSetup(plotDraft) : draftToSetup(unitDraft) }
-        : {}),
+      name, category, propertyType: effectiveType, city, location, latitude, longitude, googleMapLink,
+      reraApproved, reraNumber, projectStatus, amenities, bhkOptions, carpetAreaRange, floorRange,
+      plotSizeRange, gatedCommunity, facingOptions, startingPrice, priceUnit, priceRange, paymentPlan,
+      bankLoanAvailable, gstPercentage, stampDutyPercentage, registrationCharges, maintenanceCharges,
+      otherCharges, ctaButtonText, whatsappNumber, callNumber, hasCover: !!coverImage,
+      unitError: unitRaw ? `${unitMode === 'plot' ? 'Plot' : 'Unit'} inventory: ${unitRaw}` : null,
+      unitSetup, plot,
     };
   }
 
+  function validate(): string | null {
+    if (!group) return 'Select a category';
+    if (!effectiveType) return propertyType === 'Other' ? 'Enter a custom property type' : 'Select a property type';
+    return validateCreateForm(formValues());
+  }
+
+  // Entered price in full rupees (the stored/match unit) and the auto price per
+  // sq ft shown under it. Both come from propertySchema so the hint and the
+  // payload can never disagree.
+  const priceInRupees = priceInRupeesOf({ startingPrice, priceUnit });
+  const derivedPricePerSqFt = derivePricePerSqFt(formValues(true));
+
+  function buildPayload() {
+    return buildCreatePayload(formValues());
+  }
   const submit = async (publish: boolean) => {
     const err = validate();
     if (err) { toast.show(err, 'error'); return; }
@@ -496,10 +446,10 @@ export default function AddProjectScreen() {
           </Field>
 
           <Field label="Category" required>
-            <Chips options={CATEGORIES} selected={category ? [category] : []} onToggle={(v) => { setCategory(v); setPropertyType(''); setCustomType(''); }} single />
+            <Chips options={CATEGORIES} selected={group ? [group] : []} onToggle={(v) => { setGroup(v); setPropertyType(''); setCustomType(''); }} single />
           </Field>
 
-          {category ? (
+          {group ? (
             <Field label="Property Type" required>
               <Chips options={propertyTypes} selected={propertyType ? [propertyType] : []} onToggle={(v) => setPropertyType(v)} single />
               {propertyType === 'Other' ? (
@@ -560,13 +510,17 @@ export default function AddProjectScreen() {
         <Section icon={<Sparkles size={16} color={colors.brand} />} title="Amenities" n={3}>
           <Field label="Select Amenities" required>
             <Chips options={visibleAmenities} selected={amenities} onToggle={(v) => toggleIn(amenities, v, setAmenities)} />
-            <Pressable onPress={() => setShowAllAmenities((p) => !p)} style={s.seeMore}>
-              <Text style={s.seeMoreText}>{showAllAmenities ? 'See less' : `See more (${AMENITIES.length - AMENITIES_PREVIEW})`}</Text>
-            </Pressable>
-            {/* custom amenities that aren't in the standard list */}
-            {amenities.filter((a) => !AMENITIES.includes(a)).length ? (
+            {/* The plot family offers its own short list (walls, roads, drainage...), not the tower amenities. */}
+            {!isPlot ? (
+              <Pressable onPress={() => setShowAllAmenities((p) => !p)} style={s.seeMore}>
+                <Text style={s.seeMoreText}>{showAllAmenities ? 'See less' : `See more (${AMENITIES.length - AMENITIES_PREVIEW})`}</Text>
+              </Pressable>
+            ) : null}
+            {/* custom amenities that aren't in the active list. A selection made under
+                another family stays selected and visible here, so a type switch loses nothing. */}
+            {amenities.filter((a) => !amenityOptions.includes(a)).length ? (
               <View style={[s.chipsWrap, { marginTop: 8 }]}>
-                {amenities.filter((a) => !AMENITIES.includes(a)).map((a) => (
+                {amenities.filter((a) => !amenityOptions.includes(a)).map((a) => (
                   <Pressable key={a} onPress={() => toggleIn(amenities, a, setAmenities)} style={[s.chip, s.chipOn]}>
                     <Text style={[s.chipText, s.chipTextOn]}>{a}</Text>
                     <X size={12} color="#fff" />
@@ -584,7 +538,7 @@ export default function AddProjectScreen() {
         {/* Section 4 — Configuration */}
         {effectiveType ? (
           <Section icon={<SlidersHorizontal size={16} color={colors.brand} />} title="Configuration" n={4}>
-            {(!isPlot || isMixed) ? (
+            {!isPlot ? (
               <>
                 <Field label="BHK Options" required={!isPlot && !isMixed}>
                   <Chips options={BHK_OPTIONS} selected={bhkOptions} onToggle={(v) => toggleIn(bhkOptions, v, setBhkOptions)} />
@@ -598,16 +552,20 @@ export default function AddProjectScreen() {
               </>
             ) : null}
 
+            {/* Plot / land family: its own fields; BHK, carpet and floor above are not
+                rendered. Previous behaviour: one free-text plot-size box. */}
+            {isPlot ? <PlotDetailsFields value={plot} onChange={setPlot} /> : null}
+
+            {isMixed ? (
+              <Field label="Plot Size Range (sqft)">
+                <TextInput style={s.input} value={plotSizeRange} onChangeText={setPlotSizeRange} placeholder="e.g. 1000 - 2500 sqft" placeholderTextColor={colors.muted} />
+              </Field>
+            ) : null}
             {(isPlot || isMixed) ? (
-              <>
-                <Field label="Plot Size Range (sqft)" required={isPlot}>
-                  <TextInput style={s.input} value={plotSizeRange} onChangeText={setPlotSizeRange} placeholder="e.g. 1000 - 2500 sqft" placeholderTextColor={colors.muted} />
-                </Field>
-                <View style={s.toggleRow}>
-                  <Text style={s.toggleLabel}>Gated Community</Text>
-                  <Switch value={gatedCommunity} onValueChange={setGatedCommunity} trackColor={{ true: colors.brand }} thumbColor="#fff" />
-                </View>
-              </>
+              <View style={s.toggleRow}>
+                <Text style={s.toggleLabel}>Gated Community</Text>
+                <Switch value={gatedCommunity} onValueChange={setGatedCommunity} trackColor={{ true: colors.brand }} thumbColor="#fff" />
+              </View>
             ) : null}
 
             <Field label="Direction / Facing">
@@ -625,6 +583,7 @@ export default function AddProjectScreen() {
                 client-side gate the server never had — POST /projects and
                 PUT /projects/:id/units both dispatch on `unitSetup.mode` — so
                 plot projects simply had no form to produce one. */}
+            {inventoryAvailable ? (
             <>
               <View style={s.toggleRow}>
                 <Text style={s.toggleLabel}>{unitMode === 'plot' ? 'Plot Inventory (vacant / booked grid)' : 'Unit Inventory (vacant / booked grid)'}</Text>
@@ -648,6 +607,7 @@ export default function AddProjectScreen() {
                 )
               ) : null}
             </>
+            ) : null}
           </Section>
         ) : null}
 
@@ -856,7 +816,7 @@ const s = StyleSheet.create({
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 12, paddingBottom: 10,
-    backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line,
+    backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line,
   },
   backBtn: { padding: 2 },
   headerTitle: { fontSize: 15, fontWeight: '800', color: colors.ink },
@@ -900,7 +860,7 @@ const s = StyleSheet.create({
   thumb: { width: 72, height: 72, borderRadius: 10, overflow: 'hidden', position: 'relative' },
   thumbImg: { width: '100%', height: '100%' },
   thumbX: { position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
-  smallUpload: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: `${colors.brand}44`, backgroundColor: '#FFF8F0', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
+  smallUpload: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: `${colors.brand}44`, backgroundColor: '#E7F0EA', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   smallUploadText: { fontSize: 11.5, fontWeight: '800', color: colors.brand },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.cream },
   fileChipText: { flex: 1, fontSize: 11.5, fontWeight: '600', color: colors.ink },

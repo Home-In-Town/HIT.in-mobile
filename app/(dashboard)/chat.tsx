@@ -351,14 +351,14 @@ export default function ChatScreen() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.cream },
-  header: { paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  header: { paddingHorizontal: 16, paddingVertical: 14, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line },
   title: { fontSize: 21, fontWeight: 'bold', color: colors.ink },
   sub: { fontSize: 12, color: colors.muted, marginTop: 2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
   emptyDesc: { fontSize: 13, color: colors.muted, textAlign: 'center' },
-  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line },
   backBtn: { padding: 4 },
   threadName: { fontSize: 14, fontWeight: '700', color: colors.ink },
   typingText: { fontSize: 11, color: colors.muted, fontStyle: 'italic' },

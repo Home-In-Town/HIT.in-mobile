@@ -2,11 +2,14 @@
 // Tabs: Groups (GroupChat), Chats (Chat), Assistant (AI slot-filling), Leads/Stats (admin)
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import SlidePageModal from '../../src/components/SlidePageModal';
+import { useFloatTop } from '../../src/lib/floatChrome';
 import {
   View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Users, MessageSquare, BarChart2, X, Building2, Search, UserSearch, LucideIcon } from '../../src/icons';
+import { MessageSquare, BarChart2, X, Building2, UserSearch, LucideIcon, ChevronLeft, ChevronRight, Target, Search, Upload, Home as HomeIcon, Tag as TagIcon, KeyRound } from '../../src/icons';
+import Svg, { Defs, LinearGradient as SvgGradient, Stop, Rect } from 'react-native-svg';
 import { leadMatchingApi } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
 import { useToast } from '../../src/components/Toast';
@@ -225,7 +228,45 @@ function SubTab({ label, Icon, active, onPress }: {
       {/* White when selected: the selected pill is a solid brand fill
           (panePillActive), and the icon used to stay brand-coloured on it, so the
           selected pane's icon vanished into an empty orange circle. */}
-      <Icon size={17} color={active ? colors.white : colors.brand} style={hub.subTabIcon} />
+      <Icon size={17} color={active ? colors.white : HG_GREEN} style={hub.subTabIcon} />
+    </Pressable>
+  );
+}
+
+// Lead Match top section palette (action cards + promo banner).
+const LM = {
+  forest: '#064E3B', deep: '#0B5D43', mint: '#E8F5EC', sage: '#C8E6D0',
+  cream: '#F7FBF5', text: '#142D24', aqua: '#DDF3EF',
+};
+
+// ── Green icon button (Chats / My Post / Matching in the Groups filter row) ──
+const HG_GREEN = '#1F4D3A';
+const HG_GREEN_SOFT = '#E7F0EA';
+function GreenIconBtn({ label, Icon, active, count, onPress }: {
+  label: string;
+  Icon: LucideIcon;
+  active?: boolean;
+  count?: number | null;
+  onPress: () => void;
+}) {
+  return (
+    // Same equal-width slot as the Groups filters (flex: 1): circle icon with a
+    // small label underneath.
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [hub.greenSlot, pressed && { opacity: 0.6, transform: [{ scale: 0.94 }] }]}
+      accessibilityRole="button"
+      accessibilityLabel={typeof count === 'number' && count > 0 ? `${label}, ${count}` : label}
+    >
+      <View style={hub.greenBtn}>
+        <Icon size={20} color={HG_GREEN} strokeWidth={active ? 2.8 : 2} />
+        {typeof count === 'number' && count > 0 && (
+          <View style={[hub.aiPillBadge, hub.aiPillBadgeCorner, { backgroundColor: HG_GREEN, right: -4 }]}>
+            <Text style={hub.aiPillBadgeText}>{count}</Text>
+          </View>
+        )}
+      </View>
+      <Text style={hub.greenSlotText} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }
@@ -287,20 +328,53 @@ export default function LeadMatchingHub({
   embedded = false,
   onChatActiveChange,
   resetSignal = 0,
+  view = 'leadmatch',
+  onViewPropertyMap,
+  feedQuery = '',
+  onHostActions,
+  onMatchCount,
+  onAskAI,
+  groupSearchOpen,
+  onGroupRoomOpenChange,
 }: {
+  // Reports whether a group chat room is open (host keeps its composer clear
+  // of the floating bottom nav).
+  onGroupRoomOpenChange?: (open: boolean) => void;
+  // My Group: the host header's search icon controls the Groups search field.
+  groupSearchOpen?: boolean;
+  // Lead Match header search text (filters the property cards).
+  feedQuery?: string;
+  // Publishes stable My Post / Matching triggers so the host header can show
+  // them as icons next to the HomeInTown logo.
+  onHostActions?: (a: { post: () => void; matching: () => void }) => void;
+  // Publishes the Matching count for the header badge.
+  onMatchCount?: (n: number | null) => void;
+  // The Buy / Sell / Rent buttons in the Lead Match banner open the host's Ask AI flow.
+  // With an intent the chat opens straight away; without one the host shows its popup.
+  onAskAI?: (intent?: 'buy' | 'sell' | 'rent') => void;
   embedded?: boolean;
   onChatActiveChange?: (active: boolean) => void;
   // Incremented by the parent each time the "AI Leads" section button is tapped.
   // Every change returns this hub to its default landing view.
   resetSignal?: number;
+  // Bubbled up from GroupChatEmbedded's "View Property" button to the Overview,
+  // which switches to the Project map tab.
+  onViewPropertyMap?: (projectId: string) => void;
+  // Which host tab is rendering this hub:
+  //   'leadmatch' → the AI Lead Matching assistant chat, NO sub-row at all.
+  //   'mygroup'   → the Groups pane, with a sub-row of Chats / My Post / Matching.
+  // The two are separate SectionTabs in the Overview switcher now, so the pane
+  // switching that used to live inside this hub's sub-row is driven by `view`.
+  view?: 'leadmatch' | 'mygroup';
 } = {}) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  // 'assistant' = the AI Lead Matching group chat (default). 'groups' / 'chats'
-  // switch the content pane. My Post / Matching are NOT pane switchers — they are
-  // actions on the assistant chat — so they deliberately do not touch `tab`, even
-  // though they now sit in the same row (see SUB below).
-  const [tab, setTab] = useState<'chats' | 'assistant' | 'groups'>('assistant');
+  // 'assistant' = the AI Lead Matching group chat. 'groups' / 'chats' switch the
+  // content pane. The default pane depends on which host tab mounted this hub:
+  // Lead Match opens the assistant chat; My Group opens the Groups list.
+  const [tab, setTab] = useState<'chats' | 'assistant' | 'groups'>(
+    view === 'mygroup' ? 'groups' : 'assistant',
+  );
   const [showLeads, setShowLeads] = useState(false);
   // Post / Matching triggers exposed by the embedded assistant group.
   const groupActionsRef = useRef<GroupActions | null>(null);
@@ -331,6 +405,9 @@ export default function LeadMatchingHub({
   // child publishes it from an effect, so a fresh identity each render would
   // re-fire that effect on every keystroke in the composer.
   const [matchCount, setMatchCount] = useState<number | null>(null);
+  // Triggers published by the GROUPS pane, so Matching can open its popup there.
+  const groupsActionsRef = useRef<GroupActions | null>(null);
+  const handleGroupsActionsReady = useCallback((a: GroupActions) => { groupsActionsRef.current = a; }, []);
   const handleMatchCountChange = useCallback((n: number | null) => setMatchCount(n), []);
   // Whether AI Assist applies to the room the assistant pane currently has open.
   // Reported by the pane itself, because only it knows which room that is — see
@@ -351,7 +428,9 @@ export default function LeadMatchingHub({
   }, [resetSignal]);
   // When a group room is opened, hide the header + top tab bar for a
   // full-screen chat experience (matches the website behavior).
+  const floatTop = useFloatTop();
   const [groupOpen, setGroupOpen] = useState(false);
+  React.useEffect(() => { onGroupRoomOpenChange?.(groupOpen); }, [groupOpen, onGroupRoomOpenChange]);
   const isAdmin = ['admin', 'builder'].includes(user?.role ?? '');
 
   // Report "chat active" to the parent (Overview) so it can hide the welcome
@@ -383,9 +462,12 @@ export default function LeadMatchingHub({
   // icon) and no way to reach the Chats pane, so the user asked for all four
   // pills back on this screen — Chats is restored here, My Post / Matching and
   // the Groups-pane Search pill were never removed.
+  // My Group's sub-row shows only the Chats pane switcher now — "Groups" became
+  // its own Overview tab, so a Groups pill here would be redundant. The default
+  // pane for this view is 'groups'; tapping Chats swaps to the Chats pane and
+  // tapping it again (or any My Post / Matching action) is handled below.
   const SUB = [
-    { key: 'groups', label: 'Groups', icon: Users,         active: tab === 'groups', onPress: () => setTab('groups') },
-    { key: 'chats',  label: 'Chats',  icon: MessageSquare, active: tab === 'chats',  onPress: () => setTab('chats') },
+    { key: 'chats',  label: 'Chats',  icon: MessageSquare, active: tab === 'chats',  onPress: () => setTab(tab === 'chats' ? 'groups' : 'chats') },
   ];
 
   // My Post / Matching from any pane: if the assistant pane is already open and
@@ -401,6 +483,19 @@ export default function LeadMatchingHub({
     pendingActionRef.current = kind;
     setTab('assistant');
   };
+  // Stable wrappers for the host header (runAssistantAction closes over `tab`).
+  const runActionRef = useRef(runAssistantAction);
+  runActionRef.current = runAssistantAction;
+  React.useEffect(() => {
+    if (view !== 'leadmatch' || !onHostActions) return;
+    onHostActions({
+      post: () => runActionRef.current('post'),
+      matching: () => runActionRef.current('matching'),
+    });
+  }, [view, onHostActions]);
+  React.useEffect(() => {
+    if (view === 'leadmatch') onMatchCount?.(matchCount);
+  }, [view, matchCount, onMatchCount]);
 
   // My Post / Matching are actions ON the AI Assist room, so they are shown only
   // while that room is the one open in the assistant pane.
@@ -427,6 +522,75 @@ export default function LeadMatchingHub({
   // assistant pane, so a property room there keeps the pills hidden.
   const aiActionsVisible = tab === 'groups' || tab === 'chats' || (tab === 'assistant' && groupOpen && aiAvailable);
 
+  // The sub-row (Chats / My Post / Matching pills) belongs to the My Group view
+  // only. The Lead Match view is just the assistant chat with no pills at all.
+  // On the Groups pane these icons now live INSIDE the group-filter row (beside
+  // Property Groups), so the separate sub-row is shown only on the Chats pane,
+  // where it is the way back to Groups.
+  // The Chats / My Post / Matching icon sub-row is no longer shown anywhere in
+  // My Group: on Groups they sit in the filter row, Chats opens the conversation
+  // directly (its own back returns to Groups), and on the My Post / Matching
+  // (assistant) pane a plain green "← Groups" back bar replaces them.
+  // Lead Match (restored): its sub-row carries the My Post / Matching actions of
+  // the AI Lead Matching room, as in the original app. My Group still shows none.
+  // My Post / Matching removed from Lead Match too (user request) — no sub-row.
+  const showSubRow = false;
+  const showAssistantBack = view === 'mygroup' && tab === 'assistant';
+
+  // Chats · My Post · Matching as green icon buttons, handed to the Groups
+  // pane's filter row. Same handlers as the sub-row pills.
+  const groupRowExtra = (
+    <>
+      <GreenIconBtn label="My Post" Icon={Building2} onPress={() => runAssistantAction('post')} />
+      {/* Opens the Your Matches popup over the Groups list itself (no switch
+          to the AI-chat pane, whose property cards used to show behind it). */}
+      <GreenIconBtn
+        label="Matching"
+        Icon={Target}
+        count={matchCount}
+        onPress={() => (groupsActionsRef.current ? groupsActionsRef.current.matching() : runAssistantAction('matching'))}
+      />
+    </>
+  );
+
+  // Lead Match banner — handed to the AI room's feed as its LIST HEADER, so it
+  // scrolls away with the property cards (not sticky). My Post / Matching sit in
+  // their own row below the tagline: icon above a small label. Same handlers as
+  // before (runAssistantAction → the AI room's post() / matching()).
+  // Lead Match top: (1) four compact mint action cards — Search · Upload ·
+  // My Post · Matching — same handlers as before; (2) the promo banner with a
+  // mint→cream gradient, house photo on the right fading into the gradient,
+  // dark-green headline + subline (no "Explore Now"). Both are the feed's list
+  // header, so they scroll away with the property cards.
+  // My Post / Matching / Search now live in the host header (crm.tsx); this is
+  // just the Buy / Sell / Rent buttons that open Ask AI (the old "Chat Now" label lied: it did not open a chat).
+  // Buy / Sell / Rent buttons that replace the tagline box.
+  const intentItems = [
+    { v: 'buy' as const, label: 'Buy Property', Icon: HomeIcon },
+    { v: 'sell' as const, label: 'Sell Property', Icon: TagIcon },
+    { v: 'rent' as const, label: 'Rent Property', Icon: KeyRound },
+  ];
+  const leadMatchBanner = view === 'leadmatch' ? (
+    // Segmented pill: the picked option is a filled green pill with white text and
+    // a small bar under it; the others are plain with thin dividers between them.
+    <View style={hub.intentBox}>
+      {intentItems.map(({ v, label, Icon }, i) => (
+        <React.Fragment key={v}>
+          {i > 0 && <View style={hub.intentDivider} />}
+          <Pressable
+            onPress={() => onAskAI?.(v)}
+            style={({ pressed }) => [hub.intentItem, pressed && { opacity: 0.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+          >
+            <Icon size={18} color={HG_GREEN} strokeWidth={2.2} />
+            <Text style={hub.intentText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
+          </Pressable>
+        </React.Fragment>
+      ))}
+    </View>
+  ) : null;
+
   // Keep the tab bar visible on the AI Lead Matching section (it IS the primary
   // section). Only hide chrome when a room is opened from the separate Groups tab.
   const chromeHidden = tab === 'groups' && groupOpen;
@@ -450,15 +614,26 @@ export default function LeadMatchingHub({
             </View>
           )}
 
-          {/* Sub-row: Groups · Chats | My Post · Matching — four pills on one
-              row, two groups. See the SUB comment for the visibility rule and the
-              SubTab / AiActionPill comments for how the pane/action split is
-              still encoded now that the shapes match. */}
+          {showAssistantBack && (
+            <View style={hub.backBar}>
+              <Pressable onPress={() => setTab('groups')} style={hub.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to groups">
+                <ChevronLeft size={22} color={HG_GREEN} />
+                <Text style={hub.backText}>Groups</Text>
+              </Pressable>
+            </View>
+          )}
+
+
+          {/* Sub-row: Chats | My Post · Matching — shown only in the My Group
+              view. The Lead Match view has no sub-row (just the assistant chat).
+              The Groups pane switcher moved up to the Overview switcher as its own
+              "My Group" tab, so only Chats remains here as a pane switcher. */}
+          {showSubRow && (
           <View style={hub.subBar}>
             {/* tablist covers ONLY the pane switchers. The pills next to them are
                 buttons, not tabs, so they sit outside this wrapper. */}
             <View style={hub.subPanes} accessibilityRole="tablist">
-              {SUB.map(item => (
+              {(view === 'leadmatch' ? [] : SUB).map(item => (
                 <SubTab
                   key={item.key}
                   label={item.label}
@@ -482,19 +657,19 @@ export default function LeadMatchingHub({
                   // Warm re-skin: navy icon on a cream fill with a peach outline,
                   // replacing the old green "success" scheme — these are actions,
                   // not status, so the meaning-green no longer applied.
-                  fg={colors.brand}
-                  bg={'#FFFDF9'}
-                  border={'#F3C79B'}
+                  fg={HG_GREEN}
+                  bg={HG_GREEN_SOFT}
+                  border={HG_GREEN_SOFT}
                   onPress={() => runAssistantAction('post')}
                 />
                 <AiActionPill
                   label="Matching"
                   // UserSearch (reference) reads as "match me to people/projects"
                   // better than the plain magnifier the pre-reskin pill used.
-                  Icon={UserSearch}
-                  fg={colors.brand}
-                  bg={'#FFFDF9'}
-                  border={'#F3C79B'}
+                  Icon={Target}
+                  fg={HG_GREEN}
+                  bg={HG_GREEN_SOFT}
+                  border={HG_GREEN_SOFT}
                   // Only this pill gets a count — My Post has no equivalent
                   // prefetched total.
                   count={matchCount}
@@ -502,23 +677,8 @@ export default function LeadMatchingHub({
                 />
               </View>
             )}
-            {/* Groups-pane search toggle (reference). Only on the Groups pane,
-                where it shows / hides the group search field (showGroupSearch →
-                GroupChatEmbedded's showSearch). marginLeft:auto pushes it flush
-                right the same way the gated action group would. */}
-            {tab === 'groups' && (
-              <View style={[hub.aiActions, !aiActionsVisible && { marginLeft: 'auto' }]}>
-                <AiActionPill
-                  label="Search groups"
-                  Icon={Search}
-                  fg={colors.brand}
-                  bg={showGroupSearch ? '#FDE6CC' : '#FFFDF9'}
-                  border={showGroupSearch ? '#F3B684' : '#F3C79B'}
-                  onPress={() => setShowGroupSearch(v => !v)}
-                />
-              </View>
-            )}
           </View>
+          )}
         </>
       )}
 
@@ -526,7 +686,16 @@ export default function LeadMatchingHub({
           this hub's sub-row replaces its header). 'chats' / 'groups' swap panes. */}
       <View style={{ flex: 1 }}>
         {tab === 'chats' ? (
-          <ChatEmbedded />
+          // My Group's Chats icon opens the conversation directly; its back
+          // returns to the Groups list.
+          // Starts below the host's floating header pill.
+          <View style={{ flex: 1, paddingTop: Math.max(0, floatTop - 8) }}>
+            {/* Sessions list first; tapping a chat opens it, back returns to the
+                list, and Back on the list returns to Groups. */}
+            {view === 'mygroup'
+              ? <ChatEmbedded onExit={() => setTab('groups')} />
+              : <ChatEmbedded />}
+          </View>
         ) : tab === 'groups' ? (
           // Distinct `key` per pane is REQUIRED, not cosmetic. Both branches
           // render GroupChatEmbedded at the same position in the same parent, so
@@ -541,19 +710,34 @@ export default function LeadMatchingHub({
             key="groups-pane"
             onRoomOpenChange={setGroupOpen}
             topInset={embedded ? 0 : insets.top}
+            onViewPropertyMap={onViewPropertyMap}
             // Driven by the Groups-pane search pill above; the field only appears
             // when the user turns it on.
-            showSearch={showGroupSearch}
+            showSearch={groupSearchOpen ?? showGroupSearch}
+            filterRowExtra={view === 'mygroup' ? groupRowExtra : undefined}
+            onChatsPress={view === 'mygroup' ? () => setTab('chats') : undefined}
+            onActionsReady={handleGroupsActionsReady}
+            onMatchCountChange={handleMatchCountChange}
           />
         ) : (
           <GroupChatEmbedded
             key="assistant-pane"
+            // Lead Match is a property feed only: no Buy/Sell/Rent starters and
+            // no chat box (Ask AI in the bottom bar covers those).
+            readOnly={view === 'leadmatch'}
+            showComposer={view === 'leadmatch'}
+            feedQuery={view === 'leadmatch' ? feedQuery : ''}
+            feedHeader={leadMatchBanner}
             onRoomOpenChange={setGroupOpen}
             topInset={0}
             autoOpenUniversal
             hideThreadBack
             headerless
+            onViewPropertyMap={onViewPropertyMap}
             onActionsReady={handleActionsReady}
+            // Chat button on inventory cards → opens the AI chat with 'buy' intent
+            // Chat on a card → Buy / Sell / Rent options; the pick opens the chat page.
+            onInventoryCardChat={onAskAI ? () => onAskAI() : undefined}
             // Only the assistant pane reports a match count: it is the only pane
             // that renders the Matching pill, so the groups pane must not pay for
             // the prefetch request.
@@ -595,7 +779,7 @@ export default function LeadMatchingHub({
           Sidebar.tsx's drawer, which is an absolute-fill View, not a modal), and
           the many `transparent` bottom sheets never add a top inset at all. So
           there is no third site waiting to be found. */}
-      <Modal visible={showLeads} animationType="slide" statusBarTranslucent onRequestClose={() => setShowLeads(false)}>
+      <SlidePageModal visible={showLeads} onRequestClose={() => setShowLeads(false)}>
         <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top }}>
           <View style={hub.header}>
             <Text style={hub.headerTitle}>Extracted Leads</Text>
@@ -606,14 +790,15 @@ export default function LeadMatchingHub({
           </View>
           <LeadsTab />
         </View>
-      </Modal>
+      </SlidePageModal>
     </View>
   );
 }
 
 const hub = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.white },
+  // Transparent: the dashboard's mint background shows through.
+  root: { flex: 1, backgroundColor: 'transparent' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: 'transparent' },
   headerTitle: { fontSize: 19, fontWeight: '800', color: colors.ink },
   // Sub-row: the Groups · Chats tabs, then the My Post · Matching pills at the
   // far right of the same line.
@@ -633,10 +818,47 @@ const hub = StyleSheet.create({
   // because the user wants all four to read as one control set. The difference is
   // the fill: solid brand = this pane is selected, outline = not selected.
   panePill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, flexShrink: 1 },
-  panePillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  panePillActive: { backgroundColor: HG_GREEN, borderColor: HG_GREEN },
   // Touch feedback. The actions need it most — they have no selected state to
   // change — and the pane pills share it for parity.
   subTabPressed: { opacity: 0.55 },
+  // Lead Match banner (medium photo box with tagline + text actions).
+  // Half-height solid green banner; actions pinned to the top-right corner.
+  // ── Lead Match action row (Search · Upload · My Post · Matching) ──
+  actRow: { flexDirection: 'row', gap: 10, marginHorizontal: 12, marginTop: 12 },
+  actCard: {
+    flex: 1, aspectRatio: 1, maxHeight: 84, alignItems: 'center', justifyContent: 'center', gap: 6,
+    borderRadius: 16, backgroundColor: LM.mint, borderWidth: 1, borderColor: LM.sage,
+    shadowColor: LM.forest, shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1,
+  },
+  actCardActive: { backgroundColor: LM.sage, borderColor: LM.deep },
+  actText: { fontSize: 11.5, fontWeight: '700', color: LM.text },
+  actBadge: { position: 'absolute', top: -6, right: -10, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, backgroundColor: LM.deep, alignItems: 'center', justifyContent: 'center' },
+  actBadgeText: { fontSize: 9, fontWeight: '800', color: '#fff' },
+  // Buy / Sell / Rent segmented pill (reference design, green).
+  // Tight: no gap above (the feed already starts under the header) and none below
+  // (the feed's own row gap separates it from the first card).
+  intentBox: { flexDirection: 'row', alignItems: 'center', marginTop: 0, marginBottom: 0, paddingVertical: 3, paddingHorizontal: 4, borderRadius: 999, backgroundColor: '#F7FBF8', borderWidth: 1.5, borderColor: '#CFE0D6', shadowColor: HG_GREEN, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  intentItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 999 },
+  intentText: { flexShrink: 1, fontSize: 12.5, fontWeight: '700', color: '#17233A' },
+  intentDivider: { width: 1, height: 24, backgroundColor: '#D8E6DD' },
+  // Half-height LIGHT green banner; actions pinned to the top-right corner.
+  banner: { height: 84, marginHorizontal: 12, marginTop: 12, marginBottom: 4, borderRadius: 18, flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: HG_GREEN_SOFT, borderWidth: 1, borderColor: '#C9DCCF' },
+  bannerTitle: { flex: 1, alignSelf: 'center', fontSize: 15, fontWeight: '700', fontStyle: 'italic', color: HG_GREEN, lineHeight: 20 },
+  bannerActions: { flexDirection: 'row', gap: 14 },
+  // Small icon (no box) above a small label.
+  bannerOpt: { alignItems: 'center', gap: 2 },
+  bannerOptText: { fontSize: 9.5, fontWeight: '700', color: HG_GREEN },
+  bannerBadge: { position: 'absolute', top: -6, right: -9, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: '#E0475B', alignItems: 'center', justifyContent: 'center' },
+  bannerBadgeText: { fontSize: 8.5, fontWeight: '800', color: '#fff' },
+  backBar: { paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#EAF8EE', borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
+  backText: { fontSize: 15, fontWeight: '700', color: HG_GREEN },
+  // Green circular icon button used in the Groups filter row.
+  // Transparent (no fill), same footprint as the Groups filter icons.
+  greenBtn: { width: 40, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  greenSlot: { flex: 1, alignItems: 'center', gap: 4 },
+  greenSlotText: { fontSize: 9.5, fontWeight: '700', color: HG_GREEN, textAlign: 'center' },
   subTabIcon: { flexShrink: 0 },
   // flexShrink: 1 is what makes numberOfLines={1} on the label effective. RN
   // defaults flexShrink to 0, so without it a label is measured at its intrinsic
@@ -645,15 +867,11 @@ const hub = StyleSheet.create({
   // exceed the row width.
   panePillText: { fontSize: 11, fontWeight: '800', color: colors.muted2, flexShrink: 1 },
   panePillTextActive: { color: '#fff' },
-  // marginLeft: 'auto' is the gap the user asked for: it absorbs all free space in
-  // the row, so the pills sit flush right and the tabs stay flush left no matter
-  // how wide the screen is. With no free space left (large font scale) the auto
-  // margin collapses to 0 and both groups shrink via flexShrink instead.
-  // gap 6 matches the pre-merge action bar. Its paddingHorizontal (14, then 12)
-  // moved up to subBar once the pane tabs became pills: with four pills on one
-  // row the edge inset belongs to the row, not to one of the two groups,
-  // otherwise the left and right insets differ.
-  aiActions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 'auto', flexShrink: 1 },
+  // All pill groups are left-aligned now (user request): the action group sits
+  // right after the pane pills with a marginLeft:6 gap instead of being pushed to
+  // the far right with marginLeft:'auto'. gap 6 between pills matches the pane
+  // group so the whole row reads as one evenly-spaced, left-aligned control set.
+  aiActions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 6, flexShrink: 1 },
   // Recovered verbatim from GroupChatEmbedded's `headerAiBtn` / `headerAiBtnText`
   // (the pills' home before the merge) so the look is identical to the screenshot
   // the user pointed at, rather than re-derived. Colours are passed per pill.

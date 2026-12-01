@@ -13,9 +13,9 @@ import { PageBackdrop, PhotoHeader, GradientCircle } from '../../src/components/
 
 // Warm card tokens (hardcoded to match the reference; near-white warm surfaces
 // that intentionally sit a shade off the cream page background).
-const CARD_BG = '#FFFDF9';
+const CARD_BG = '#FFFFFF';
 const CARD_LINE = '#F3E8D8';
-const TILE_BG = '#FDEBDA';
+const TILE_BG = '#E7F0EA';
 const SUB = '#64718C';
 
 function Row({ icon, label, sub, onPress, danger }: {
@@ -108,12 +108,12 @@ export default function SettingsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  root: { flex: 1, backgroundColor: '#EAF8EE' },
   backBtn: { width: 34, padding: 2 },
   title: { flex: 1, textAlign: 'center', fontSize: 24, fontWeight: '800', color: colors.ink },
   card: {
     backgroundColor: CARD_BG, borderRadius: 20, borderWidth: 1, borderColor: CARD_LINE, overflow: 'hidden',
-    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   profileCard: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 16, paddingVertical: 16 },
   profileName: { fontSize: 20, fontWeight: '800', color: colors.ink },
