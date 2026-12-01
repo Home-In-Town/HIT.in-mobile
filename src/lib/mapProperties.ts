@@ -29,6 +29,9 @@ export interface MapProperty {
   lat: number;
   lng: number;
   slug?: string;
+  /** Raw type fields, so a map card can classify plot vs flat (PlotCardImage) the same way the rest of the app does. */
+  propertyType?: string;
+  projectType?: string;
   cta?: { whatsappNumber?: string; callNumber?: string; buttonText?: string };
   bhkOptions?: string[];
   projectStatus?: string;
@@ -201,6 +204,8 @@ function mapProject(raw: RawProject): MapProperty | null {
     lat,
     lng,
     slug: raw.slug,
+    propertyType: raw.propertyType,
+    projectType: raw.projectType,
     cta: raw.cta,
     // A plot has no BHK / carpet / floors. Previous behaviour: stale values on a plot
     // (bhkOptions [3BHK], carpet '850 sqft') flowed to the map card and sheet.

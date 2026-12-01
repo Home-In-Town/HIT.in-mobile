@@ -75,7 +75,7 @@ type Props = {
   fullImage?: boolean;
 };
 
-function fillFor(p: PlotMapPlot): { fill: string; stroke: string; opacity: number } {
+export function fillFor(p: PlotMapPlot): { fill: string; stroke: string; opacity: number } {
   if (p.kind !== 'plot') {
     return p.kind === 'road'
       ? { fill: colors.muted, stroke: colors.muted, opacity: 0.1 }
@@ -108,7 +108,7 @@ function bboxPx(p: PlotMapPlot, cw: number, ch: number): { w: number; h: number 
 // Paints the canvas background over every image pixel that is not near a shape.
 // Previous behaviour: only the rectangle crop existed, and on a sheet whose plots and
 // table overlap in y the top rows of the S.No table stayed visible inside it.
-const DrawingMask = memo(function DrawingMask({ plots, cw, ch, scale }: { plots: PlotMapPlot[]; cw: number; ch: number; scale: number }) {
+export const DrawingMask = memo(function DrawingMask({ plots, cw, ch, scale }: { plots: PlotMapPlot[]; cw: number; ch: number; scale: number }) {
   const shapes = useMemo(() => maskShapes(plots), [plots]);
   if (shapes.length === 0) return null;
   return (

@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapPropertiesApi, MapProperty } from '../lib/mapProperties';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
+import PlotCardImage from './plotmap/PlotCardImage';
 import GroupChatEmbedded from './GroupChatEmbedded';
 import { PageBackdrop, PhotoHeader } from './AuthDecor';
 import MapLayersSheet, { MapTapMode } from './MapLayersSheet';
@@ -529,13 +530,25 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
                     via.placeholder.com domain this used to point at no longer
                     resolves, so every image-less property fired a failing
                     request and still showed nothing. */}
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.cardImage} />
-                ) : (
-                  <View style={[styles.cardImage, styles.imgFallback]}>
-                    <Building2 size={22} color={colors.muted} />
-                  </View>
-                )}
+                {/* Plot / land: layout preview, tap opens the Plot Map. The card body stays
+                    inert (see above); only this image is a target. Flats keep the photo. */}
+                <PlotCardImage
+                  slug={item.slug}
+                  projectId={item.id}
+                  name={item.property_name}
+                  propertyType={item.propertyType}
+                  projectType={item.projectType}
+                  owner={item.ownerId ? { id: item.ownerId } : null}
+                  boxStyle={styles.cardImage}
+                >
+                  {item.image ? (
+                    <Image source={{ uri: item.image }} style={StyleSheet.absoluteFill} />
+                  ) : (
+                    <View style={[StyleSheet.absoluteFill, styles.imgFallback]}>
+                      <Building2 size={22} color={colors.muted} />
+                    </View>
+                  )}
+                </PlotCardImage>
                 <View style={styles.cardInfo}>
                   <Text style={styles.cardName} numberOfLines={1}>{item.property_name}</Text>
                   <Text style={styles.cardLocation} numberOfLines={1}>📍 {item.property_location}</Text>

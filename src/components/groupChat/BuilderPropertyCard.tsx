@@ -8,6 +8,7 @@ import { fmtPrice } from '../../lib/groupChat/formatting';
 import { isPlotData, plotCountLabel, plotSizeLabel } from '../../lib/plotSummary';
 import { isPlotLike, unitCountsForCard } from '../../lib/plotBookingStatus';
 import PlotBookingStatusRow from '../plotmap/PlotBookingStatusRow';
+import PlotCardImage from '../plotmap/PlotCardImage';
 
 // ── Builder property card ──
 // Shown as a horizontal strip inside a company group: the properties that
@@ -52,13 +53,26 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
         accessibilityRole="button"
         accessibilityLabel={`${project.name}. View details`}
       >
-        {project.coverImage ? (
-          <Image source={{ uri: project.coverImage }} style={bp.cover} resizeMode="cover" />
-        ) : (
-          <View style={[bp.cover, bp.coverFallback]}>
-            <Building2 size={18} color={colors.greenText} />
-          </View>
-        )}
+        {/* Plot / land with a published layout shows the layout preview here and
+            tapping it opens the Plot Map; flats keep the cover photo. Previously
+            every card showed the cover, which for a plot is often the raw layout
+            sheet or a house photo. */}
+        <PlotCardImage
+          slug={project.slug}
+          projectId={project.id}
+          name={project.name}
+          propertyType={project.propertyType}
+          projectType={project.projectType}
+          boxStyle={bp.cover}
+        >
+          {project.coverImage ? (
+            <Image source={{ uri: project.coverImage }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : (
+            <View style={[StyleSheet.absoluteFill, bp.coverFallback]}>
+              <Building2 size={18} color={colors.greenText} />
+            </View>
+          )}
+        </PlotCardImage>
 
         <View style={bp.body}>
           <Text style={bp.name} numberOfLines={1}>{project.name}</Text>

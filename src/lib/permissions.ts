@@ -39,7 +39,7 @@ type Role = 'admin' | 'builder' | 'captain' | 'agent' | 'employee' | 'user' | 'u
 const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
   admin: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain']),
   builder: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload']),
-  captain: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'listing.create', 'lead.upload', 'project.assignAgent']),
+  captain: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent']),
   agent: new Set<Capability>([...VIEW_CAPS, 'nav.projects', 'plotmap.request', 'lead.upload']),
   employee: new Set<Capability>([...VIEW_CAPS]),
   user: new Set<Capability>([...VIEW_CAPS]),

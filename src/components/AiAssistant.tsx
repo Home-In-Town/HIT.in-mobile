@@ -1958,6 +1958,10 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
         title={m.projectName || 'Project'}
         location={where || undefined}
         imageHeight={170}
+        plotImage={m.slug ? {
+          slug: m.slug, projectId: m.projectId, name: m.projectName,
+          propertyType: m.propertyType, projectType: m.projectType,
+        } : undefined}
         style={{ marginBottom: 12 }}
         onPress={() => onJoinGroup?.(m.projectId)}
         footer={

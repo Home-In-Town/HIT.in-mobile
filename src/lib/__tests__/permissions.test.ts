@@ -1,4 +1,4 @@
-﻿import { can, POLICY, projectCtx, type Capability } from '../permissions';
+import { can, POLICY, projectCtx, type Capability } from '../permissions';
 import { ROLE_ORDER } from '../adminUsers';
 
 const ALL: Capability[] = [
@@ -11,7 +11,7 @@ const ALL: Capability[] = [
 const TABLE: Record<string, Capability[]> = {
   admin: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.decide', 'layout.edit', 'project.edit', 'project.analytics', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain'],
   builder: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload'],
-  captain: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'listing.create', 'lead.upload', 'project.assignAgent'],
+  captain: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent'],
   agent: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'lead.upload'],
   employee: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
   user: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
@@ -38,8 +38,17 @@ describe('can(): role x capability', () => {
     expect(ALL.filter((c) => can({ role: 'wizard' }, c)).sort()).toEqual([...TABLE.unassigned].sort());
     expect(can({ role: ' Admin ' }, 'project.create')).toBe(true);
   });
-  it('policy switches are on in v1', () => {
-    expect(POLICY.marketplaceForAll).toBe(true);
+  it('captain can create a project (canCreateProject); agent, employee, user, unassigned still cannot', () => {
+    expect(can({ role: 'captain' }, 'project.create')).toBe(true);
+    for (const role of ['agent', 'employee', 'user', 'unassigned']) {
+      expect(can({ role }, 'project.create')).toBe(false);
+    }
+  });
+  it('captain edits only own / co-captain projects', () => {
+    expect(can({ id: 'c1', role: 'captain' }, 'project.edit', { ownerSide: true })).toBe(true);
+    expect(can({ id: 'c1', role: 'captain' }, 'project.edit', { ownerSide: false })).toBe(false);
+  });
+  it('policy switches are on in v1', () => {    expect(POLICY.marketplaceForAll).toBe(true);
     expect(POLICY.requestForAll).toBe(true);
   });
 });

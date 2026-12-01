@@ -191,6 +191,11 @@ export function PropertyCard({ project: p, onPress, actions, tag, footerNote, on
       pricePerSqft={perSqft || undefined}
       status={statusLabel || undefined}
       listingLabel={rent ? 'For Rent' : 'For Sale'}
+      plotImage={{
+        slug: p.slug, projectId: p.id, name: p.name,
+        propertyType: p.propertyType, projectType: p.type,
+        owner: p.owner, coCaptains: p.coCaptains, assignedAgent: p.assignedAgent,
+      }}
       chips={[beds, area, typeLabel]}
       title={p.name}
       location={place || 'Location on request'}
