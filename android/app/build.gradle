@@ -91,8 +91,8 @@ android {
         applicationId 'in.homeintown.mobile'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 28
-        versionName "1.0.26"
+        versionCode 29
+        versionName "1.0.27"
         // D6: ship ARM only. reactNativeArchitectures (gradle.properties) filters
         // just the CMake-built libs, so the APK still carried x86/x86_64 folders
         // with the prebuilt .so but WITHOUT libexpo-modules-core/librnscreens:
@@ -100,6 +100,18 @@ android {
         // folders, so x86 now gets a clean INSTALL_FAILED_NO_MATCHING_ABIS instead.
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a"
+        }
+        // Google Play requires all apps targeting Android 15+ (targetSdk 36) to ship
+        // native libraries aligned to 16 KB pages. NDK r28+ does this by default; we
+        // are on NDK r27 (27.1.12297006), so we must pass ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
+        // as a CMake argument. This sets the -Wl,-z,max-page-size=16384 and
+        // -Wl,-z,common-page-size=16384 linker flags for every CMake target compiled
+        // during this build (react-native-screens, expo-modules-core, etc.).
+        // Previously missing — caused Play Store 16 KB page size warning on vc28.
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+            }
         }
     }
     signingConfigs {
