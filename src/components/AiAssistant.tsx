@@ -2044,10 +2044,40 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
   const hasMatches = matches.length > 0 || inventory.length > 0;
   const totalCount = matches.length + inventory.length;
 
+  // Backend PR #69 adds direction/matchCount/inventoryMatchCount to
+  // template.options so we can branch the heading and card label correctly.
+  // Falls back to computed lengths for older messages that pre-date the backend
+  // change.
+  const direction: string = msg.template?.options?.direction || '';
+  const matchCount: number = msg.template?.options?.matchCount ?? matches.length;
+  const inventoryMatchCount: number = msg.template?.options?.inventoryMatchCount ?? inventory.length;
+
   // Long match lists buried the conversation, so only the strongest few show
   // until the user asks for the rest.
   const [showAllMatches, setShowAllMatches] = useState(false);
   const shownMatches = showAllMatches ? matches : matches.slice(0, MATCH_PREVIEW_COUNT);
+
+  // Previous behaviour: headTitle was always `${totalCount} Matches Found`, which
+  // is wrong for a sell/rent post — the seller wants buyer leads, not other
+  // projects to buy. Now we branch on direction so the label describes what was
+  // actually found.
+  const headTitle = (() => {
+    if (!hasMatches) return 'Koi match nahi mila abhi — nayi leads aane par notify karenge';
+    if (direction === 'sell' || direction === 'rent') {
+      if (inventoryMatchCount > 0) return `Khareedne wale mile — ${inventoryMatchCount} buyer ${inventoryMatchCount === 1 ? 'lead' : 'leads'}`;
+      return 'Koi match nahi mila abhi — nayi leads aane par notify karenge';
+    }
+    // buy direction: project matches
+    return `${totalCount} ${totalCount === 1 ? 'Match' : 'Matches'} Found`;
+  })();
+
+  const headSub = (() => {
+    if (direction === 'sell' || direction === 'rent') {
+      return hasMatches ? 'Buyer leads from matching posts' : '';
+    }
+    return hasMatches ? 'Lead → Inventory auto-match' : (msg.content || '');
+  })();
+
   return (
     <View style={[mb.row, mb.rowThem]}>
       <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
@@ -2060,10 +2090,10 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={rs.headTitle} numberOfLines={1}>
-              {hasMatches ? `${totalCount} ${totalCount === 1 ? 'Match' : 'Matches'} Found` : 'No matches yet'}
+              {headTitle}
             </Text>
             <Text style={rs.headSub} numberOfLines={1}>
-              {hasMatches ? 'Lead → Inventory auto-match' : msg.content}
+              {headSub}
             </Text>
           </View>
           {hasMatches && (
@@ -2092,11 +2122,14 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
           </View>
         )}
 
-        {/* Properties posted by other users through the Sell flow. Labelled so it
-            is obvious these are member listings rather than builder projects. */}
+        {/* Sell direction: these are buyer leads (people wanting to buy), not
+            other properties for sale. Buy direction: member-posted sell listings.
+            The label and card body differ so the broker always knows which is which. */}
         {inventory.length > 0 && (
           <Text style={rs.sectionLabel}>
-            Also posted by members ({inventory.length})
+            {(direction === 'sell' || direction === 'rent')
+              ? `Khareedne wale — ${inventory.length} buyer ${inventory.length === 1 ? 'lead' : 'leads'}`
+              : `Also posted by members (${inventory.length})`}
           </Text>
         )}
         {inventory.map((m) => (
@@ -2123,17 +2156,28 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
                   ].filter(Boolean).join('  ')}
                 </Text>
               </View>
-              <ScoreRing score={m.score} />
+              {(direction === 'sell' || direction === 'rent') ? (
+                // Sell/rent: this card is a buyer lead — no group room exists, so
+                // there is no destination for a Join Group or View Details button.
+                // A badge makes it clear this person wants to buy.
+                <View style={rs.buyerBadge}>
+                  <Text style={rs.buyerBadgeText}>Buyer Lead</Text>
+                </View>
+              ) : (
+                <ScoreRing score={m.score} />
+              )}
             </View>
 
-            {/* Member listings live as leads, not projects, so details come from
-                the card itself rather than a project page. */}
-            <View style={rs.actionRow}>
-              <Pressable onPress={() => onViewInventoryMatch?.(m)} style={[rs.actionBtn, rs.actionBtnGhost]}>
-                <Eye size={13} color={colors.brand} />
-                <Text style={[rs.actionText, { color: colors.brand }]}>View Details</Text>
-              </Pressable>
-            </View>
+            {/* Buy direction: member sell-listings have a project page to open.
+                Sell/rent direction: raw buyer leads have no destination — badge only. */}
+            {(direction !== 'sell' && direction !== 'rent') && (
+              <View style={rs.actionRow}>
+                <Pressable onPress={() => onViewInventoryMatch?.(m)} style={[rs.actionBtn, rs.actionBtnGhost]}>
+                  <Eye size={13} color={colors.brand} />
+                  <Text style={[rs.actionText, { color: colors.brand }]}>View Details</Text>
+                </Pressable>
+              </View>
+            )}
           </View>
         ))}
       </View>
@@ -2333,6 +2377,11 @@ const rs = StyleSheet.create({
   actionBtnSecondary: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CFE0D6', shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   actionBtnWhatsapp: { backgroundColor: '#25D366' },
   actionText: { fontSize: 11.5, fontWeight: '800' },
+  // Buyer-lead badge (sell/rent direction inventory cards). Replaces the
+  // ScoreRing + View Details button — there is no group room for a raw lead,
+  // so a pressable with no destination would have been dead UI.
+  buyerBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: colors.greenBorder },
+  buyerBadgeText: { fontSize: 10, fontWeight: '800', color: colors.greenText },
 });
 
 const ab = StyleSheet.create({
