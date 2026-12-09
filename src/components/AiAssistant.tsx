@@ -2132,54 +2132,80 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
               : `Also posted by members (${inventory.length})`}
           </Text>
         )}
-        {inventory.map((m) => (
-          <View key={m.leadId} style={[rs.cardCol, rs.cardColLead]}>
-            <View style={rs.cardTop}>
-              <View style={[rs.icon, { backgroundColor: '#F0FDF4' }]}>
-                <UsersIcon size={20} color={colors.greenText} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={rs.name} numberOfLines={1}>{m.projectName || 'Property'}</Text>
-                <Text style={rs.loc} numberOfLines={1}>
-                  📍 {[m.location, m.city].filter(Boolean).join(', ') || '—'}
-                </Text>
-                <Text style={rs.loc} numberOfLines={1}>
-                  {[
-                    m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
-                    // Previous behaviour: `m.area ? `${m.area} ${m.areaUnit || 'sqft'}``
-                    // printed "undefined sqft" whenever m.area was the *string*
-                    // "undefined" (a stringified-undefined snapshot) — the truthiness
-                    // guard passed on that non-empty string. cleanAreaText treats those
-                    // placeholder strings as empty, so the whole 📐 segment is dropped.
-                    (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
-                    m.builderName ? `👤 ${m.builderName}` : '',
-                  ].filter(Boolean).join('  ')}
-                </Text>
-              </View>
-              {(direction === 'sell' || direction === 'rent') ? (
-                // Sell/rent: this card is a buyer lead — no group room exists, so
-                // there is no destination for a Join Group or View Details button.
-                // A badge makes it clear this person wants to buy.
-                <View style={rs.buyerBadge}>
-                  <Text style={rs.buyerBadgeText}>Buyer Lead</Text>
+        {inventory.map((m) => {
+          // Sell/rent direction: these cards are buyer leads (people who want to buy).
+          // Show lead name big, requirement compact, contact below.
+          // Previously showed property type as title (wrong — that's what the SELLER has,
+          // not meaningful for identifying the buyer lead).
+          const isBuyerCard = direction === 'sell' || direction === 'rent';
+          const reqParts = [
+            m.projectName || '',
+            m.location ? `📍 ${[m.location, m.city].filter(Boolean).join(', ')}` : '',
+            m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
+            (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
+          ].filter(Boolean);
+
+          return (
+            <View key={m.leadId} style={[rs.cardCol, isBuyerCard ? rs.buyerLeadCard : rs.cardColLead]}>
+              {isBuyerCard ? (
+                // Compact buyer lead card: name big, requirement + contact below
+                <View style={rs.buyerLeadInner}>
+                  <View style={rs.buyerLeadTop}>
+                    <View style={[rs.buyerLeadAvatar]}>
+                      <UsersIcon size={16} color={colors.greenText} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      {/* Lead name — primary identifier */}
+                      <Text style={rs.buyerLeadName} numberOfLines={1}>
+                        {m.builderName || 'Buyer'}
+                      </Text>
+                      {/* Requirement summary */}
+                      {reqParts.length > 0 && (
+                        <Text style={rs.buyerLeadReq} numberOfLines={2}>
+                          {reqParts.join('  ·  ')}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={rs.buyerBadge}>
+                      <Text style={rs.buyerBadgeText}>Buyer</Text>
+                    </View>
+                  </View>
                 </View>
               ) : (
-                <ScoreRing score={m.score} />
+                // Buy direction: same as before — seller's inventory listing
+                <View style={rs.cardTop}>
+                  <View style={[rs.icon, { backgroundColor: '#F0FDF4' }]}>
+                    <UsersIcon size={20} color={colors.greenText} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={rs.name} numberOfLines={1}>{m.projectName || 'Property'}</Text>
+                    <Text style={rs.loc} numberOfLines={1}>
+                      📍 {[m.location, m.city].filter(Boolean).join(', ') || '—'}
+                    </Text>
+                    <Text style={rs.loc} numberOfLines={1}>
+                      {[
+                        m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
+                        (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
+                        m.builderName ? `👤 ${m.builderName}` : '',
+                      ].filter(Boolean).join('  ')}
+                    </Text>
+                  </View>
+                  <ScoreRing score={m.score} />
+                </View>
+              )}
+
+              {/* Buy direction only: member sell-listings have a project page to open */}
+              {!isBuyerCard && (
+                <View style={rs.actionRow}>
+                  <Pressable onPress={() => onViewInventoryMatch?.(m)} style={[rs.actionBtn, rs.actionBtnGhost]}>
+                    <Eye size={13} color={colors.brand} />
+                    <Text style={[rs.actionText, { color: colors.brand }]}>View Details</Text>
+                  </Pressable>
+                </View>
               )}
             </View>
-
-            {/* Buy direction: member sell-listings have a project page to open.
-                Sell/rent direction: raw buyer leads have no destination — badge only. */}
-            {(direction !== 'sell' && direction !== 'rent') && (
-              <View style={rs.actionRow}>
-                <Pressable onPress={() => onViewInventoryMatch?.(m)} style={[rs.actionBtn, rs.actionBtnGhost]}>
-                  <Eye size={13} color={colors.brand} />
-                  <Text style={[rs.actionText, { color: colors.brand }]}>View Details</Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
@@ -2382,6 +2408,13 @@ const rs = StyleSheet.create({
   // so a pressable with no destination would have been dead UI.
   buyerBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: colors.greenBorder },
   buyerBadgeText: { fontSize: 10, fontWeight: '800', color: colors.greenText },
+  // Compact buyer lead card styles (sell/rent direction)
+  buyerLeadCard: { paddingVertical: 10, paddingHorizontal: 12 },
+  buyerLeadInner: { gap: 2 },
+  buyerLeadTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  buyerLeadAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F0FDF4', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  buyerLeadName: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  buyerLeadReq: { fontSize: 11, color: colors.muted2, marginTop: 2, lineHeight: 16 },
 });
 
 const ab = StyleSheet.create({
