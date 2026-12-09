@@ -2170,6 +2170,30 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
                       <Text style={rs.buyerBadgeText}>Buyer</Text>
                     </View>
                   </View>
+                  {/* Contact buttons: phone + WhatsApp — only when phone is available */}
+                  {!!(m as any).postedByPhone && (
+                    <View style={rs.buyerLeadActions}>
+                      <Pressable
+                        style={rs.buyerLeadBtn}
+                        onPress={() => {
+                          const ph = ((m as any).postedByPhone as string).replace(/\D/g, '');
+                          import('react-native').then(({ Linking }) => Linking.openURL(`tel:${ph}`));
+                        }}
+                      >
+                        <Text style={rs.buyerLeadBtnText}>📞 Call</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[rs.buyerLeadBtn, rs.buyerLeadBtnWa]}
+                        onPress={() => {
+                          const ph = ((m as any).postedByPhone as string).replace(/\D/g, '');
+                          const wa = ph.startsWith('91') ? ph : `91${ph}`;
+                          import('react-native').then(({ Linking }) => Linking.openURL(`https://wa.me/${wa}`));
+                        }}
+                      >
+                        <Text style={[rs.buyerLeadBtnText, { color: '#fff' }]}>💬 WhatsApp</Text>
+                      </Pressable>
+                    </View>
+                  )}
                 </View>
               ) : (
                 // Buy direction: same as before — seller's inventory listing
@@ -2415,6 +2439,10 @@ const rs = StyleSheet.create({
   buyerLeadAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F0FDF4', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   buyerLeadName: { fontSize: 14, fontWeight: '800', color: colors.ink },
   buyerLeadReq: { fontSize: 11, color: colors.muted2, marginTop: 2, lineHeight: 16 },
+  buyerLeadActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  buyerLeadBtn: { flex: 1, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: colors.greenBorder, backgroundColor: '#F0FDF4', alignItems: 'center' },
+  buyerLeadBtnWa: { backgroundColor: '#25D366', borderColor: '#25D366' },
+  buyerLeadBtnText: { fontSize: 12, fontWeight: '700', color: colors.greenText },
 });
 
 const ab = StyleSheet.create({
