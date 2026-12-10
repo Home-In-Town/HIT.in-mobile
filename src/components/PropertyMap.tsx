@@ -182,21 +182,25 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
     catch { /* the map still works from the default region */ }
   };
 
-  // B1 (review follow-up): PropertyMap is now always mounted (display:none) on
-  // every tab, so the mount effect fired at app start while the user was on
-  // Lead Match — the OS location-permission dialog popped over that tab plus an
-  // unconditional properties fetch, none of which the user had asked for.
-  // Before the always-mount change this component mounted only when the
-  // Project tab was actually opened. Gate both on the first time `active`
-  // turns true; requestLocation itself is only for the My Location FAB and
-  // handleMyLocation already asks contextually via getCurrentPositionAsync,
-  // so permission is pre-warmed the first time the map is genuinely seen.
-  const activatedRef = useRef(false);
+  // B1 (review follow-up, revised): the always-mount change means this
+  // component never remounts, so a mount-time fetch can't refresh the list
+  // either. Fetch on EVERY activation of the tab so projects created/published
+  // after the session's first map open still appear; mapPropertiesApi.getAll
+  // sits on the shared 60s fetchPublicProjectsRaw cache, so re-entry within a
+  // minute is served from cache and the "don't refetch on every tab switch"
+  // goal still holds at the cache layer. The location-permission prompt stays
+  // first-activation-only so the dialog doesn't reappear on every tab switch.
+  // (The earlier activatedRef latch ran fetchProperties exactly once per
+  // session — new projects never appeared and View Project on them silently
+  // did nothing; that was the review blocker.)
+  const permissionAskedRef = useRef(false);
   useEffect(() => {
-    if (!active || activatedRef.current) return;
-    activatedRef.current = true;
+    if (!active) return;
     fetchProperties();
-    requestLocation();
+    if (!permissionAskedRef.current) {
+      permissionAskedRef.current = true;
+      requestLocation();
+    }
   }, [active, fetchProperties]);
 
   // Derived, not state. The previous version filtered into state and then read
@@ -266,14 +270,30 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
   // active category/search filter can still be centred; the marker/carousel
   // highlight only applies when the target is in the filtered set.
   const lastFocusedRef = useRef<string | null>(null);
+  // B1: at most one force refresh per focusProjectId, so a target that stays
+  // absent (draft / unresolvable coords) can't cause a fetch loop.
+  const focusFetchDoneRef = useRef<string | null>(null);
   useEffect(() => {
     // The host clears focusProjectId before setting it again; forget the last one
-    // then, so pressing View Property on the same property twice re-focuses.
-    if (!focusProjectId) { lastFocusedRef.current = null; return; }
-    if (properties.length === 0) return;
+    // then, so pressing View Project on the same property twice re-focuses.
+    if (!focusProjectId) { lastFocusedRef.current = null; focusFetchDoneRef.current = null; return; }
     if (lastFocusedRef.current === focusProjectId) return;
     const target = properties.find((p) => p.id === focusProjectId);
-    if (!target) return;
+    if (!target) {
+      // B1: the target may be a project published after the list was fetched
+      // (the 60s shared cache can serve a stale list). One forced refresh
+      // bypasses the cache; if the target appears, this effect re-runs on the
+      // new properties and focuses. If it's still absent it's a draft (or has
+      // no resolvable coords) and fetchProperties' fit-all already framed the
+      // map, matching the pre-B1 behaviour for absent targets. The old code
+      // just returned, so View Project on a newly published project did
+      // nothing for the whole session.
+      if (focusFetchDoneRef.current !== focusProjectId) {
+        focusFetchDoneRef.current = focusProjectId;
+        fetchProperties(true);
+      }
+      return;
+    }
     lastFocusedRef.current = focusProjectId;
     // Delay past fitMapToProperties' own 500ms setTimeout so this focus wins on
     // first open instead of being overwritten by the fit-all.
