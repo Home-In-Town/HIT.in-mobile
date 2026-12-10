@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, Pressable, StyleSheet, BackHandler, Modal, TextInput, Animated, Easing, Keyboard,
+  View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -199,10 +199,23 @@ export default function HomeDashboard() {
   };
 
   // Android back on any tab other than Lead Match returns to Lead Match (the
-  // landing tab) instead of leaving the app.
+  // landing tab) instead of leaving the app. On Lead Match itself, the
+  // handler used to be missing, so back exited the app with no warning;
+  // now it asks first. (User-facing text is Hinglish by design.)
   useEffect(() => {
-    if (tab === 'leadmatch') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tab === 'leadmatch') {
+        Alert.alert(
+          'App Band Karo?',
+          'Kya aap app band karna chahte hain?',
+          [
+            { text: 'Nahi', style: 'cancel' },
+            { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
+          ],
+          { cancelable: true }
+        );
+        return true; // prevent the default (immediate) exit
+      }
       setTab('leadmatch');
       return true;
     });
