@@ -58,7 +58,7 @@ const CATEGORY_TABS = [
   { name: 'Rent', icon: '💰' },
 ];
 
-export default function PropertyMap({ isAdmin = false, focusProjectId = null }: { isAdmin?: boolean; focusProjectId?: string | null }) {
+export default function PropertyMap({ isAdmin = false, focusProjectId = null, active = false }: { isAdmin?: boolean; focusProjectId?: string | null; active?: boolean }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const myId = user?.id ? String(user.id) : '';
@@ -182,7 +182,22 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
     catch { /* the map still works from the default region */ }
   };
 
-  useEffect(() => { fetchProperties(); requestLocation(); }, [fetchProperties]);
+  // B1 (review follow-up): PropertyMap is now always mounted (display:none) on
+  // every tab, so the mount effect fired at app start while the user was on
+  // Lead Match — the OS location-permission dialog popped over that tab plus an
+  // unconditional properties fetch, none of which the user had asked for.
+  // Before the always-mount change this component mounted only when the
+  // Project tab was actually opened. Gate both on the first time `active`
+  // turns true; requestLocation itself is only for the My Location FAB and
+  // handleMyLocation already asks contextually via getCurrentPositionAsync,
+  // so permission is pre-warmed the first time the map is genuinely seen.
+  const activatedRef = useRef(false);
+  useEffect(() => {
+    if (!active || activatedRef.current) return;
+    activatedRef.current = true;
+    fetchProperties();
+    requestLocation();
+  }, [active, fetchProperties]);
 
   // Derived, not state. The previous version filtered into state and then read
   // that state back in the same tick, which is why searching animated the map to

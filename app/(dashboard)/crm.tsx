@@ -448,7 +448,7 @@ export default function HomeDashboard() {
 
       {/* ── Project tab: full Google-map property view ── */}
       <View style={{ flex: 1, display: tab === 'marketplace' ? 'flex' : 'none' }}>
-        <PropertyMap isAdmin={user?.role === 'admin'} focusProjectId={focusProjectId} />
+        <PropertyMap isAdmin={user?.role === 'admin'} focusProjectId={focusProjectId} active={tab === 'marketplace'} />
       </View>
 
       {/* ── Lead Match tab: the AI Lead Matching assistant chat, no sub-row. ── */}
