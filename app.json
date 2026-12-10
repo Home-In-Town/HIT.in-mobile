@@ -3,7 +3,7 @@
     "name": "HomeInTown",
     "slug": "homeintownin-xkxchtmbzm9cwzubt-p77",
     "owner": "homeintown.in",
-    "version": "1.0.28",
+    "version": "1.0.29",
     "orientation": "portrait",
     "scheme": "hitmobile",
     "userInterfaceStyle": "light",
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "in.homeintown.mobile",
-      "versionCode": 30,
+      "versionCode": 31,
       "permissions": [
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",
