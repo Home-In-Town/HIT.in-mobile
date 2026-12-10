@@ -228,7 +228,12 @@ export default function HomeDashboard() {
   // the floating nav).
   const [groupRoomOpen, setGroupRoomOpen] = useState(false);
   // Floating header: measured height -> space the content leaves above it.
-  const [headerH, setHeaderH] = useState(58);
+  // BUG-10: the initial value used to be a hardcoded 58, so the first render's
+  // floatTop was wrong (too tall or too short) until onLayout fired. It starts
+  // at 0 now and the tab content below stays opacity 0 until the real height
+  // lands (see the wrapper on the Animated.View), so the user never sees the
+  // mis-measured frame.
+  const [headerH, setHeaderH] = useState(0);
   const floatTop = insets.top + 6 + headerH + 8;
   // Lead Match / My Group / CRM scroll behind the header (their lists add
   // floatTop as top padding); other tabs simply start below it.
@@ -427,20 +432,24 @@ export default function HomeDashboard() {
           floating pill. List tabs scroll behind it instead (see FLOAT_NAV_SPACE). */}
       <FloatTopContext.Provider value={usesFloatTop ? floatTop : 0}>
       <FloatBottomContext.Provider value={floatBottom}>
+      {/* BUG-10: invisible during the first layout pass (headerH 0), visible
+          the moment the header's real height is measured — the wrong-floatTop
+          first frame is never painted. */}
+      <View style={{ flex: 1, opacity: headerH === 0 ? 0 : 1 }}>
       <Animated.View style={{ flex: 1, opacity: tabFade, transform: [{ translateX: tabX }], paddingTop: usesFloatTop ? 0 : floatTop, paddingBottom: contentPad }}>
-      {/* ── CRM tab ── */}
-      {tab === 'crm' && (
-        <View style={{ flex: 1 }}>
-          <CrmLeadsScreen embedded searchVisible={crmSearch} addLeadSignal={crmAddSignal} learnSignal={crmLearnSignal} onModeChange={setCrmMode} />
-        </View>
-      )}
+      {/* ── CRM tab ──
+          BUG-06: every tab used to be conditionally rendered (`{tab === 'x' &&
+          ...}`), so a switch unmounted and remounted the screen and it refetched
+          everything. All data-bearing tabs stay mounted now and are hidden with
+          display: 'none' instead. */}
+      <View style={{ flex: 1, display: tab === 'crm' ? 'flex' : 'none' }}>
+        <CrmLeadsScreen embedded searchVisible={crmSearch} addLeadSignal={crmAddSignal} learnSignal={crmLearnSignal} onModeChange={setCrmMode} />
+      </View>
 
       {/* ── Project tab: full Google-map property view ── */}
-      {tab === 'marketplace' && (
-        <View style={{ flex: 1 }}>
-          <PropertyMap isAdmin={user?.role === 'admin'} focusProjectId={focusProjectId} />
-        </View>
-      )}
+      <View style={{ flex: 1, display: tab === 'marketplace' ? 'flex' : 'none' }}>
+        <PropertyMap isAdmin={user?.role === 'admin'} focusProjectId={focusProjectId} />
+      </View>
 
       {/* ── Lead Match tab: the AI Lead Matching assistant chat, no sub-row. ── */}
       {/* Ask AI opens the existing HIT AI Assistant chat directly (its own
@@ -470,40 +479,37 @@ export default function HomeDashboard() {
           AI Lead Matching room (buyer requirements via Buy/Sell/Rent starters,
           auto property matching, match results) with My Post / Matching. Same
           component and backend APIs as before; nothing duplicated. ── */}
-      {tab === 'leadmatch' && (
-        <View style={{ flex: 1 }}>
-          <LeadMatchingHub
-            key="hub-leadmatch"
-            embedded
-            view="leadmatch"
-            onChatActiveChange={setChatActive}
-            resetSignal={leadMatchReset}
-            feedQuery={lmQuery}
-            onHostActions={handleLmActions}
-            onMatchCount={handleLmMatchCount}
-            onAskAI={openAskAI}
-            onViewPropertyMap={viewPropertyOnMap}
-          />
-        </View>
-      )}
+      <View style={{ flex: 1, display: tab === 'leadmatch' ? 'flex' : 'none' }}>
+        <LeadMatchingHub
+          key="hub-leadmatch"
+          embedded
+          view="leadmatch"
+          onChatActiveChange={setChatActive}
+          resetSignal={leadMatchReset}
+          feedQuery={lmQuery}
+          onHostActions={handleLmActions}
+          onMatchCount={handleLmMatchCount}
+          onAskAI={openAskAI}
+          onViewPropertyMap={viewPropertyOnMap}
+        />
+      </View>
 
       {/* ── My Group tab: the same hub opened on its Groups pane, with the
           Chats / My Post / Matching action pills in the sub-row. ── */}
-      {tab === 'mygroup' && (
-        <View style={{ flex: 1 }}>
-          <LeadMatchingHub
-            key="hub-mygroup"
-            embedded
-            view="mygroup"
-            groupSearchOpen={groupSearchOpen}
-            onGroupRoomOpenChange={setGroupRoomOpen}
-            onChatActiveChange={setChatActive}
-            onViewPropertyMap={viewPropertyOnMap}
-          />
-        </View>
-      )}
+      <View style={{ flex: 1, display: tab === 'mygroup' ? 'flex' : 'none' }}>
+        <LeadMatchingHub
+          key="hub-mygroup"
+          embedded
+          view="mygroup"
+          groupSearchOpen={groupSearchOpen}
+          onGroupRoomOpenChange={setGroupRoomOpen}
+          onChatActiveChange={setChatActive}
+          onViewPropertyMap={viewPropertyOnMap}
+        />
+      </View>
 
       </Animated.View>
+      </View>
       </FloatBottomContext.Provider>
       </FloatTopContext.Provider>
 

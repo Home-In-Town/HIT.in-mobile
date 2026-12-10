@@ -294,7 +294,10 @@ export default function AiAssistant({
   const [redoStack, setRedoStack] = useState<Snap[]>([]);
 
   const snapshot = useCallback(() => {
-    setUndoStack(prev => [...prev, { messages, flowState }]);
+    // BUG-13: the stack used to grow without bound; a long conversation
+    // snapshots the whole transcript on every action, so memory ballooned.
+    // Cap at 20: keep the newest 19 and make this the 20th (oldest is dropped).
+    setUndoStack(prev => [...prev.slice(-19), { messages, flowState }]);
     setRedoStack([]); // any new action invalidates the redo history
   }, [messages, flowState]);
 
@@ -302,7 +305,7 @@ export default function AiAssistant({
     setUndoStack(prev => {
       if (prev.length === 0) { toast.show('Kuch undo karne ko nahi hai', 'info'); return prev; }
       const last = prev[prev.length - 1];
-      setRedoStack(r => [...r, { messages, flowState }]);
+      setRedoStack(r => [...r.slice(-19), { messages, flowState }]);
       setMessages(last.messages);
       setFlowState(last.flowState);
       return prev.slice(0, -1);
@@ -313,7 +316,7 @@ export default function AiAssistant({
     setRedoStack(prev => {
       if (prev.length === 0) { toast.show('Kuch redo karne ko nahi hai', 'info'); return prev; }
       const next = prev[prev.length - 1];
-      setUndoStack(u => [...u, { messages, flowState }]);
+      setUndoStack(u => [...u.slice(-19), { messages, flowState }]);
       setMessages(next.messages);
       setFlowState(next.flowState);
       return prev.slice(0, -1);

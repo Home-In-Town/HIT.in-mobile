@@ -315,6 +315,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
   const [myRooms, setMyRooms] = useState<GroupRoom[]>([]);
   const [discoverRooms, setDiscoverRooms] = useState<GroupRoom[]>([]);
+  // BUG-04: loadRooms' catch used to swallow the error, so a failed fetch looked
+  // exactly like "no groups" — an empty list with no explanation and no way
+  // forward. This message (Hinglish, like the rest of the app) is what the retry
+  // button below clears.
+  const [roomsError, setRoomsError] = useState<string | null>(null);
   const [activeRoom, setActiveRoom] = useState<GroupRoom | null>(null);
   // The room AI Assist belongs to, captured when the autoOpenUniversal effect
   // resolves it. This exists because `aiAllowed` used to be decided by the
@@ -428,6 +433,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // called a bare setTimeout in four inline handlers with no stored handle, so it
   // could neither be cleared on unmount nor coalesced between rapid touches.
   const resumeTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // BUG-23: unmount cleanup for both strip timers. The auto-scroll effect's own
+  // return only runs when THAT effect re-runs or unmounts, which is not
+  // guaranteed to cover every teardown path of this (huge) component; a
+  // standalone mount/unmount effect makes the guarantee unconditional.
+  useEffect(() => () => {
+    if (autoScrollTimer.current) clearTimeout(autoScrollTimer.current);
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+  }, []);
   const [loadingBuilderProjects, setLoadingBuilderProjects] = useState(false);
   // Share sheet. ShareModal needs a real `Project` (it reads id / name / slug /
   // brochureUrl and mints a tracked token), but a builder card only carries the
@@ -717,12 +731,23 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const loadRooms = useCallback(async (query?: string) => {
     const seq = ++roomsSeqRef.current;
     try {
+      // A successful (re)load clears any earlier error, so the empty state
+      // goes back to its honest "no groups" copy.
+      setRoomsError(null);
       const q = query !== undefined ? query : search;
       const data = await groupChatApi.getRooms(q ? { search: q } : undefined);
       if (seq !== roomsSeqRef.current) return; // a newer request already answered
       setMyRooms(data.myRooms);
       setDiscoverRooms(data.discoverRooms);
-    } catch { /* silent */ }
+    } catch (e: any) {
+      // BUG-04: previously `catch { /* silent */ }` — the user saw an empty list
+      // indistinguishable from "no groups yet". Surface the failure instead.
+      if (seq === roomsSeqRef.current) {
+        setRoomsError(e?.message || 'Groups load nahi ho paye');
+        setMyRooms([]);
+        setDiscoverRooms([]);
+      }
+    }
     finally { if (seq === roomsSeqRef.current) setLoading(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
@@ -736,6 +761,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
+
+  // BUG-04's retry: the "Dobara try karein" button in the error state. Loading
+  // goes true first so the spinner shows during the round-trip (loadRooms only
+  // clears it in its finally).
+  const retryLoadRooms = useCallback(() => {
+    setRoomsError(null);
+    setLoading(true);
+    loadRooms(search);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, loadRooms]);
 
   // Owner → published-project-count map, for the Property Groups chip only.
   //
@@ -3980,7 +4015,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             sits on top; otherwise it is the list's header and scrolls away. */}
         {(loading || nothingToShow) && <View style={{ paddingTop: showSearch ? 0 : floatTop }}>{groupFilterRow}</View>}
         {loading ? <ActivityIndicator color={GL.green} style={{ marginTop: 40 }} /> : (
-          nothingToShow ? (
+          roomsError ? (
+            <View style={s.empty}>
+              <Users size={28} color={colors.muted} />
+              <Text style={s.emptyText}>Groups load nahi hue</Text>
+              <Text style={s.emptyHint}>{roomsError}. Network check karke dobara try karein.</Text>
+              <Pressable onPress={retryLoadRooms} style={s.joinBtn}>
+                <Text style={s.joinBtnText}>Dobara try karein</Text>
+              </Pressable>
+            </View>
+          ) : nothingToShow ? (
             <View style={s.empty}>
               <Users size={28} color={colors.muted} />
               <Text style={s.emptyText}>{emptyLabel}</Text>

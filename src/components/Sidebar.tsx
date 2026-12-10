@@ -39,7 +39,7 @@ const DRAWER_W = Math.min(300, SCREEN_W * 0.8);
 //
 // `lead-matching.tsx` in particular MUST STAY: crm.tsx imports it and renders it
 // as the AI Leads tab, so deleting the file would break the Overview screen even
-// though its route is now unreachable.
+// though its route is now unreachable. 
 //
 // `Field Check-in` is deliberately kept. It points at /(dashboard)/field, which is
 // a DIFFERENT screen from Field Team's /(dashboard)/employees, and app/index.tsx
@@ -109,15 +109,13 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
 
   const initial = (user?.name || '?').charAt(0).toUpperCase();
 
-  // Don't render anything when fully closed (perf)
-  if (!open) {
-    return (
-      <Animated.View pointerEvents="none" style={[st.backdrop, { opacity: 0 }]} />
-    );
-  }
-
+  // BUG-37: the early `if (!open) return` below used to unmount the whole tree
+  // on close, so the open animation had no surface to animate FROM and the
+  // sidebar popped in instantly. The drawer is now always mounted; while closed
+  // it sits translated off-screen at opacity 0 and the outer container blocks
+  // all touches, so staying mounted costs nothing interaction-wise.
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
       {/* Backdrop */}
       <Animated.View style={[st.backdrop, { opacity: backdropOpacity }]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} />

@@ -130,6 +130,12 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
     else if (tapMode === 'streetview') openStreetView(c);
   }, [tapMode, openStreetView]);
 
+  // BUG-03: fetchProperties' useCallback has an empty dep array, so reading the
+  // focusProjectId prop directly there would capture the mount-time value. A ref
+  // kept in sync lets the gate below see the CURRENT focus target.
+  const focusProjectIdRef = useRef(focusProjectId);
+  useEffect(() => { focusProjectIdRef.current = focusProjectId; }, [focusProjectId]);
+
   const fitMapToProperties = (data: MapProperty[]) => {
     if (data.length > 0 && mapRef.current) {
       const coords = data.map((p) => ({ latitude: p.lat, longitude: p.lng }));
@@ -149,7 +155,11 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
       const { properties: data, incompleteProperties: incomplete } = await mapPropertiesApi.getAll(force);
       setIncompleteProperties(incomplete);
       setProperties(data);
-      fitMapToProperties(data);
+      // BUG-03: when the host sent us here to focus a specific property
+      // (View Property), the fit-all below raced the focus effect (which waits
+      // 650ms past this one's 500ms timeout). The focus effect now owns the
+      // map position exclusively — only fit when no focus was requested.
+      if (!focusProjectIdRef.current) fitMapToProperties(data);
     } catch (e: any) {
       setError(e?.message || 'Could not load properties');
       setProperties([]);
@@ -198,7 +208,13 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
 
   // The selected index addresses the filtered list, so it points at a different
   // property once that list changes. Clear it rather than highlight a random card.
-  useEffect(() => { setSelectedIndex(-1); }, [activeCategory, searchQuery]);
+  // BUG-07: the carousel itself must also go back to the first card — without
+  // the scroll the map re-framed but the bottom strip stayed parked on a card
+  // that is no longer in the filtered set.
+  useEffect(() => {
+    setSelectedIndex(-1);
+    cardListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [activeCategory, searchQuery]);
 
   // Re-frame the map when the chip changes. Without this, picking Favourites
   // could leave every one of the user's pins off-screen and the filter would
@@ -496,12 +512,19 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
             keyExtractor={(item) => `card-${item.id}`}
             // Cards are a fixed CARD_WIDTH with a 12 gap, so the layout is exact
             // and worth declaring: without getItemLayout, scrollToIndex silently
-            // no-ops for any index outside the rendered window (and
-            // onScrollToIndexFailed below swallows it). That never showed up
+            // no-ops for any index outside the rendered window (the
+            // onScrollToIndexFailed below now recovers via scrollToOffset). That
+            // never showed up
             // before because the pin tap also pushed the detail route, which
             // covered the map; now the scroll IS the whole pin-tap feature.
             getItemLayout={(_, index) => ({ length: CARD_WIDTH + 12, offset: (CARD_WIDTH + 12) * index, index })}
-            onScrollToIndexFailed={() => {}}
+            // BUG-14: this was an empty `() => {}`, so a scrollToIndex landing
+            // outside the rendered window silently no-oped. Recover by scrolling
+            // to the equivalent offset (cards are CARD_WIDTH + 12 apart), which
+            // also mounts the missed window.
+            onScrollToIndexFailed={({ index }) => {
+              cardListRef.current?.scrollToOffset({ offset: (CARD_WIDTH + 12) * index, animated: true });
+            }}
             onMomentumScrollEnd={(e) => {
               const index = Math.round(e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12));
               if (index >= 0 && index < filteredProperties.length) {
