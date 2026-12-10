@@ -157,9 +157,14 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
       setProperties(data);
       // BUG-03: when the host sent us here to focus a specific property
       // (View Property), the fit-all below raced the focus effect (which waits
-      // 650ms past this one's 500ms timeout). The focus effect now owns the
-      // map position exclusively — only fit when no focus was requested.
-      if (!focusProjectIdRef.current) fitMapToProperties(data);
+      // 650ms past this one's 500ms timeout). The focus effect owns the map
+      // position exclusively — but only when the focus target actually exists
+      // in the map list. projects.tsx offers View Project on drafts too, while
+      // the map list holds only published, resolvable projects; if the target
+      // is absent the focus effect bails and the map would be stranded on
+      // DEFAULT_REGION, so fit-all in that case as well.
+      const focus = focusProjectIdRef.current;
+      if (!focus || !data.some((p) => p.id === focus)) fitMapToProperties(data);
     } catch (e: any) {
       setError(e?.message || 'Could not load properties');
       setProperties([]);
