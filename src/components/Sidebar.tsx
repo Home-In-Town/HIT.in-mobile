@@ -95,16 +95,28 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
 
   const items = visibleNavItems(role).map(it => ({ ...it, icon: NAV_ICONS[it.label] }));
 
+  // BUG-17: rapid double-taps on a sidebar item were calling router.push twice
+  // because onClose + setTimeout let the second tap through before the route
+  // settled. The 60 ms lock window matches the delay below, so a second tap in
+  // that window is a no-op.
+  const navLockRef = useRef(false);
   const navigate = (route: string) => {
+    if (navLockRef.current) return;
+    navLockRef.current = true;
     onClose();
     // small delay so the close animation feels smooth
-    setTimeout(() => router.push(route as any), 60);
+    setTimeout(() => { router.push(route as any); navLockRef.current = false; }, 60);
   };
 
+  // BUG-29: previously used pathname.includes(seg) which substring-matched —
+  // e.g. the 'crm' segment lit up for 'crm-leads' because 'crm-leads'.includes('crm')
+  // is true. Now compares the last path segment exactly so only the exact route
+  // is highlighted.
   const isActive = (route: string) => {
     if (!pathname) return false;
     const seg = route.split('/').pop();
-    return pathname.includes(seg || '___');
+    const last = pathname.split('/').filter(Boolean).pop();
+    return !!seg && seg === last;
   };
 
   const initial = (user?.name || '?').charAt(0).toUpperCase();

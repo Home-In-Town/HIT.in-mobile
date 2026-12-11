@@ -10,7 +10,7 @@ import {
   View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import {
   Menu, Plus, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
   Building2, Target, UserPlus, GraduationCap, Upload,
@@ -171,6 +171,16 @@ export default function HomeDashboard() {
 
   useEffect(() => { load(); }, [load]);
 
+  // BUG-16: leaving this screen (sidebar → Projects etc.) and coming back kept
+  // the Lead Match hub's stale search/scroll state; the reset only fired on the
+  // tab's own tap. Re-focus now re-arms the same reset the tab tap uses.
+  // The hub's reset effect (lead-matching.tsx:423) skips signal 0, and the first
+  // focus bumps it to 1 returning the hub to its landing view — which is already
+  // the mount state, so no visible change on first open.
+  useFocusEffect(useCallback(() => {
+    setLeadMatchReset((k) => k + 1);
+  }, []));
+
   const crmHot = analytics?.hot ?? 0;
 
   // Map View and Ask AI are sub-screens of Home: the bottom nav keeps Home
@@ -231,7 +241,11 @@ export default function HomeDashboard() {
   // With an intent (Buy / Sell / Rent buttons, card Chat) the chat opens at once;
   // without one the Buy / Sell / Rent popup is shown.
   const startAiRef = useRef(startAi);
-  startAiRef.current = startAi;
+  // BUG-32: previously `startAiRef.current = startAi` was written directly in the
+  // render body, which is a mutation during render — a React rule violation that
+  // can cause tearing when Concurrent Mode / React 18 replays render phases.
+  // Moved into a useEffect so the ref is updated after the render commits.
+  useEffect(() => { startAiRef.current = startAi; }, [startAi]);
   const openAskAI = useCallback((intent?: 'buy' | 'sell' | 'rent') => {
     if (intent) startAiRef.current(intent);
     else setShowIntentPicker(true);
@@ -261,10 +275,14 @@ export default function HomeDashboard() {
   }, []);
   // Nothing sits below the content any more (the nav bar moved to the top), so
   // non-chat tabs only keep the safe area clear. 0 while the keyboard is up.
-  const contentPad = tab === 'leadmatch' || kbVisible ? 0 : Math.max(insets.bottom, 0);
+  // BUG-27: groupRoomOpen was not included here, so an open group room's composer
+  // sat flush against the bottom edge with no safe-area inset — the same gap the
+  // Lead Match chat box gets. Added groupRoomOpen to both expressions so the
+  // composer clears the home indicator on devices that have one.
+  const contentPad = tab === 'leadmatch' || kbVisible || groupRoomOpen ? 0 : Math.max(insets.bottom, 0);
   // Was the floating bottom pill's height (56 + gaps), so the chat box sat above it.
   // The pill is gone; the chat box with the Buy/Sell/Rent bar above it only needs the safe area.
-  const floatBottom = floatingFooter && !kbVisible ? Math.max(insets.bottom, 0) : 0;
+  const floatBottom = (floatingFooter || groupRoomOpen) && !kbVisible ? Math.max(insets.bottom, 0) : 0;
 
 
   return (
