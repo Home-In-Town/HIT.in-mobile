@@ -212,25 +212,34 @@ export default function HomeDashboard() {
   // landing tab) instead of leaving the app. On Lead Match itself, the
   // handler used to be missing, so back exited the app with no warning;
   // now it asks first. (User-facing text is Hinglish by design.)
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tab === 'leadmatch') {
-        Alert.alert(
-          'App Band Karo?',
-          'Kya aap app band karna chahte hain?',
-          [
-            { text: 'Nahi', style: 'cancel' },
-            { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
-          ],
-          { cancelable: true }
-        );
-        return true; // prevent the default (immediate) exit
-      }
-      setTab('leadmatch');
-      return true;
-    });
-    return () => sub.remove();
-  }, [tab]);
+  //
+  // Previously this was a plain useEffect, which kept the BackHandler registered
+  // even when a sidebar screen (Projects, Notifications, My Card, etc.) was on
+  // top of the stack. Those screens are separate expo-router Stack screens; the
+  // crm screen stays MOUNTED but is not focused, so it must NOT intercept back —
+  // expo-router's stack should handle it and pop back to crm. Gating with
+  // useFocusEffect means the handler is only active when this screen is focused.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (tab === 'leadmatch') {
+          Alert.alert(
+            'App Band Karo?',
+            'Kya aap app band karna chahte hain?',
+            [
+              { text: 'Nahi', style: 'cancel' },
+              { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
+            ],
+            { cancelable: true }
+          );
+          return true; // prevent the default (immediate) exit
+        }
+        setTab('leadmatch');
+        return true;
+      });
+      return () => sub.remove();
+    }, [tab])
+  );
   const goUpload = () => router.push('/(dashboard)/add-project' as any);
   // My Post / Matching triggers + match count published by the Lead Match hub,
   // shown as boxless header icons next to HomeInTown.
