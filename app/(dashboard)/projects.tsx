@@ -527,30 +527,39 @@ export default function ProjectsScreen() {
 
   const canCreate = can(user, 'project.create');
 
+  // BUG-24: extracted so load() can call it directly after setProjects(data),
+  // avoiding the extra render round-trip the old [projects] effect introduced.
+  // projectsApiExtended.matchCounts already has its own in-flight+cache layer
+  // in api.ts (lines 1766-2012) — no second wrapper is needed here.
+  const fetchMatchCounts = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    projectsApiExtended.matchCounts(ids)
+      .then((counts) => setMatchCounts((prev) => ({ ...prev, ...counts })))
+      .catch(() => {});
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const data = await projectsApiExtended.getAll();
       setProjects(data);
+      // BUG-24: fetch match counts in the same tick as the project list lands,
+      // so card badges appear with the first render instead of after a second one.
+      // Previously a standalone useEffect on [projects] caused a second render
+      // before counts were available.
+      fetchMatchCounts(data.map(p => p.id).filter(Boolean));
     } catch (e: any) {
+      // BUG-11: toast was captured at definition time (deps []); on the first
+      // render toast is a no-op stub until the context resolves, so errors
+      // during the initial load were silently swallowed. Adding toast to deps
+      // ensures the live toast reference is used.
       toast.show(e?.message || 'Failed to load projects', 'error');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [toast, fetchMatchCounts]);
 
   useEffect(() => { load(); }, [load]);
-
-  // Live buyer-match counts for the card badge (same source as marketplace).
-  useEffect(() => {
-    const ids = projects.map(p => p.id).filter(Boolean);
-    if (ids.length === 0) return;
-    let cancelled = false;
-    projectsApiExtended.matchCounts(ids)
-      .then(counts => { if (!cancelled) setMatchCounts(prev => ({ ...prev, ...counts })); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [projects]);
 
   // Delete confirmation — previously the delete was immediate with no safeguard,
   // which is dangerous for a destructive action that also deactivates the project's
