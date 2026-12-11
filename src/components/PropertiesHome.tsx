@@ -30,6 +30,7 @@ import { Project, projectsApiExtended, invalidatePublicProjects } from '../lib/a
 import { favouritePropertiesStorage } from '../lib/storage';
 import { cleanAreaText } from '../lib/displayText';
 import { isPlotLike } from '../lib/plotBookingStatus';
+import { formatPriceCompact } from '../lib/formatPrice';
 import { useAuth } from '../lib/authContext';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import ProjectDetailsModal from './ProjectDetailsModal';
@@ -78,11 +79,9 @@ function areaText(p: Project): string {
 }
 
 function fmtPrice(n: number | undefined, rent: boolean): string {
-  if (!n) return 'Price on request';
-  let s: string;
-  if (n >= 10000000) s = `₹${(n / 10000000).toFixed(2).replace(/\.?0+$/, '')} Cr`;
-  else if (n >= 100000) s = `₹${(n / 100000).toFixed(1).replace(/\.0$/, '')} L`;
-  else s = `₹${n.toLocaleString('en-IN')}`;
+  // BUG-28: delegates to the shared formatPriceCompact so both map and
+  // inventory cards use identical formatting. Only the rent suffix stays local.
+  const s = formatPriceCompact(n);
   return rent ? `${s}/mo` : s;
 }
 

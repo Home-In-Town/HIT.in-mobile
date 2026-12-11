@@ -16,7 +16,9 @@ export type Capability =
   | 'project.create' | 'listing.create' | 'lead.upload'
   // Two extra rows of the projects menu that used to compare user.role inline
   // (admin picks a captain / co-captain, captain picks an agent).
-  | 'project.assignCaptain' | 'project.assignAgent';
+  | 'project.assignCaptain' | 'project.assignAgent'
+  // BUG-18: group-chat capability checks used inline arrays; now centralized.
+  | 'groupChat.requirement' | 'groupChat.inventory';
 
 export type PermUser = { id?: string; role?: string | null } | null | undefined;
 export type ProjectCtx = { ownerSide?: boolean; assigned?: boolean };
@@ -37,10 +39,10 @@ type Role = 'admin' | 'builder' | 'captain' | 'agent' | 'employee' | 'user' | 'u
 // Role-only capabilities. Project-scoped ones (decide, layout, edit, analytics)
 // are not here: they depend on the project, see can().
 const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
-  admin: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain']),
-  builder: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload']),
-  captain: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent']),
-  agent: new Set<Capability>([...VIEW_CAPS, 'nav.projects', 'plotmap.request', 'lead.upload']),
+  admin: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain', 'groupChat.requirement', 'groupChat.inventory']),
+  builder: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'groupChat.inventory']),
+  captain: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent', 'groupChat.requirement', 'groupChat.inventory']),
+  agent: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'lead.upload', 'groupChat.requirement', 'groupChat.inventory']),
   employee: new Set<Capability>([...VIEW_CAPS]),
   user: new Set<Capability>([...VIEW_CAPS]),
   unassigned: new Set<Capability>([...VIEW_CAPS]),

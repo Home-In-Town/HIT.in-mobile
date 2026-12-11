@@ -86,4 +86,23 @@ describe('fetchPublicProjectsRaw', () => {
     await expect(api.fetchPublicProjectsRaw()).resolves.toEqual([{ _id: 'p1' }]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  // BUG-02: force=true while a previous request is in flight used to issue a
+  // second concurrent fetch. Now it awaits the in-flight request first.
+  it('(e) force=true while in-flight awaits prior request then issues exactly one new fetch', async () => {
+    // Start a normal request (in flight, not resolved yet).
+    const normal = api.fetchPublicProjectsRaw();
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Issue a force call while the first is still running.
+    const forceCall = api.fetchPublicProjectsRaw(true);
+    // Resolve the first request.
+    pending[0].resolve(okResponse([{ _id: 'first' }]));
+    await normal;
+    // After the in-flight drained, the force call should have started its own fetch.
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    pending[1].resolve(okResponse([{ _id: 'forced' }]));
+    await expect(forceCall).resolves.toEqual([{ _id: 'forced' }]);
+  });
 });

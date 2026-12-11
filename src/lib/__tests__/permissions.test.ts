@@ -5,14 +5,15 @@ const ALL: Capability[] = [
   'nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view',
   'plotmap.request', 'plotmap.decide', 'layout.edit', 'project.edit', 'project.analytics',
   'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain', 'project.assignAgent',
+  'groupChat.requirement', 'groupChat.inventory',
 ];
 
 // Role-only answers (no project context). Scoped caps are false without ctx except for admin.
 const TABLE: Record<string, Capability[]> = {
-  admin: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.decide', 'layout.edit', 'project.edit', 'project.analytics', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain'],
-  builder: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload'],
-  captain: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent'],
-  agent: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'lead.upload'],
+  admin: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.decide', 'layout.edit', 'project.edit', 'project.analytics', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain', 'groupChat.requirement', 'groupChat.inventory'],
+  builder: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'groupChat.inventory'],
+  captain: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent', 'groupChat.requirement', 'groupChat.inventory'],
+  agent: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'lead.upload', 'groupChat.requirement', 'groupChat.inventory'],
   employee: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
   user: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
   unassigned: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
@@ -50,6 +51,34 @@ describe('can(): role x capability', () => {
   });
   it('policy switches are on in v1', () => {    expect(POLICY.marketplaceForAll).toBe(true);
     expect(POLICY.requestForAll).toBe(true);
+  });
+  // BUG-18: group-chat capabilities were inline arrays; now centralized.
+  it('groupChat.requirement: admin, captain, agent true; builder, employee, user false', () => {
+    for (const role of ['admin', 'captain', 'agent'] as const) {
+      expect(can({ role }, 'groupChat.requirement')).toBe(true);
+    }
+    for (const role of ['builder', 'employee', 'user', 'unassigned'] as const) {
+      expect(can({ role }, 'groupChat.requirement')).toBe(false);
+    }
+  });
+  it('groupChat.inventory: admin, builder, captain, agent true; employee, user false', () => {
+    for (const role of ['admin', 'builder', 'captain', 'agent'] as const) {
+      expect(can({ role }, 'groupChat.inventory')).toBe(true);
+    }
+    for (const role of ['employee', 'user', 'unassigned'] as const) {
+      expect(can({ role }, 'groupChat.inventory')).toBe(false);
+    }
+  });
+  // BUG-38: agent nav.marketplace was policy-only; now explicit in ROLE_CAPS so
+  // it stays true even if POLICY.marketplaceForAll is flipped false.
+  it('agent nav.marketplace is true even with marketplaceForAll false', () => {
+    const saved = (POLICY as any).marketplaceForAll;
+    (POLICY as any).marketplaceForAll = false;
+    try {
+      expect(can({ role: 'agent' }, 'nav.marketplace')).toBe(true);
+    } finally {
+      (POLICY as any).marketplaceForAll = saved;
+    }
   });
 });
 

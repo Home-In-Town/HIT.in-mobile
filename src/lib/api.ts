@@ -451,6 +451,13 @@ export async function fetchPublicProjectsRaw(force = false): Promise<any[]> {
     if (publicProjectsInFlight) return publicProjectsInFlight;
   }
 
+  if (force && publicProjectsInFlight) {
+    // BUG-02: a force call used to start a second request while the previous
+    // one was still running. Await it first so exactly one request is in the
+    // air; its error must not fail the force call.
+    try { await publicProjectsInFlight; } catch { /* older failure is not ours */ }
+  }
+
   const gen = publicProjectsGen;
   const request = (async () => {
     const response = await fetch(`${API_URL}/public/projects`, { headers: await authHeaders() });

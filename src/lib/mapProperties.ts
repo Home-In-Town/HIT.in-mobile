@@ -11,6 +11,7 @@
 // every published project even though another screen had just fetched the same
 // list. The transform below still belongs here — it is map-specific.
 import { fetchPublicProjectsRaw } from './api';
+import { formatPriceCompact } from './formatPrice';
 import { isPlotLike } from './plotBookingStatus';
 
 export interface MapProperty {
@@ -105,10 +106,9 @@ interface RawProject {
 }
 
 function formatPrice(value?: number): string {
-  if (!value) return 'Price on Request';
-  if (value >= 10000000) return `₹${(value / 10000000).toFixed(1)} Cr`;
-  if (value >= 100000) return `₹${(value / 100000).toFixed(0)} L`;
-  return `₹${value.toLocaleString('en-IN')}`;
+  // BUG-28: delegates to the shared formatPriceCompact so both map and
+  // inventory cards use identical rounding (1.10 Cr, not 1.1 Cr).
+  return formatPriceCompact(value);
 }
 
 // Parse DMS-style numbers (e.g. 210609.8 → 21.1027°). Backend sometimes stores

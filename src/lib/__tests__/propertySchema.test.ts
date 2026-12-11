@@ -101,7 +101,7 @@ describe('summary line (fixture)', () => {
 function residentialValues(over: Partial<ProjectFormValues> = {}): ProjectFormValues {
   return {
     name: ' Green Valley ', category: 'Residential', propertyType: 'Apartment / Flat',
-    city: ' Pune ', location: ' Baner ', latitude: '18.5', longitude: '', googleMapLink: ' https://maps.google.com/x ',
+    city: ' Pune ', location: ' Baner ', latitude: '18.5', longitude: '73.8', googleMapLink: ' https://maps.google.com/x ',
     reraApproved: true, reraNumber: ' P521 ', projectStatus: 'under-construction',
     amenities: ['Lift', 'Gym'], bhkOptions: ['2BHK', '3BHK'], carpetAreaRange: ' 650 - 1200 sqft ',
     floorRange: ' 1 - 25 ', plotSizeRange: '', gatedCommunity: true, facingOptions: ['East'],
@@ -137,7 +137,7 @@ describe('buildCreatePayload', () => {
       city: 'Pune',
       location: 'Baner',
       latitude: 18.5,
-      longitude: 0,
+      longitude: 73.8,
       googleMapLink: 'https://maps.google.com/x',
       category: 'Residential',
       propertyType: 'Apartment / Flat',
@@ -268,5 +268,27 @@ describe('validateCreateForm', () => {
   });
   it('a unit-inventory error is reported', () => {
     expect(validateCreateForm(plotValues({ unitError: 'Plot inventory: bad range' }))).toBe('Plot inventory: bad range');
+  });
+  // BUG-30: coordinate validation — previously invalid/partial coords mapped to 0.
+  it('empty coordinates pass (omit-both is valid)', () => {
+    expect(validateCreateForm(residentialValues({ latitude: '', longitude: '' }))).toBeNull();
+  });
+  it('one-sided coordinates fail', () => {
+    expect(validateCreateForm(residentialValues({ latitude: '18.5', longitude: '' }))).toBe('Enter both latitude and longitude');
+    expect(validateCreateForm(residentialValues({ latitude: '', longitude: '73.8' }))).toBe('Enter both latitude and longitude');
+  });
+  it('junk latitude fails', () => {
+    expect(validateCreateForm(residentialValues({ latitude: 'abc', longitude: '73.8' }))).toBe('Enter a valid latitude (-90 to 90)');
+  });
+  it('out-of-range latitude fails', () => {
+    expect(validateCreateForm(residentialValues({ latitude: '91', longitude: '73.8' }))).toBe('Enter a valid latitude (-90 to 90)');
+    expect(validateCreateForm(residentialValues({ latitude: '-91', longitude: '73.8' }))).toBe('Enter a valid latitude (-90 to 90)');
+  });
+  it('out-of-range longitude fails', () => {
+    expect(validateCreateForm(residentialValues({ latitude: '18.5', longitude: '181' }))).toBe('Enter a valid longitude (-180 to 180)');
+    expect(validateCreateForm(residentialValues({ latitude: '18.5', longitude: '-181' }))).toBe('Enter a valid longitude (-180 to 180)');
+  });
+  it('valid coordinate pair passes', () => {
+    expect(validateCreateForm(residentialValues({ latitude: '18.5', longitude: '73.8' }))).toBeNull();
   });
 });
