@@ -101,12 +101,10 @@ android {
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a"
         }
-        // Google Play requires all apps targeting Android 15+ (targetSdk 36) to ship
-        // native libraries aligned to 16 KB pages. NDK r28+ does this by default; we
-        // are on NDK r27 (27.1.12297006), so we must pass ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
-        // as a CMake argument. This sets the -Wl,-z,max-page-size=16384 and
-        // -Wl,-z,common-page-size=16384 linker flags for every CMake target compiled
-        // during this build (react-native-screens, expo-modules-core, etc.).
+        // NDK r28+ aligns native libs to 16 KB pages by default; we are on NDK r27
+        // (27.1.12297006) so we must pass ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON as
+        // a CMake argument to set the -Wl,-z,max-page-size=16384 linker flag for
+        // every CMake target (react-native-screens, expo-modules-core, etc.).
         // Previously missing — caused Play Store 16 KB page size warning on vc28.
         externalNativeBuild {
             cmake {
