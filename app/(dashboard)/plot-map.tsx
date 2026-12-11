@@ -102,6 +102,12 @@ export default function PlotMapScreen() {
   const deepLinked = useRef(false);
 
   const held = useRef<HeldState | null>(null);
+  // BUG-15: load() is called by both the signedIn effect and the resolvedId
+  // effect. If the first (public-slug) response arrives after the second
+  // (broker) one, it used to overwrite the broker payload with public data,
+  // hiding the Book button. loadSeqRef lets each call stamp itself; any
+  // settled response whose seq is no longer current is silently dropped.
+  const loadSeqRef = useRef(0);
   const payloadRef = useRef<PlotMapPayload | null>(null);
   payloadRef.current = payload;
   const plotsRef = useRef<PlotMapPlot[]>([]);
@@ -113,6 +119,9 @@ export default function PlotMapScreen() {
   // Full payload fetch. `silent` keeps the current map on screen while refreshing
   // (poll, socket, after a 409) instead of flashing the spinner.
   const load = useCallback(async (silent = false) => {
+    // BUG-15: stamp this call; if a later call completes first, this one's
+    // response will be stale and must not overwrite state.
+    const seq = ++loadSeqRef.current;
     if (!silent) setLoadState('loading');
     try {
       let data: PlotMapPayload;
@@ -127,14 +136,17 @@ export default function PlotMapScreen() {
       } else if (slug) {
         data = await fetchPublicPlotMap(slug);
       } else {
+        if (seq !== loadSeqRef.current) return;
         setLoadState('unavailable');
         return;
       }
+      if (seq !== loadSeqRef.current) return;
       held.current = { layoutId: data.layoutId, version: data.version, seq: data.seq };
       setPayload(data);
       setPlots(data.plots);
       setLoadState('loaded');
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       if (e instanceof PlotMapError && e.status === 404) setLoadState('unavailable');
       else if (!silent) setLoadState('error');
       // A silent refresh that fails keeps what is on screen; the next poll retries.
@@ -376,10 +388,13 @@ export default function PlotMapScreen() {
             {ownerSide && counts.onHold ? <LegendDot color={colors.yellow} text={`On hold ${counts.onHold}`} /> : null}
           </View>
           {multiSheet ? <SheetTabs sheets={sheetTabs} activeIdx={sheetIdx} onSelect={pickSheet} /> : null}
-          {/* key: a new sheet starts with a fresh view even when its image has the
-              same size (the canvas only resets its view on a size change). */}
+          {/* BUG-26: key={sheetIdx} used to force a full remount on every sheet
+              switch so the view reset. The canvas now resets its view when
+              imageUrl changes (see PlotMapCanvas reset effect), so the remount
+              is no longer needed — and the old approach prevented a smooth
+              same-aspect sheet transition because every switch rebuilt gestures,
+              SVG layers and the Animated.Values from scratch. */}
           <PlotMapCanvas
-            key={sheetIdx}
             plots={sheetPlots}
             imageUrl={(sheet?.image ?? payload.image).url}
             imageW={(sheet?.image ?? payload.image).w}

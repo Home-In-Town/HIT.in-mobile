@@ -254,7 +254,11 @@ export default function PlotMapCanvas({
   }, [sv]);
 
   // A new viewport or image size resets the view; the old translation would be meaningless.
-  useEffect(() => { apply(IDENTITY); }, [fit.cw, fit.ch, fit.ox, fit.oy, vx0, vy0, vx1, vy1, apply]);
+  // BUG-26: previously only keyed on fit dimensions and viewport coords, so
+  // switching to a sheet with the same aspect (same fit) kept the previous
+  // sheet's zoom/pan. Adding imageUrl ensures every distinct image starts at
+  // IDENTITY even when dimensions happen to match.
+  useEffect(() => { apply(IDENTITY); }, [imageUrl, fit.cw, fit.ch, fit.ox, fit.oy, vx0, vy0, vx1, vy1, apply]);
 
   useEffect(() => {
     if (!focus || !(fit.cw > 0)) return;

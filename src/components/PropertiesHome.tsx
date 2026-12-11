@@ -260,7 +260,20 @@ export default function PropertiesHome({
   }, []);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { favouritePropertiesStorage.get(userId).then(setFavs); }, [userId]);
+  // BUG-19: the old one-liner resolved and immediately called setFavs without
+  // tracking whether it had finished. The list rendered instantly with favs=[]
+  // (every heart unfilled), then re-rendered once storage resolved — causing
+  // a visible empty-then-filled flicker. favsLoaded gates the list render so
+  // cards appear only after both network data AND local storage are ready.
+  // The storage read resolves in a few ms (AsyncStorage), well before the
+  // network, so the user sees no additional delay.
+  const [favsLoaded, setFavsLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (!userId) { setFavs([]); setFavsLoaded(true); return; }
+    favouritePropertiesStorage.get(userId).then((v) => { if (alive) { setFavs(v); setFavsLoaded(true); } });
+    return () => { alive = false; };
+  }, [userId]);
 
   const toggleFav = (id: string) => {
     setFavs((prev) => {
@@ -329,9 +342,11 @@ export default function PropertiesHome({
   // header, so only the page header and the app footer stay fixed. Loading /
   // error states show `top` above them in a plain scroll view.
   const renderList = (top: React.ReactNode) => {
-    if (loading || (error && projects.length === 0)) {
+    if (loading || !favsLoaded || (error && projects.length === 0)) {
       return (
-        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+        // BUG-08: nestedScrollEnabled so the loading/error state's ScrollView
+        // doesn't block the outer horizontal filter-chips ScrollView on Android.
+        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false} nestedScrollEnabled>
           {top}
           {loading ? (
             <View style={st.center}><ActivityIndicator color={HG.green} /></View>
@@ -357,6 +372,10 @@ export default function PropertiesHome({
         ListHeaderComponentStyle={{ marginHorizontal: -16 }}
         contentContainerStyle={[st.list, { paddingBottom: 24 }]}
         showsVerticalScrollIndicator={false}
+        // BUG-08: nestedScrollEnabled lets this FlatList coexist with the
+        // outer horizontal filter-chips ScrollView on Android without
+        // intercepting each other's touch events.
+        nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} colors={[HG.green]} tintColor={HG.green} />}
         ListEmptyComponent={

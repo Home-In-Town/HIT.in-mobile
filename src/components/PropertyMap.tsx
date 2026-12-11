@@ -257,7 +257,10 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
   const [trackMarkers, setTrackMarkers] = useState(true);
   useEffect(() => {
     setTrackMarkers(true);
-    const t = setTimeout(() => setTrackMarkers(false), 800);
+    // BUG-31: was 800 ms, which cut off re-rasterisation while the 500 ms
+    // delayed fitToCoordinates + its animation could still be moving. 1200 ms
+    // gives the fit + animation enough room to finish before tracking stops.
+    const t = setTimeout(() => setTrackMarkers(false), 1200);
     return () => clearTimeout(t);
   }, [filteredProperties, selectedIndex]);
 
@@ -312,11 +315,16 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusProjectId, properties]);
 
+  // BUG-20: previously always animated to the FIRST result only, so a query
+  // matching many properties left the others off-screen. Now: exactly one hit →
+  // animate to it; multiple hits → fit the map to show them all.
   const handleSearch = () => {
-    const first = filteredProperties[0];
-    if (first && mapRef.current) {
-      mapRef.current.animateToRegion({ latitude: first.lat, longitude: first.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 }, 500);
+    if (filteredProperties.length === 1) {
+      const first = filteredProperties[0];
+      mapRef.current?.animateToRegion({ latitude: first.lat, longitude: first.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 }, 500);
+      return;
     }
+    if (filteredProperties.length > 0) fitMapToProperties(filteredProperties);
   };
 
   const handleMyLocation = async () => {
