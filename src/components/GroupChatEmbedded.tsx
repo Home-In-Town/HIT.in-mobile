@@ -37,6 +37,7 @@ import { postedListStorage, disappearStorage } from '../lib/storage';
 import { waUrl } from '../lib/phone';
 import { isSafeHttpUrl } from '../lib/safeUrl';
 import { useAuth } from '../lib/authContext';
+import { can } from '../lib/permissions';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
 import { colors, FLOAT_NAV_SPACE } from '../theme';
@@ -642,8 +643,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   }, [aiMode, aiAllowed]);
 
   const role = user?.role ?? '';
-  const canRequirement = ['agent', 'admin', 'captain'].includes(role);
-  const canInventory = ['builder', 'admin', 'captain', 'agent'].includes(role);
+  // BUG-18: role checks used inline arrays that drifted from server truth; now
+  // delegated to can() in permissions.ts, which is the single source of truth.
+  // Previously: ['agent','admin','captain'].includes(role) / ['builder','admin','captain','agent'].includes(role).
+  const canRequirement = can(user, 'groupChat.requirement');
+  const canInventory = can(user, 'groupChat.inventory');
   /**
    * Who may publish (and remove) media in the room on screen.
    *
@@ -728,13 +732,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Sequence guard: a slow earlier response must not overwrite a newer one.
   const roomsSeqRef = useRef(0);
 
-  const loadRooms = useCallback(async (query?: string) => {
+  const loadRooms = useCallback(async (query: string) => {
     const seq = ++roomsSeqRef.current;
     try {
       // A successful (re)load clears any earlier error, so the empty state
       // goes back to its honest "no groups" copy.
       setRoomsError(null);
-      const q = query !== undefined ? query : search;
+      // BUG-09: previously `const q = query !== undefined ? query : search` —
+      // the `search` state was captured in the closure, so a stale value from
+      // an earlier render could win over the caller's explicit query. Now the
+      // signature requires a query string; every call site already passes one.
+      // The deps array drops `search` (now []) so the callback is stable and
+      // the roomsSeqRef guard handles response ordering.
+      const q = query ?? '';
       const data = await groupChatApi.getRooms(q ? { search: q } : undefined);
       if (seq !== roomsSeqRef.current) return; // a newer request already answered
       setMyRooms(data.myRooms);
@@ -749,8 +759,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       }
     }
     finally { if (seq === roomsSeqRef.current) setLoading(false); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, []);
 
   // Debounced search. `search` is bound directly to the input, so this used to
   // fire one request per keystroke with no debounce and no ordering guarantee —
@@ -759,8 +768,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     if (!search) { loadRooms(''); return; }
     const t = setTimeout(() => loadRooms(search), 350);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, loadRooms]);
 
   // BUG-04's retry: the "Dobara try karein" button in the error state. Loading
   // goes true first so the spinner shows during the round-trip (loadRooms only
@@ -769,7 +777,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     setRoomsError(null);
     setLoading(true);
     loadRooms(search);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, loadRooms]);
 
   // Owner → published-project-count map, for the Property Groups chip only.
@@ -3898,6 +3905,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     const nothingToShow = sections.length === 0;
 
+    // BUG-33: when the Property Groups chip is active but the publishedCountByOwner
+    // map hasn't loaded yet, the list renders with no filter applied and shows
+    // wrong content. Show a centred spinner instead until the map arrives.
+    // Previously: the unfiltered list was shown immediately on first tap.
+    const propertyCountsLoading = groupFilter === 'property' && publishedCountByOwner === null;
+
     // An active chip with no matches must explain ITSELF. The empty state used to
     // read "No groups yet" unconditionally, which under a chip was simply false —
     // the user may have plenty of groups and just none of this kind.
@@ -4013,9 +4026,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
         {/* While loading / empty there is no list to scroll, so the filter row
             sits on top; otherwise it is the list's header and scrolls away. */}
-        {(loading || nothingToShow) && <View style={{ paddingTop: showSearch ? 0 : floatTop }}>{groupFilterRow}</View>}
+        {(loading || nothingToShow || propertyCountsLoading) && <View style={{ paddingTop: showSearch ? 0 : floatTop }}>{groupFilterRow}</View>}
         {loading ? <ActivityIndicator color={GL.green} style={{ marginTop: 40 }} /> : (
-          roomsError ? (
+          propertyCountsLoading ? (
+            // BUG-33: Property Groups counts come from a lazy async fetch; before they
+            // arrive the filter logic can't apply and the list shows the wrong rooms.
+            // Show a spinner here so the first tap never shows unfiltered content.
+            <ActivityIndicator color={GL.green} style={{ marginTop: 40 }} />
+          ) : roomsError ? (
             <View style={s.empty}>
               <Users size={28} color={colors.muted} />
               <Text style={s.emptyText}>Groups load nahi hue</Text>

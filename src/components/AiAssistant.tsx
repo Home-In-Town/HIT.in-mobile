@@ -348,12 +348,22 @@ export default function AiAssistant({
     later(() => scrollRef.current?.scrollToEnd({ animated: true }), delay);
   }, [later]);
 
+  // BUG-05: two rapid open() calls (e.g. the mount effect firing before the
+  // previous call resolved) each started a fresh session and appended a second
+  // Step-1 question, so the transcript got duplicate "What do you want?" bubbles.
+  // Now the in-flight promise is shared: the second caller awaits the same run.
+  const openInFlightRef = useRef<Promise<void> | null>(null);
+
   // ── Open — ALWAYS start a fresh session ──
   // We never show the previous AI Q&A / answers. We only keep the LATEST match
   // result (if one exists) so the user still sees their last matched property,
   // then we reset the flow to Step 1 so every open begins a brand-new session.
   // The backend history/match data is preserved (nothing is deleted).
   const open = useCallback(async () => {
+    // BUG-05: return the in-flight promise so a concurrent caller waits on the
+    // same setup rather than racing into a second newLead step-1 call.
+    if (openInFlightRef.current) return openInFlightRef.current;
+    const p = (async () => {
     setLoading(true);
     // Bulk history load — reset the scroll marker to -1 so the length-driven
     // effect treats the restored transcript as a history pass and does not yank
@@ -418,6 +428,9 @@ export default function AiAssistant({
       // a history pass and does not auto-scroll.
       setLoading(false);
     }
+    })(); // end of p = (async () => { ... })()
+    openInFlightRef.current = p;
+    try { await p; } finally { openInFlightRef.current = null; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -632,7 +645,14 @@ export default function AiAssistant({
   // post anything to the group.
   const runMatching = useCallback(async () => {
     const sid = sessionIdRef.current;
-    if (!sid || sending) return;
+    // BUG-35: previously only `sending` guarded against double-tap. `sending`
+    // is async state — two rapid taps in the same tick both read the old `false`
+    // value, so two confirm() calls raced. confirmingRef (a ref, synchronously
+    // updated) now blocks the second tap immediately. The catch resets it so a
+    // backend rejection (e.g. "answer more questions first") is retryable;
+    // success leaves it true, like confirm(), until newLead/edit/reset clear it.
+    if (!sid || sending || confirmingRef.current) return;
+    confirmingRef.current = true;
     setSending(true);
     try {
       const res = await leadChatApi.confirm(sid);
@@ -653,7 +673,10 @@ export default function AiAssistant({
         toast.show(`${matches.length} matching ${matches.length === 1 ? 'property' : 'properties'} mili 🎯`, 'success');
       }
     } catch (e: any) {
-      // Backend rejects confirm when the conversation isn't complete yet.
+      // Backend rejected (e.g. incomplete flow). Reset the ref so the user can
+      // answer the remaining question and try again — without it they'd be
+      // permanently blocked from matching in this session.
+      confirmingRef.current = false;
       toast.show(e?.message || 'Pehle kuch aur sawaalon ke jawab dein, phir match karein.', 'info');
     } finally {
       setSending(false);
@@ -771,9 +794,19 @@ export default function AiAssistant({
   const [nowTick, setNowTick] = useState(Date.now());
   useEffect(() => {
     if (!disappearMs) return;
-    const id = setInterval(() => setNowTick(Date.now()), 30000);
-    return () => clearInterval(id);
-  }, [disappearMs]);
+    // BUG-25: a 30 s interval re-rendered the transcript on a fixed schedule
+    // regardless of when messages actually expire. For a 7-day window this fired
+    // 20 160 times before the first message vanished. Now one setTimeout wakes
+    // exactly at the next message's expiry timestamp, so renders only happen
+    // when something is actually about to disappear. The effect re-schedules on
+    // every message change — append-heavy but cheap (Math.min over a small array).
+    const next = Math.min(...messages.map((m) => {
+      const t = new Date(m.createdAt).getTime();
+      return isNaN(t) ? Infinity : t + disappearMs;
+    }));
+    const id = setTimeout(() => setNowTick(Date.now()), Math.max(1000, next - Date.now()));
+    return () => clearTimeout(id);
+  }, [disappearMs, messages]);
 
   // Add a picked photo / PDF to the transcript as the user's own message.
   const addAttachment = useCallback((a: { kind: 'image' | 'pdf'; uri: string; name: string }) => {
