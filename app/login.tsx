@@ -64,7 +64,7 @@ export default function LoginScreen() {
   const [mpin, setMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
   const [otpCode, setOtpCode] = useState('');
-  const [role, setRole] = useState<'user' | 'employee' | 'captain'>('user');
+  const [role, setRole] = useState<'agent' | 'builder' | 'user'>('agent');
   const [companyName, setCompanyName] = useState('');
   const [isResetFlow, setIsResetFlow] = useState(false);
   const [forgotPhone, setForgotPhone] = useState('');
@@ -153,14 +153,14 @@ export default function LoginScreen() {
     if (!validatePhone(phone)) return toast.error('Enter a valid phone number');
     if (!validateMpin(mpin)) return toast.error('MPIN should be 4-6 digits');
     if (mpin !== confirmMpin) return toast.error('MPINs do not match');
-    if (role === 'captain' && !companyName.trim()) return toast.error('Company name is required for captain');
+    if (role === 'builder' && !companyName.trim()) return toast.error('Company name is required for builder');
     try {
       setLoading(true);
       const formatted = formatPhone(phone);
       setPhone(formatted);
       const res = await authApi.register({
         name, phone: formatted, mpin, email, role,
-        ...(role === 'captain' && { companyName: companyName.trim() }),
+        ...(role === 'builder' && { companyName: companyName.trim() }),
       });
       if ((res as any).bypassed) {
         toast.success('Registered successfully!');
@@ -354,9 +354,9 @@ export default function LoginScreen() {
               {/* Role cards */}
               <View style={o.roleRow}>
                 {([
-                  ['user', 'Investor', <User size={18} key="u" />],
-                  ['employee', 'Field', <HardHat size={18} key="f" />],
-                  ['captain', 'Builder', <Building2 size={18} key="b" />],
+                  ['agent',   'Agent',   <User size={18} key="a" />],
+                  ['builder', 'Builder', <HardHat size={18} key="b" />],
+                  ['user',    'User',    <Building2 size={18} key="u" />],
                 ] as const).map(([r, label, icon]) => {
                   const active = role === r;
                   return (
@@ -373,7 +373,7 @@ export default function LoginScreen() {
                 })}
               </View>
 
-              {role === 'captain' && (
+              {role === 'builder' && (
                 <>
                   <View style={{ height: 12 }} />
                   <OField icon={<User size={20} color={O.primary} />}>
