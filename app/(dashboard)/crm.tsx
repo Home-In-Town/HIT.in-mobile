@@ -134,11 +134,7 @@ export default function HomeDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapProject, mapNonce]);
 
-  // Agents can also list/upload projects (backend ProjectController.create allows
-  // builder/agent/admin/captain), so include 'agent' here to match permissions.
-  // Decided by can() (src/lib/permissions.ts), not an inline role list: the
-  // incoming snapshot hard-coded the four roles, which would drift from the
-  // permission table the rest of the app (and the server) follow.
+  // Decided by can() (src/lib/permissions.ts), not an inline role list.
   const canUpload = can(user, 'lead.upload');
 
   // Two requests, both for the chrome this screen owns: the welcome card's

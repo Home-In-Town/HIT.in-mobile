@@ -158,7 +158,8 @@ export interface AuthUser {
   _id?: string;
   name: string;
   email?: string;
-  role: 'admin' | 'builder' | 'agent' | 'unassigned' | 'user' | 'employee' | 'captain';
+  // DB migration (roles): captain→builder, employee→agent, unassigned→user.
+  role: 'admin' | 'builder' | 'agent' | 'user';
   companyName?: string;
   phone: string;
   isActive: boolean;
@@ -3107,44 +3108,8 @@ export const organizationsApi = {
   },
 };
 
-// ── Captain Team ─────────────────────────────────────────────
-export interface CaptainPartner {
-  id: string;
-  name: string;
-  companyName?: string;
-  phone?: string;
-  businessCity?: string;
-  status?: 'none' | 'partner' | 'incoming' | 'outgoing';
-}
-
-export const captainTeamApi = {
-  async getMyTeam(): Promise<{ partners: CaptainPartner[]; incoming: CaptainPartner[]; outgoing: CaptainPartner[] }> {
-    const r = await fetch(`${API_URL}/captain-team/me`, { headers: await authHeaders() });
-    return handleResponse<any>(r);
-  },
-  async listCaptains(search?: string): Promise<CaptainPartner[]> {
-    const q = search ? `?search=${encodeURIComponent(search)}` : '';
-    const r = await fetch(`${API_URL}/captain-team/captains${q}`, { headers: await authHeaders() });
-    const data = await handleResponse<{ captains: any[] }>(r);
-    return (data.captains || []).map((c: any) => ({ id: String(c._id || c.id || ''), name: c.name || '', companyName: c.companyName, phone: c.phone, businessCity: c.businessCity, status: c.status }));
-  },
-  async request(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/request`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-  async accept(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/accept`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-  async decline(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/decline`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-  async remove(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/remove`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-};
+// captainTeamApi removed — captain role no longer exists after DB migration
+// (captain→builder). The /captain-team/* backend routes are unused from mobile.
 
 // ── Employee (extended) ─────────────────────────────────────
 export interface EmployeeListItem {
@@ -3224,10 +3189,9 @@ export const shareApi = {
 };
 
 // ── Admin Users ──────────────────────────────────────────────
-// The seven values the backend's own role validation accepts on
-// PUT /users/:id/role. Kept as a union (not `string`) so a typo in a caller is
-// a compile error instead of a 400 at runtime.
-export type AdminUserRole = 'admin' | 'builder' | 'agent' | 'captain' | 'employee' | 'unassigned' | 'user';
+// 4 roles after DB migration: captain→builder, employee→agent, unassigned→user.
+// Kept as a union so a typo in a caller is a compile error instead of a 400.
+export type AdminUserRole = 'admin' | 'builder' | 'agent' | 'user';
 
 // The enum on models/User.js `verificationStatus.{builder,agent}` and the only
 // values PUT /users/:id/verify accepts in its `{ status }` body.
@@ -3287,3 +3251,34 @@ export const adminApi = {
 };
 
 export { API_URL };
+
+// groupInfoApi: Group Info page endpoints (Group Info UI, Oct 2026).
+// POST /api/group-chat/join/:inviteCode exists for joining via QR but is not called from this UI.
+export const groupInfoApi = {
+  async assignGroupRole(roomId: string, userId: string, groupRole: string | null): Promise<void> {
+    // PATCH /api/group-chat/:roomId/members/:userId/group-role
+    // groupRole: 'sales_manager' | 'picker_site_visit' | 'support_team' | null (null = remove)
+    const response = await fetch(`${API_URL}/group-chat/${encodeURIComponent(roomId)}/members/${encodeURIComponent(userId)}/group-role`, {
+      method: 'PATCH',
+      headers: await authHeaders(),
+      body: JSON.stringify({ groupRole }),
+    });
+    await handleResponse<void>(response);
+  },
+  async getGroupInvite(roomId: string): Promise<{ inviteCode: string; inviteUrl: string }> {
+    // GET /api/group-chat/:roomId/invite
+    const response = await fetch(`${API_URL}/group-chat/${encodeURIComponent(roomId)}/invite`, {
+      headers: await authHeaders(),
+    });
+    return handleResponse<{ inviteCode: string; inviteUrl: string }>(response);
+  },
+  async scheduleSiteVisit(data: { roomId: string; date: string; time: string; address: string; notes: string }): Promise<{ _id: string }> {
+    // POST /api/site-visits
+    const response = await fetch(`${API_URL}/site-visits`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse<{ _id: string }>(response);
+  },
+};

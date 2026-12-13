@@ -73,7 +73,8 @@ describe('canEditLayoutOf', () => {
   it('admin, owner and co-captain may; others may not', () => {
     expect(canEditLayoutOf({ id: 'u1', role: 'admin' }, null)).toBe(true);
     expect(canEditLayoutOf({ id: 'u1', role: 'builder' }, { owner: { id: 'u1' } })).toBe(true);
-    expect(canEditLayoutOf({ id: 'u1', role: 'captain' }, { coCaptains: ['u1'] })).toBe(true);
+    // co-captain (builder role after migration)
+    expect(canEditLayoutOf({ id: 'u1', role: 'builder' }, { coCaptains: ['u1'] })).toBe(true);
     expect(canEditLayoutOf({ id: 'u2', role: 'agent' }, { owner: { id: 'u1' } })).toBe(false);
     expect(canEditLayoutOf(null, { owner: { id: 'u1' } })).toBe(false);
   });

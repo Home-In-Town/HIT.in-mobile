@@ -7,10 +7,11 @@
 // copy are therefore all plain functions over plain data.
 import type { AdminUser, AdminUserRole } from './api';
 
-// Display order for the picker and the chip row: most privileged first, with
-// `unassigned` last because it is the dead-end state.
+// Display order for the picker and the chip row: most privileged first.
+// DB migration (roles): captain→builder, employee→agent, unassigned→user.
+// 4 roles remain: admin, builder, agent, user.
 export const ROLE_ORDER: readonly AdminUserRole[] = [
-  'admin', 'captain', 'builder', 'agent', 'employee', 'user', 'unassigned',
+  'admin', 'builder', 'agent', 'user',
 ];
 
 // Roles are the seven lowercase strings in Mongo, but a hand-edited document can
@@ -126,10 +127,7 @@ export function roleChangeBlock(args: {
 }
 
 // Confirmation copy naming the consequence of THIS transition. A generic "are
-// you sure" tells the admin nothing: the interesting part is that `captain` is
-// the app's real builder (assign-agent, My Agents, team-up, business branding)
-// while `builder` is the legacy role that has CRM but cannot assign agents — so
-// builder ↔ captain is very much not a no-op.
+// you sure" tells the admin nothing.
 export function roleChangeConsequence(from: string, to: string): { title: string; message: string } | null {
   const f = normaliseRole(from);
   const t = normaliseRole(to);
@@ -138,16 +136,7 @@ export function roleChangeConsequence(from: string, to: string): { title: string
   const title = `Change ${f || 'unknown'} → ${t}?`;
   const lines: string[] = [];
 
-  if (f === 'captain') {
-    // The Assign-Captain relabel is not cosmetic: projects.tsx derives
-    // "Captain: <name> · Change" from `project.owner?.role === 'captain'`, so
-    // the moment the owner stops being a captain their projects read as
-    // unassigned again.
-    lines.push('Loses assign-agent, My Agents, captain team-up and business branding (logo, city, rating, verification). Their projects will show "Assign Captain" again.');
-  }
-  if (t === 'unassigned') {
-    lines.push("Can do nothing except confirm an employer's assignment request.");
-  } else if (t === 'user') {
+  if (t === 'user') {
     lines.push('Loses chat, CRM, groups, marketplace, leads and site visits.');
   } else if (t === 'admin') {
     lines.push("Full access, including changing everyone's roles.");

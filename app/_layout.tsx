@@ -59,9 +59,7 @@ function RootNavigator() {
       router.replace('/login');
     } else if ((status === 'authenticated' || status === 'unassigned') && inLogin) {
       // Logged in while on login screen → into the dashboard, via '/' so
-      // app/index.tsx does the role routing. Previously this went straight to
-      // /(dashboard)/crm, so an employee logging in landed on Overview instead
-      // of Field (index.tsx only ran on cold start).
+      // app/index.tsx does the role routing.
       router.replace('/');
     }
   }, [mounted, status, segments, router]);

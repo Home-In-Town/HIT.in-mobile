@@ -4,13 +4,15 @@
 // Roles that see the Overview nav item. PREVIOUS BEHAVIOUR: Sidebar listed only
 // admin/builder/captain/agent, while app/index.tsx already sent user and
 // unassigned accounts to the Overview screen — so they landed there with no
-// way back to it from the drawer. Employees keep Field Check-in instead.
-export const OVERVIEW_ROLES = ['admin', 'builder', 'captain', 'agent', 'user', 'unassigned'] as const;
+// way back to it from the drawer.
+// DB migration (roles): captain→builder, employee→agent, unassigned→user.
+// 4 roles remain: admin, builder, agent, user. All go to crm.
+export const OVERVIEW_ROLES = ['admin', 'builder', 'agent', 'user'] as const;
 
-export type HomeRoute = '/(dashboard)/field' | '/(dashboard)/crm';
+export type HomeRoute = '/(dashboard)/crm';
 
-export function homeRouteForRole(role?: string | null): HomeRoute {
-  return role === 'employee' ? '/(dashboard)/field' : '/(dashboard)/crm';
+export function homeRouteForRole(_role?: string | null): HomeRoute {
+  return '/(dashboard)/crm';
 }
 
 // chat.routes.js is restrictTo('admin','builder','agent','captain','employee'),

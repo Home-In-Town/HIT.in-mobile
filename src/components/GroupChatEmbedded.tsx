@@ -30,7 +30,7 @@ import {
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
   KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight, IdCard, Landmark,
 } from '../icons';
-import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
+import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, groupInfoApi, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
 import { postedListStorage, disappearStorage } from '../lib/storage';
@@ -458,6 +458,30 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [groupMedia, setGroupMedia] = useState<{ media: GroupMedia[]; links: GroupLink[] } | null>(null);
   const [loadingGroupMedia, setLoadingGroupMedia] = useState(false);
+
+  // Group Info redesign state (Group Info UI, Oct 2026).
+  // Active tab in the new Group Info full-screen sheet.
+  const [groupInfoTab, setGroupInfoTab] = useState<'members' | 'media' | 'settings'>('members');
+  // Member search text inside the Members tab.
+  const [memberSearch, setMemberSearch] = useState('');
+  // Which member's role-assignment bottom sheet is open (long-press).
+  const [roleSheetMember, setRoleSheetMember] = useState<{ id: string; name: string; phone?: string } | null>(null);
+  // Optimistic groupRole map: memberId → role string | null.
+  const [memberRoles, setMemberRoles] = useState<Record<string, string | null>>({});
+  // QR code modal (Part 5).
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [groupInvite, setGroupInvite] = useState<{ inviteCode: string; inviteUrl: string } | null>(null);
+  const [loadingInvite, setLoadingInvite] = useState(false);
+  // Site Visit bottom sheet from the 4-action-button row (Part 3).
+  const [showGroupInfoSiteVisit, setShowGroupInfoSiteVisit] = useState(false);
+  const [siteVisitForm, setSiteVisitForm] = useState({ date: '', time: '', address: '', notes: '' });
+  const [savingSiteVisit, setSavingSiteVisit] = useState(false);
+  // Support Team bottom sheet (Part 4).
+  const [showSupportTeam, setShowSupportTeam] = useState(false);
+  // Notification preference for the group (AsyncStorage key: notif_pref_{roomId}).
+  const [notifPref, setNotifPref] = useState<'all' | 'mute8h' | 'mute1w' | 'alwaysMute'>('all');
+  // Add to Favourites local toggle.
+  const [isFavourite, setIsFavourite] = useState(false);
   
   // Property ACTIONS drawer (bottom sheet) for project rooms — replaces the blue
   // banner that was removed. Opened by the ⋮ button in the thread header.
@@ -646,18 +670,20 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // BUG-18: role checks used inline arrays that drifted from server truth; now
   // delegated to can() in permissions.ts, which is the single source of truth.
   // Previously: ['agent','admin','captain'].includes(role) / ['builder','admin','captain','agent'].includes(role).
+  // captain→builder, employee→agent after DB migration.
   const canRequirement = can(user, 'groupChat.requirement');
   const canInventory = can(user, 'groupChat.inventory');
   /**
    * Who may publish (and remove) media in the room on screen.
    *
-   * Admins and captains anywhere; beyond that a builder owns the media in THEIR
+   * Admins and builders anywhere; beyond that a builder owns the media in THEIR
    * rooms — their company group and the groups of properties they own. Mirrors
    * the server's canPublishMedia exactly, so the paperclip is only hidden where
    * the request would have been refused anyway.
+   * PREVIOUS BEHAVIOUR: checked ['admin', 'captain'] — captain→builder after DB migration.
    */
   const canUploadMedia = useMemo(() => {
-    if (['admin', 'captain'].includes(role)) return true;
+    if (['admin', 'builder'].includes(role)) return true;
     if (!activeRoom || !user?.id) return false;
     if (activeRoom.builder?.id && activeRoom.builder.id === user.id) return true;
     const ownerId = activeRoom.project?.owner?.id;
@@ -3055,6 +3081,87 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     }
   }, [toast]);
 
+  // ── Group Info redesign handlers (Group Info UI, Oct 2026) ───────────────────
+
+  // Load notification preference from AsyncStorage when group info opens.
+  const loadNotifPref = useCallback(async (roomId: string) => {
+    try {
+      const stored = await AsyncStorage.getItem(`notif_pref_${roomId}`);
+      if (stored === 'all' || stored === 'mute8h' || stored === 'mute1w' || stored === 'alwaysMute') {
+        setNotifPref(stored);
+      } else {
+        setNotifPref('all');
+      }
+    } catch {
+      setNotifPref('all');
+    }
+  }, []);
+
+  // Save notification preference to AsyncStorage.
+  const saveNotifPref = useCallback(async (roomId: string, pref: 'all' | 'mute8h' | 'mute1w' | 'alwaysMute') => {
+    setNotifPref(pref);
+    try {
+      await AsyncStorage.setItem(`notif_pref_${roomId}`, pref);
+    } catch { /* storage failure is non-fatal */ }
+  }, []);
+
+  // Open group info sheet and kick off media + notif pref load.
+  const openGroupInfo = useCallback(() => {
+    setShowGroupInfo(true);
+    setGroupInfoTab('members');
+    setMemberSearch('');
+    if (activeRoom?.id) loadNotifPref(activeRoom.id);
+  }, [activeRoom?.id, loadNotifPref]);
+
+  // Load the QR invite on demand.
+  const openQrModal = useCallback(async () => {
+    if (!activeRoom?.id) return;
+    setShowQrModal(true);
+    setGroupInvite(null);
+    setLoadingInvite(true);
+    try {
+      const inv = await groupInfoApi.getGroupInvite(activeRoom.id);
+      setGroupInvite(inv);
+    } catch (e: any) {
+      toast.show(e?.message || 'Could not load invite link', 'error');
+    } finally {
+      setLoadingInvite(false);
+    }
+  }, [activeRoom?.id, toast]);
+
+  // Assign a group role to a member (optimistic, reverts on error).
+  const handleAssignGroupRole = useCallback(async (userId: string, groupRole: string | null) => {
+    if (!activeRoom?.id) return;
+    const prev = memberRoles[userId] ?? null;
+    setMemberRoles(r => ({ ...r, [userId]: groupRole }));
+    setRoleSheetMember(null);
+    try {
+      await groupInfoApi.assignGroupRole(activeRoom.id, userId, groupRole);
+      toast.show(groupRole ? `Role assigned: ${groupRole.replace(/_/g, ' ')}` : 'Role removed', 'success');
+    } catch (e: any) {
+      setMemberRoles(r => ({ ...r, [userId]: prev }));
+      toast.show(e?.message || 'Could not assign role', 'error');
+    }
+  }, [activeRoom?.id, memberRoles, toast]);
+
+  // Schedule a site visit from the Group Info 4-action row.
+  const handleGroupInfoSiteVisit = useCallback(async () => {
+    if (!activeRoom?.id || savingSiteVisit) return;
+    const { date, time, address, notes } = siteVisitForm;
+    if (!date.trim() || !time.trim()) { toast.show('Date and time are required', 'error'); return; }
+    setSavingSiteVisit(true);
+    try {
+      await groupInfoApi.scheduleSiteVisit({ roomId: activeRoom.id, date: date.trim(), time: time.trim(), address: address.trim(), notes: notes.trim() });
+      toast.show('Site visit scheduled 📅', 'success');
+      setShowGroupInfoSiteVisit(false);
+      setSiteVisitForm({ date: '', time: '', address: '', notes: '' });
+    } catch (e: any) {
+      toast.show(e?.message || 'Could not schedule site visit', 'error');
+    } finally {
+      setSavingSiteVisit(false);
+    }
+  }, [activeRoom?.id, savingSiteVisit, siteVisitForm, toast]);
+
   // Group profile picture — the write path.
   //
   // THE TWO BUGS THIS CODE HAS ALREADY BEEN THROUGH, kept on record because the
@@ -4327,7 +4434,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             Exit (canLeave === false), a member list that grows with every signup,
             and member numbers that must never be shown there. */}
         <Pressable
-          onPress={canOpenGroupInfo ? () => setShowGroupInfo(true) : undefined}
+          onPress={canOpenGroupInfo ? () => openGroupInfo() : undefined}
           disabled={!canOpenGroupInfo}
           style={s.threadIdentity}
           accessibilityRole="button"
@@ -4805,6 +4912,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     <Text style={[s.attachLabel, { textAlign: 'center' }]}>Schedule site visit</Text>
                   </Pressable>
                 )}
+                {/* Support Team: show members with groupRole === 'support_team' */}
+                <Pressable onPress={() => { setShowAttachMenu(false); setShowSupportTeam(true); }} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button" accessibilityLabel="Support team">
+                  <View style={[s.attachIcon, { backgroundColor: '#EFF6FF' }]}><Phone size={17} color={colors.blue} /></View>
+                  <Text style={[s.attachLabel, { textAlign: 'center' }]}>Support Team</Text>
+                </Pressable>
               </>
             )}
           </View>
@@ -5332,221 +5444,436 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         </Pressable>
       </Modal>
 
-      {/* ── Group info (WhatsApp-style) ──
-          Opened by tapping the thread header. Before this there was no way to see
-          who is in a group, who runs it, or what has been shared in it — and Exit
-          Group / Delete Group were buried in the 3-dot menu, which is where the
-          user did not expect them. Both actions live here now, and ONLY here.
+      {/* ── Group info (WhatsApp-style full-screen sheet, Group Info UI Oct 2026) ──
+          Full-screen slide-up sheet replacing the old bottom-sheet modal.
+          Structure: top bar → header section → 4 action buttons → 3 tabs
+          (Members | Media | Settings). Exit/Delete Group moved to Settings tab.
 
-          The root scroller is a FlatList over the members, with everything above
-          them in ListHeaderComponent and the group actions in ListFooterComponent.
-          A .map() of members inside a ScrollView would render every row of a large
-          group up front; nesting a FlatList inside a ScrollView would warn and
-          defeat virtualization outright. ── */}
+          The root scroller is a FlatList over the members in the Members tab,
+          with everything above them in ListHeaderComponent. ── */}
       <Modal visible={showGroupInfo} transparent animationType="slide" onRequestClose={() => setShowGroupInfo(false)}>
-        <Pressable style={pd.overlay} onPress={() => setShowGroupInfo(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
-            <View style={pd.head}>
-              <Users size={18} color={colors.brand} />
-              <View style={{ flex: 1 }}>
-                <Text style={pd.headTitle}>Group info</Text>
-                <Text style={pd.headSub} numberOfLines={1}>{roomDisplayName(activeRoom)}</Text>
+        <View style={gi2.fullScreen}>
+          {/* ── Top bar ── */}
+          <View style={gi2.topBar}>
+            <Pressable onPress={() => setShowGroupInfo(false)} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close group info">
+              <ChevronLeft size={22} color={colors.ink} />
+            </Pressable>
+            <Text style={gi2.topBarTitle} numberOfLines={1}>Group Info</Text>
+            <View style={gi2.topBarRight}>
+              <Pressable onPress={openQrModal} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show QR code">
+                <QrCode size={20} color={colors.ink} />
+              </Pressable>
+              {/* 3-dot menu: Edit, Exit, Delete */}
+              <Pressable onPress={() => setShowGroupMenu(v => !v)} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="More options">
+                <MoreVertical size={20} color={colors.ink} />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* 3-dot dropdown for group info */}
+          {showGroupMenu && (
+            <>
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowGroupMenu(false)} />
+              <View style={gi2.infoMenu}>
+                {canManageRoomAvatar && (
+                  <Pressable style={gi2.infoMenuItem} onPress={() => { setShowGroupMenu(false); setShowProfilePicModal(true); }} accessibilityRole="button">
+                    <Edit3 size={15} color={colors.brand} />
+                    <Text style={gi2.infoMenuText}>Edit Group</Text>
+                  </Pressable>
+                )}
+                {canLeave && (
+                  <Pressable style={gi2.infoMenuItem} onPress={() => { setShowGroupMenu(false); handleLeave(); }} accessibilityRole="button">
+                    <LogOut size={15} color={colors.muted2} />
+                    <Text style={gi2.infoMenuText}>Exit Group</Text>
+                  </Pressable>
+                )}
+                {canDelete && (
+                  <Pressable style={gi2.infoMenuItem} onPress={() => { setShowGroupMenu(false); handleDelete(); }} accessibilityRole="button">
+                    <Trash2 size={15} color={colors.red} />
+                    <Text style={[gi2.infoMenuText, { color: colors.red }]}>Delete Group</Text>
+                  </Pressable>
+                )}
               </View>
-              <Pressable onPress={() => setShowGroupInfo(false)} hitSlop={8}><X size={20} color={colors.ink} /></Pressable>
+            </>
+          )}
+
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {/* ── Header section ── */}
+            <View style={gi2.headerSection}>
+              {canManageRoomAvatar ? (
+                <Pressable style={gi2.avatarWrap} onPress={() => setShowProfilePicModal(true)} accessibilityRole="button" accessibilityLabel="Change group photo">
+                  {groupInfoAvatar}
+                  <View style={gi2.avatarEditBadge}><Edit3 size={10} color="#fff" /></View>
+                </Pressable>
+              ) : (
+                <View style={gi2.avatarWrap}>{groupInfoAvatar}</View>
+              )}
+              <View style={gi2.nameRow}>
+                <Text style={gi2.groupName} numberOfLines={2}>{roomDisplayName(activeRoom)}</Text>
+                {activeRoom.builder?.isVerified && <BadgeCheck size={18} color={colors.verifiedBlue} />}
+              </View>
+              <Text style={gi2.groupSubtitle}>
+                {'Group · '}
+                {infoMembers.length}{' '}
+                {infoMembers.length === 1 ? 'member' : 'members'}
+              </Text>
+              {/* Description placeholder — editable by admin */}
+              {canManageRoomAvatar ? (
+                <Pressable style={gi2.descRow} onPress={() => toast.show('Edit description — coming soon', 'info')}>
+                  <Text style={gi2.descText}>Add description</Text>
+                  <Edit3 size={12} color={colors.muted} />
+                </Pressable>
+              ) : null}
             </View>
 
-            <FlatList
-              // flexShrink (not a percentage maxHeight): pd.sheet is already
-              // capped at 88% of the overlay, and RN children default to
-              // flexShrink: 0 — without this the list would size to ALL its rows
-              // and get clipped by the sheet instead of scrolling inside it.
-              style={{ flexShrink: 1 }}
-              data={infoMembers}
-              keyExtractor={(m, i) => `${m.user.id || 'member'}-${i}`}
-              contentContainerStyle={{ paddingBottom: 12 }}
-              showsVerticalScrollIndicator
-              ListHeaderComponent={(
-                <View style={gi.header}>
-                  {/* The only entry point to the profile-picture sheet, the way
-                      WhatsApp does it: tap the group's avatar in group info.
+            {/* ── 4 Action buttons ── */}
+            <View style={gi2.actionRow}>
+              <Pressable style={gi2.actionBtn} onPress={() => { setShowGroupInfo(false); handleMemberCall(activeRoom.members[0]?.user?.phone); }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><Phone size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Call</Text>
+              </Pressable>
+              <Pressable style={gi2.actionBtn} onPress={() => { setShowGroupInfoSiteVisit(true); setSiteVisitForm({ date: '', time: '', address: (activeRoom.project as any)?.location || '', notes: '' }); }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><CalendarIcon size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Site Visit</Text>
+              </Pressable>
+              <Pressable style={gi2.actionBtn} onPress={() => { setShowGroupInfo(false); handleShareLink(); }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><Share2 size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Share</Text>
+              </Pressable>
+              <Pressable style={gi2.actionBtn} onPress={() => { setGroupInfoTab('members'); setMemberSearch(''); }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><Search size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Search</Text>
+              </Pressable>
+            </View>
 
-                      It is a Pressable ONLY for a caller who may actually change
-                      the picture; everyone else gets a plain View with the same
-                      style. Deliberately not a Pressable with no onPress — that
-                      still announces itself as a button to TalkBack, which is a
-                      lie to exactly the users who cannot see that nothing
-                      happened. Same reasoning the Project-map card body records.
-
-                      To be clear about what this is NOT: hiding the tap target
-                      is not the permission check. The server refuses a
-                      non-admin with 403 regardless, and would still refuse if
-                      this branch were deleted.
-
-                      Both branches render the SAME groupInfoAvatar element (a
-                      shared RoomAvatar, built above). They each used to carry
-                      their own copy of the image/emoji markup, and neither copy
-                      had an onError or a localUri hop — so a 70×70 blank circle
-                      was the normal offline outcome right where the user goes to
-                      change the picture. */}
-                  {canManageRoomAvatar ? (
-                    <Pressable
-                      style={gi.avatar}
-                      onPress={() => setShowProfilePicModal(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Change group profile picture"
-                    >
-                      {groupInfoAvatar}
-                    </Pressable>
-                  ) : (
-                    <View style={gi.avatar}>{groupInfoAvatar}</View>
-                  )}
-                  <View style={gi.nameRow}>
-                    <Text style={gi.name} numberOfLines={2}>{roomDisplayName(activeRoom)}</Text>
-                    {/* Blue is the verification colour everywhere (was green; changed per designer spec). */}
-                    {activeRoom.builder?.isVerified && <BadgeCheck size={16} color={colors.verifiedBlue} />}
-                  </View>
-                  <Text style={gi.counts}>
-                    {[
-                      `${infoMembers.length} member${infoMembers.length !== 1 ? 's' : ''}`,
-                      // Builder rooms only: a project room IS one property, so
-                      // "18 projects" there would be nonsense.
-                      activeRoom.roomType === 'builder' && builderProjects.length > 0
-                        ? `${builderProjects.length} project${builderProjects.length !== 1 ? 's' : ''}`
-                        : '',
-                    ].filter(Boolean).join(' · ')}
+            {/* ── 3 Tabs ── */}
+            <View style={gi2.tabRow}>
+              {(['members', 'media', 'settings'] as const).map(tab => (
+                <Pressable key={tab} style={[gi2.tabBtn, groupInfoTab === tab && gi2.tabBtnActive]} onPress={() => setGroupInfoTab(tab)} accessibilityRole="tab" accessibilityState={{ selected: groupInfoTab === tab }}>
+                  <Text style={[gi2.tabLabel, groupInfoTab === tab && gi2.tabLabelActive]}>
+                    {tab.charAt(0).toUpperCase() + tab.slice(1)}
                   </Text>
+                </Pressable>
+              ))}
+            </View>
 
-                  {infoAdmins.length > 0 && (
-                    <View style={gi.block}>
-                      <Text style={gi.blockTitle}>{infoAdmins.length === 1 ? 'Admin' : 'Admins'}</Text>
-                      {infoAdmins.map((m, i) => (
-                        <Text key={`${m.user.id || 'admin'}-${i}`} style={gi.adminLine} numberOfLines={1}>
-                          {m.user.name || 'Member'}
-                          {m.user.companyName ? ` · ${m.user.companyName}` : ''}
-                        </Text>
-                      ))}
-                    </View>
-                  )}
-
-                  {/* Media & Links. The endpoint ships in the backend phase, so a
-                      failure resolves to an empty list — this section is never an
-                      error, and it never invents data it does not have. */}
-                  <View style={gi.block}>
-                    <Text style={gi.blockTitle}>Media & Links</Text>
-                    {loadingGroupMedia ? (
-                      <ActivityIndicator color={colors.brand} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
-                    ) : !groupMedia || (groupMedia.media.length === 0 && groupMedia.links.length === 0) ? (
-                      <Text style={gi.emptyText}>Nothing shared in this group yet.</Text>
-                    ) : (
-                      <>
-                        {groupMedia.media.length > 0 && (
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                            {groupMedia.media.map(item => (
-                              item.messageType === 'image' ? (
-                                // P6-04: media url is message content from any member; web links only, same as MessageBubble.
-                                <Pressable key={item.id} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
-                                  <Image source={{ uri: item.url }} style={pd.mediaThumb} resizeMode="cover" />
-                                </Pressable>
-                              ) : (
-                                <Pressable key={item.id} style={pd.mediaBtn} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
-                                  <FileText size={13} color={colors.brand} />
-                                  <Text style={pd.mediaBtnText} numberOfLines={1}>{item.name || 'Document'}</Text>
-                                </Pressable>
-                              )
-                            ))}
-                          </ScrollView>
-                        )}
-                        {groupMedia.links.length > 0 && (
-                          <View style={gi.linkList}>
-                            {groupMedia.links.map(link => (
-                              <Pressable key={link.id} onPress={() => Linking.openURL(link.url).catch(() => {})}>
-                                <Text style={gi.linkText} numberOfLines={1}>{link.url}</Text>
-                              </Pressable>
-                            ))}
-                          </View>
-                        )}
-                      </>
-                    )}
-                  </View>
-
-                  <Text style={gi.blockTitle}>
-                    {infoMembers.length === 1 ? 'Member' : 'Members'}
-                  </Text>
+            {/* ── Members Tab ── */}
+            {groupInfoTab === 'members' && (
+              <View style={gi2.tabContent}>
+                {/* Search bar */}
+                <View style={gi2.memberSearch}>
+                  <Search size={14} color={colors.muted} />
+                  <TextInput
+                    value={memberSearch}
+                    onChangeText={setMemberSearch}
+                    placeholder="Search members…"
+                    placeholderTextColor={colors.muted}
+                    style={gi2.memberSearchInput}
+                  />
+                  {!!memberSearch && <Pressable onPress={() => setMemberSearch('')} hitSlop={8}><X size={14} color={colors.muted2} /></Pressable>}
                 </View>
-              )}
-              renderItem={({ item: m }) => {
-                const isMe = !!user?.id && m.user.id === user.id;
-                const phone = m.user.phone;
-                return (
-                  <View style={gi.memberRow}>
-                    <View style={gi.memberAvatar}>
-                      <Text style={gi.memberInitial}>{(m.user.name || '?').charAt(0).toUpperCase()}</Text>
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={gi.memberName} numberOfLines={1}>
-                        {m.user.name || 'Member'}{isMe ? ' (You)' : ''}
-                      </Text>
-                      <Text style={gi.memberMeta} numberOfLines={1}>
-                        {[m.user.role, m.user.companyName].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    {m.role === 'admin' && (
-                      <View style={gi.adminPill}><Text style={gi.adminPillText}>Admin</Text></View>
-                    )}
-                    {/* Call / WhatsApp appear only when the server actually sent a
-                        number for this member — it strips phone outside builder and
-                        project rooms. Never gate these on roomType here instead:
-                        that would hide the UI while still shipping the numbers. */}
-                    {!!phone && !isMe && (
-                      <>
-                        <Pressable
-                          onPress={() => handleMemberCall(phone)}
-                          style={gi.contactBtn}
-                          hitSlop={6}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Call ${m.user.name || 'member'}`}
-                        >
-                          <Phone size={13} color={colors.brand} />
-                        </Pressable>
-                        <Pressable
-                          onPress={() => handleMemberWhatsApp(phone)}
-                          style={[gi.contactBtn, gi.contactBtnWa]}
-                          hitSlop={6}
-                          accessibilityRole="button"
-                          accessibilityLabel={`WhatsApp ${m.user.name || 'member'}`}
-                        >
-                          <MessageCircle size={13} color={colors.greenText} />
-                        </Pressable>
-                      </>
-                    )}
-                  </View>
-                );
-              }}
-              ListEmptyComponent={<Text style={gi.emptyText}>No members to show.</Text>}
-              ListFooterComponent={(
-                // Exactly the same canLeave / canDelete derivations the 3-dot menu
-                // used, and the same handleLeave / handleDelete. Moving where an
-                // action lives must not change who is allowed to perform it.
-                (canLeave || canDelete) ? (
-                  <View style={gi.actions}>
-                    {canLeave && (
-                      <Pressable style={gi.actionRow} onPress={handleLeave} accessibilityRole="button">
-                        <LogOut size={16} color={colors.muted2} />
-                        <Text style={gi.actionText}>Exit Group</Text>
+
+                {/* Add Members button */}
+                <Pressable style={gi2.addMemberBtn} onPress={() => toast.show('Add members — search by phone or browse HIT users. Coming soon!', 'info')} accessibilityRole="button">
+                  <Plus size={16} color={colors.brand} />
+                  <Text style={gi2.addMemberText}>Add Members</Text>
+                </Pressable>
+
+                {/* Member list */}
+                {infoMembers
+                  .filter(m => !memberSearch || `${m.user.name || ''} ${m.user.phone || ''}`.toLowerCase().includes(memberSearch.toLowerCase()))
+                  .map((m, i) => {
+                    const isMe = !!user?.id && m.user.id === user.id;
+                    const phone = m.user.phone;
+                    const resolvedRole = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : (m as any).groupRole || null;
+                    const isCreator = !!activeRoom.createdBy?.id && activeRoom.createdBy.id === user?.id;
+                    const isSupportTeam = resolvedRole === 'support_team';
+                    return (
+                      <Pressable
+                        key={`${m.user.id || 'member'}-${i}`}
+                        style={gi2.memberRow}
+                        onLongPress={() => {
+                          // Long press: only if current user is builder/creator and not on own row.
+                          if (!isMe && isCreator) {
+                            setRoleSheetMember({ id: m.user.id, name: m.user.name || 'Member', phone: m.user.phone });
+                          }
+                        }}
+                        delayLongPress={500}
+                        accessibilityRole="button"
+                      >
+                        <View style={gi2.memberAvatar}>
+                          <Text style={gi2.memberInitial}>{(m.user.name || '?').charAt(0).toUpperCase()}</Text>
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={gi2.memberName} numberOfLines={1}>
+                            {m.user.name || 'Member'}{isMe ? ' (You)' : ''}
+                          </Text>
+                          {resolvedRole ? (
+                            <Text style={gi2.memberRole} numberOfLines={1}>{resolvedRole.replace(/_/g, ' ')}</Text>
+                          ) : (
+                            <Text style={gi2.memberMeta} numberOfLines={1}>
+                              {[m.user.role, m.user.companyName].filter(Boolean).join(' · ')}
+                            </Text>
+                          )}
+                        </View>
+                        {m.role === 'admin' && (
+                          <View style={gi.adminPill}><Text style={gi.adminPillText}>Admin</Text></View>
+                        )}
+                        {/* Support team: WhatsApp + Call; others: Call + Chat */}
+                        {!!phone && !isMe && isSupportTeam && (
+                          <>
+                            <Pressable onPress={() => handleMemberWhatsApp(phone)} style={[gi.contactBtn, gi.contactBtnWa]} hitSlop={6} accessibilityRole="button" accessibilityLabel={`WhatsApp ${m.user.name || 'member'}`}>
+                              <MessageCircle size={13} color={colors.greenText} />
+                            </Pressable>
+                            <Pressable onPress={() => handleMemberCall(phone)} style={gi.contactBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Call ${m.user.name || 'member'}`}>
+                              <Phone size={13} color={colors.brand} />
+                            </Pressable>
+                          </>
+                        )}
+                        {!!phone && !isMe && !isSupportTeam && (
+                          <>
+                            <Pressable onPress={() => handleMemberCall(phone)} style={gi.contactBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Call ${m.user.name || 'member'}`}>
+                              <Phone size={13} color={colors.brand} />
+                            </Pressable>
+                            <Pressable onPress={() => handleMemberWhatsApp(phone)} style={[gi.contactBtn, gi.contactBtnWa]} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Chat ${m.user.name || 'member'}`}>
+                              <MessageCircle size={13} color={colors.greenText} />
+                            </Pressable>
+                          </>
+                        )}
                       </Pressable>
+                    );
+                  })}
+                {infoMembers.length === 0 && <Text style={gi.emptyText}>No members to show.</Text>}
+              </View>
+            )}
+
+            {/* ── Media Tab ── */}
+            {groupInfoTab === 'media' && (
+              <View style={gi2.tabContent}>
+                {loadingGroupMedia ? (
+                  <ActivityIndicator color={colors.brand} style={{ paddingVertical: 32 }} />
+                ) : !groupMedia || (groupMedia.media.length === 0 && groupMedia.links.length === 0) ? (
+                  <Text style={gi.emptyText}>Nothing shared in this group yet.</Text>
+                ) : (
+                  <>
+                    {groupMedia.media.length > 0 && (
+                      <View style={{ gap: 8 }}>
+                        <Text style={gi.blockTitle}>Media</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                          {groupMedia.media.map(item => (
+                            item.messageType === 'image' ? (
+                              <Pressable key={item.id} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
+                                <Image source={{ uri: item.url }} style={pd.mediaThumb} resizeMode="cover" />
+                              </Pressable>
+                            ) : (
+                              <Pressable key={item.id} style={pd.mediaBtn} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
+                                <FileText size={13} color={colors.brand} />
+                                <Text style={pd.mediaBtnText} numberOfLines={1}>{item.name || 'Document'}</Text>
+                              </Pressable>
+                            )
+                          ))}
+                        </ScrollView>
+                      </View>
                     )}
-                    {canDelete && (
-                      <Pressable style={gi.actionRow} onPress={handleDelete} accessibilityRole="button">
-                        <Trash2 size={16} color={colors.red} />
-                        <Text style={[gi.actionText, { color: colors.red }]}>Delete Group</Text>
+                    {groupMedia.links.length > 0 && (
+                      <View style={gi.linkList}>
+                        <Text style={gi.blockTitle}>Links</Text>
+                        {groupMedia.links.map(link => (
+                          <Pressable key={link.id} onPress={() => Linking.openURL(link.url).catch(() => {})}>
+                            <Text style={gi.linkText} numberOfLines={1}>{link.url}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                )}
+              </View>
+            )}
+
+            {/* ── Settings Tab ── */}
+            {groupInfoTab === 'settings' && (
+              <View style={gi2.tabContent}>
+                {/* Notifications */}
+                <View style={gi2.settingsSection}>
+                  <Text style={gi2.settingsSectionTitle}>Notifications</Text>
+                  {(['all', 'mute8h', 'mute1w', 'alwaysMute'] as const).map(opt => {
+                    const labels = { all: 'All', mute8h: 'Mute 8h', mute1w: 'Mute 1 week', alwaysMute: 'Always mute' };
+                    return (
+                      <Pressable key={opt} style={gi2.settingsRow} onPress={() => { if (activeRoom?.id) saveNotifPref(activeRoom.id, opt); }} accessibilityRole="button">
+                        <Text style={gi2.settingsLabel}>{labels[opt]}</Text>
+                        {notifPref === opt && <Check size={16} color={colors.brand} />}
                       </Pressable>
-                    )}
-                  </View>
-                ) : null
-              )}
-            />
+                    );
+                  })}
+                </View>
+
+                {/* Add to Favourites */}
+                <View style={gi2.settingsSection}>
+                  <Pressable style={gi2.settingsRow} onPress={() => setIsFavourite(v => !v)} accessibilityRole="button">
+                    <Text style={gi2.settingsLabel}>{isFavourite ? '★ Remove from Favourites' : '☆ Add to Favourites'}</Text>
+                    {isFavourite && <Check size={16} color={colors.brand} />}
+                  </Pressable>
+                  {/* Export Chat */}
+                  <Pressable style={gi2.settingsRow} onPress={() => toast.show('Export chat — coming soon', 'info')} accessibilityRole="button">
+                    <Text style={gi2.settingsLabel}>Export Chat</Text>
+                    <ChevronRight size={16} color={colors.muted} />
+                  </Pressable>
+                </View>
+
+                {/* Danger zone */}
+                <View style={gi2.settingsSection}>
+                  {canLeave && (
+                    <Pressable style={gi2.settingsRow} onPress={() => { setShowGroupInfo(false); handleLeave(); }} accessibilityRole="button">
+                      <LogOut size={16} color={colors.red} />
+                      <Text style={[gi2.settingsLabel, { color: colors.red }]}>Leave Group</Text>
+                    </Pressable>
+                  )}
+                  <Pressable style={gi2.settingsRow} onPress={() => toast.show('Report group — coming soon', 'info')} accessibilityRole="button">
+                    <Text style={[gi2.settingsLabel, { color: colors.red }]}>Report Group</Text>
+                  </Pressable>
+                  {canDelete && (
+                    <Pressable style={gi2.settingsRow} onPress={() => { setShowGroupInfo(false); handleDelete(); }} accessibilityRole="button">
+                      <Trash2 size={16} color={colors.red} />
+                      <Text style={[gi2.settingsLabel, { color: colors.red }]}>Delete Group</Text>
+                    </Pressable>
+                  )}
+                </View>
+
+                {/* Footer */}
+                {activeRoom.createdBy && (
+                  <Text style={gi2.settingsFooter}>
+                    {'Created by '}{activeRoom.createdBy.name || 'Unknown'}
+                  </Text>
+                )}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* ── Role assignment bottom sheet (long-press on member row) ── */}
+      <Modal visible={!!roleSheetMember} transparent animationType="slide" onRequestClose={() => setRoleSheetMember(null)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setRoleSheetMember(null)}>
+          <Pressable style={gi2.roleSheet} onPress={() => {}}>
+            <Text style={gi2.roleSheetTitle}>{roleSheetMember?.name}</Text>
+            {([
+              { role: 'sales_manager', label: 'Sales Manager' },
+              { role: 'picker_site_visit', label: 'Picker / Site Visit' },
+              { role: 'support_team', label: 'Support Team' },
+            ] as const).map(opt => (
+              <Pressable key={opt.role} style={gi2.roleOption} onPress={() => handleAssignGroupRole(roleSheetMember!.id, opt.role)} accessibilityRole="button">
+                <Text style={gi2.roleOptionText}>{opt.label}</Text>
+              </Pressable>
+            ))}
+            <Pressable style={gi2.roleOption} onPress={() => handleAssignGroupRole(roleSheetMember!.id, null)} accessibilityRole="button">
+              <Text style={[gi2.roleOptionText, { color: colors.muted2 }]}>Remove Role</Text>
+            </Pressable>
+            <Pressable style={[gi2.roleOption, { borderTopWidth: 1, borderTopColor: colors.line }]} onPress={() => setRoleSheetMember(null)} accessibilityRole="button">
+              <Text style={[gi2.roleOptionText, { color: colors.muted2 }]}>Cancel</Text>
+            </Pressable>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* ── Site Visit bottom sheet (from Group Info 4-action row, Part 3) ── */}
+      <Modal visible={showGroupInfoSiteVisit} transparent animationType="slide" onRequestClose={() => setShowGroupInfoSiteVisit(false)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setShowGroupInfoSiteVisit(false)}>
+          <Pressable style={gi2.siteVisitSheet} onPress={() => {}}>
+            <View style={gi2.siteVisitHeader}>
+              <CalendarIcon size={18} color={colors.brand} />
+              <Text style={gi2.siteVisitTitle}>Schedule Site Visit</Text>
+              <Pressable onPress={() => setShowGroupInfoSiteVisit(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20, gap: 10 }} keyboardShouldPersistTaps="handled">
+              <Text style={gi2.siteVisitLabel}>Date (YYYY-MM-DD)</Text>
+              <TextInput style={gi2.siteVisitInput} value={siteVisitForm.date} onChangeText={v => setSiteVisitForm(f => ({ ...f, date: v }))} placeholder="e.g. 2026-11-15" placeholderTextColor={colors.muted} autoCapitalize="none" />
+              <Text style={gi2.siteVisitLabel}>Time</Text>
+              <TextInput style={gi2.siteVisitInput} value={siteVisitForm.time} onChangeText={v => setSiteVisitForm(f => ({ ...f, time: v }))} placeholder="e.g. 11:00 AM" placeholderTextColor={colors.muted} />
+              <Text style={gi2.siteVisitLabel}>Address</Text>
+              <TextInput style={gi2.siteVisitInput} value={siteVisitForm.address} onChangeText={v => setSiteVisitForm(f => ({ ...f, address: v }))} placeholder="Site address" placeholderTextColor={colors.muted} />
+              <Text style={gi2.siteVisitLabel}>Notes</Text>
+              <TextInput style={[gi2.siteVisitInput, { height: 72, textAlignVertical: 'top' }]} value={siteVisitForm.notes} onChangeText={v => setSiteVisitForm(f => ({ ...f, notes: v }))} placeholder="Any notes…" placeholderTextColor={colors.muted} multiline />
+              <Pressable style={[gi2.siteVisitBtn, savingSiteVisit && { opacity: 0.6 }]} onPress={handleGroupInfoSiteVisit} disabled={savingSiteVisit} accessibilityRole="button">
+                {savingSiteVisit ? <ActivityIndicator size="small" color={colors.white} /> : <Text style={gi2.siteVisitBtnText}>Schedule Visit</Text>}
+              </Pressable>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── Support Team bottom sheet (Part 4) ── */}
+      <Modal visible={showSupportTeam} transparent animationType="slide" onRequestClose={() => setShowSupportTeam(false)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setShowSupportTeam(false)}>
+          <Pressable style={gi2.supportSheet} onPress={() => {}}>
+            <View style={gi2.siteVisitHeader}>
+              <Phone size={18} color={colors.blue} />
+              <Text style={gi2.siteVisitTitle}>Support Team</Text>
+              <Pressable onPress={() => setShowSupportTeam(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
+            </View>
+            {(() => {
+              const supportMembers = infoMembers.filter(m => {
+                const resolved = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : (m as any).groupRole || null;
+                return resolved === 'support_team';
+              });
+              if (supportMembers.length === 0) {
+                return <Text style={[gi.emptyText, { padding: 20, textAlign: 'center' }]}>No support team members assigned yet.</Text>;
+              }
+              return supportMembers.map((m, i) => (
+                <View key={`${m.user.id}-${i}`} style={gi2.supportRow}>
+                  <View style={gi.memberAvatar}>
+                    <Text style={gi.memberInitial}>{(m.user.name || '?').charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={gi2.memberName} numberOfLines={1}>{m.user.name || 'Member'}</Text>
+                  </View>
+                  {!!m.user.phone && (
+                    <>
+                      <Pressable onPress={() => handleMemberWhatsApp(m.user.phone)} style={[gi.contactBtn, gi.contactBtnWa]} hitSlop={6} accessibilityRole="button" accessibilityLabel="WhatsApp">
+                        <MessageCircle size={13} color={colors.greenText} />
+                      </Pressable>
+                      <Pressable onPress={() => handleMemberCall(m.user.phone)} style={gi.contactBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="Call">
+                        <Phone size={13} color={colors.brand} />
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+              ));
+            })()}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── QR Code Modal (Part 5) ── */}
+      <Modal visible={showQrModal} transparent animationType="fade" onRequestClose={() => setShowQrModal(false)}>
+        <View style={gi2.qrOverlay}>
+          <View style={gi2.qrSheet}>
+            <Pressable style={gi2.qrClose} onPress={() => setShowQrModal(false)} hitSlop={8}><X size={22} color={colors.ink} /></Pressable>
+            <Text style={gi2.qrHeading}>Scan to join</Text>
+            {loadingInvite ? (
+              <ActivityIndicator color={colors.brand} style={{ marginVertical: 40 }} />
+            ) : groupInvite?.inviteUrl ? (
+              <>
+                <View style={gi2.qrBox}>
+                  <QRCode value={groupInvite.inviteUrl} size={200} color={colors.night} backgroundColor={colors.white} quietZone={12} />
+                </View>
+              </>
+            ) : (
+              <Text style={gi2.qrFallback}>{groupInvite?.inviteUrl || 'Could not load invite link'}</Text>
+            )}
+            <Text style={gi2.qrGroupName} numberOfLines={1}>{roomDisplayName(activeRoom)}</Text>
+            <Text style={gi2.qrMemberCount}>{infoMembers.length} {infoMembers.length === 1 ? 'member' : 'members'}</Text>
+            <View style={gi2.qrActions}>
+              <Pressable style={gi2.qrBtn} onPress={async () => { if (!groupInvite?.inviteUrl) return; try { await Share.share({ message: groupInvite.inviteUrl, url: groupInvite.inviteUrl }); } catch { await Clipboard.setStringAsync(groupInvite.inviteUrl); toast.show('Link copied', 'success'); } }} accessibilityRole="button">
+                <Share2 size={16} color={colors.white} />
+                <Text style={gi2.qrBtnText}>Share Link</Text>
+              </Pressable>
+              <Pressable style={[gi2.qrBtn, gi2.qrBtnOutline]} onPress={async () => { if (!groupInvite?.inviteUrl) return; await Clipboard.setStringAsync(groupInvite.inviteUrl); toast.show('Link copied', 'success'); }} accessibilityRole="button">
+                <LinkIcon size={16} color={colors.brand} />
+                <Text style={[gi2.qrBtnText, { color: colors.brand }]}>Copy Link</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* Share sheet (tracked link, QR, brochure) for a builder's property —
@@ -6940,6 +7267,89 @@ const gi = StyleSheet.create({
   actions: { paddingTop: 12, gap: 2 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
   actionText: { fontSize: 13, fontWeight: '800', color: colors.muted2 },
+});
+
+// gi2: Group Info redesign styles (Group Info UI, Oct 2026).
+// Full-screen WhatsApp-style sheet with top bar, header, action buttons, and tabs.
+const gi2 = StyleSheet.create({
+  // Full-screen container — fills the whole Modal.
+  fullScreen: { flex: 1, backgroundColor: colors.white },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
+  topBarTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: colors.ink, textAlign: 'center', marginHorizontal: 4 },
+  topBarBtn: { padding: 8 },
+  topBarRight: { flexDirection: 'row', alignItems: 'center' },
+  // 3-dot dropdown inside the full-screen sheet.
+  infoMenu: { position: 'absolute', right: 12, top: 52, backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.line, paddingVertical: 4, minWidth: 160, zIndex: 50, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 },
+  infoMenuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  infoMenuText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  // Header section.
+  headerSection: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
+  avatarWrap: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  avatarEditBadge: { position: 'absolute', bottom: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.white },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  groupName: { fontSize: 18, fontWeight: '800', color: colors.ink, textAlign: 'center', flexShrink: 1 },
+  groupSubtitle: { fontSize: 12, color: colors.muted2, fontWeight: '600' },
+  descRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  descText: { fontSize: 12.5, color: colors.muted, fontStyle: 'italic' },
+  // 4-action-button row.
+  actionRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 16, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  actionBtn: { alignItems: 'center', gap: 6, minWidth: 64 },
+  actionIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: `${colors.brand}33` },
+  actionLabel: { fontSize: 11, fontWeight: '700', color: colors.ink },
+  // 3-tab row.
+  tabRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
+  tabBtn: { flex: 1, paddingVertical: 12, alignItems: 'center' },
+  tabBtnActive: { borderBottomWidth: 2, borderBottomColor: colors.brand },
+  tabLabel: { fontSize: 13, fontWeight: '700', color: colors.muted2 },
+  tabLabelActive: { color: colors.brand },
+  tabContent: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 24 },
+  // Members tab.
+  memberSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 10 },
+  memberSearchInput: { flex: 1, fontSize: 13, color: colors.ink },
+  addMemberBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: colors.brandTint, borderRadius: 10, borderWidth: 1, borderColor: `${colors.brand}33`, marginBottom: 10 },
+  addMemberText: { fontSize: 13, fontWeight: '700', color: colors.brand },
+  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  memberAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
+  memberInitial: { fontSize: 14, fontWeight: '800', color: colors.brand },
+  memberName: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  memberMeta: { fontSize: 11, color: colors.muted2, textTransform: 'capitalize' },
+  memberRole: { fontSize: 11, color: colors.brand, fontWeight: '700', textTransform: 'capitalize' },
+  // Settings tab.
+  settingsSection: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, overflow: 'hidden', marginBottom: 14 },
+  settingsSectionTitle: { fontSize: 11, fontWeight: '800', color: colors.muted2, letterSpacing: 0.4, textTransform: 'uppercase', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 13, borderTopWidth: 1, borderTopColor: colors.line },
+  settingsLabel: { flex: 1, fontSize: 13.5, fontWeight: '600', color: colors.ink },
+  settingsFooter: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingTop: 8, paddingBottom: 4 },
+  // Role assignment bottom sheet.
+  roleOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  roleSheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 24 },
+  roleSheetTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  roleOption: { paddingHorizontal: 18, paddingVertical: 14 },
+  roleOptionText: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  // Site Visit bottom sheet.
+  siteVisitSheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '90%', paddingBottom: 8 },
+  siteVisitHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  siteVisitTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: colors.ink },
+  siteVisitLabel: { fontSize: 11.5, fontWeight: '700', color: colors.muted2, marginTop: 6 },
+  siteVisitInput: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.ink, backgroundColor: colors.white },
+  siteVisitBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 10 },
+  siteVisitBtnText: { color: colors.white, fontWeight: '800', fontSize: 14 },
+  // Support Team bottom sheet.
+  supportSheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '70%', paddingBottom: 16 },
+  supportRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 10, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.line },
+  // QR modal.
+  qrOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center' },
+  qrSheet: { backgroundColor: colors.white, borderRadius: 20, padding: 24, alignItems: 'center', width: '85%', gap: 10 },
+  qrClose: { alignSelf: 'flex-end', padding: 4 },
+  qrHeading: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  qrBox: { padding: 12, backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.line, marginVertical: 8 },
+  qrFallback: { fontSize: 12, color: colors.muted2, textAlign: 'center' },
+  qrGroupName: { fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'center' },
+  qrMemberCount: { fontSize: 12, color: colors.muted2 },
+  qrActions: { flexDirection: 'row', gap: 10, marginTop: 8, width: '100%' },
+  qrBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 12 },
+  qrBtnOutline: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.brand },
+  qrBtnText: { fontSize: 13, fontWeight: '700', color: colors.white },
 });
 
 const sh = StyleSheet.create({

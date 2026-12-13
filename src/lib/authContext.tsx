@@ -59,10 +59,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userIdRef = useRef<string | null>(null);
 
   // Commit a resolved user + its status. One place, so userIdRef never drifts.
+  // 'unassigned' auth status was set when role === 'unassigned'; after DB migration
+  // that role no longer exists, so every user lands as 'authenticated'.
   const commitUser = useCallback((u: User) => {
     userIdRef.current = u.id || null;
     setUserState(u);
-    setStatus(u.role === 'unassigned' ? 'unassigned' : 'authenticated');
+    setStatus('authenticated');
   }, []);
 
   const runSessionCheck: () => Promise<void> = useCallback(async () => {

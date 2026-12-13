@@ -18,7 +18,7 @@ export interface NavEntry {
 }
 
 export const NAV_ENTRIES: NavEntry[] = [
-  // D9: user/unassigned added (OVERVIEW_ROLES). They already land on Overview
+  // D9: user added (OVERVIEW_ROLES). They already land on Overview
   // from app/index.tsx but had no drawer entry to get back to it.
   { label: 'Overview', route: '/(dashboard)/crm', roles: [...OVERVIEW_ROLES] },
   { label: 'Projects', route: '/(dashboard)/projects', roles: [], cap: 'nav.projects' },
@@ -28,7 +28,8 @@ export const NAV_ENTRIES: NavEntry[] = [
   // PRESENTATION ONLY: the real boundary is the server's restrictTo('admin') on
   // GET /users and PUT /users/:id/role.
   { label: 'Users', route: '/(dashboard)/admin-users', roles: ['admin'] },
-  { label: 'Field Check-in', route: '/(dashboard)/field', roles: ['employee'] },
+  // Field Check-in removed — employee role no longer exists after DB migration (employee→agent).
+  // { label: 'Field Check-in', route: '/(dashboard)/field', roles: ['employee'] },
   { label: 'My Card', route: '/(dashboard)/my-card', roles: ['*'] },
   { label: 'Meri Quotations', route: '/(dashboard)/quotations', roles: ['*'] },
   { label: 'Notifications', route: '/(dashboard)/notifications', roles: ['*'] },

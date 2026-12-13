@@ -95,7 +95,6 @@ function DashboardShell() {
         <Stack.Screen name="admin-users" />
         <Stack.Screen name="chat" />
         <Stack.Screen name="group-chat" />
-        <Stack.Screen name="captain-team" />
         <Stack.Screen name="field" />
         <Stack.Screen name="archive" />
         <Stack.Screen name="notifications" />

@@ -106,11 +106,10 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, 
   // An admin's getAll returns EVERY project, and admin is the only role this row is
   // shown to, so reading `owner.name` unconditionally — which is what this line did
   // first — printed `Captain: <builder name> · Change` on projects that have never
-  // had a captain, asserting an assignment the database does not contain. `role` is
-  // already on the populated owner (ProjectRepository.js:17 populates
-  // 'name role companyName phone') so the gate costs no extra request. `assignedAgent`
-  // needs no equivalent: nothing but assign-agent ever writes it.
-  const captainName = project.owner?.role === 'captain' ? project.owner.name : undefined;
+  // The owner's role is set by the backend. After DB migration captain→builder,
+  // so project owners will have role 'builder'. We show the assigned-builder name
+  // in the "Assign Captain" row label.
+  const captainName = (project.owner?.role === 'builder' || project.owner?.role === 'captain') ? project.owner.name : undefined;
   const agentName = project.assignedAgent?.name;
   // Co-captain count comes from `coCaptains` (ids), NOT coCaptainDetails: the ids
   // are present on every response shape, while the populated details are only
@@ -721,13 +720,12 @@ export default function ProjectsScreen() {
       // that junk used to be written straight into `projects` state.
       setProjects(prev => prev.map(p => (p.id === updated.id ? {
         ...updated,
-        // role is the known role of each endpoint's candidates: /projects/captains
-        // lists captains, and getMyAgents selects role 'employee' users.
+        // role reflects post-migration values: builder owns projects, agent is assignable.
         owner: mode === 'captain'
-          ? { id: u.id, name: u.name, role: 'captain', companyName: u.companyName }
+          ? { id: u.id, name: u.name, role: 'builder', companyName: u.companyName }
           : p.owner,
         assignedAgent: mode === 'agent'
-          ? { id: u.id, name: u.name, role: 'employee' }
+          ? { id: u.id, name: u.name, role: 'agent' }
           : p.assignedAgent,
       } : p)));
       toast.show(mode === 'captain' ? 'Captain assigned' : 'Agent assigned', 'success');
@@ -765,8 +763,8 @@ export default function ProjectsScreen() {
             coCaptains: ids.includes(u.id) ? ids : [...ids, u.id],
             coCaptainDetails: details.some(d => d.id === u.id)
               ? details
-              // role is known, not guessed: /projects/captains only lists captains.
-              : [...details, { id: u.id, name: u.name, role: 'captain', companyName: u.companyName }],
+              // role reflects post-migration: /projects/captains returns builders.
+              : [...details, { id: u.id, name: u.name, role: 'builder', companyName: u.companyName }],
           };
         }
         return {
