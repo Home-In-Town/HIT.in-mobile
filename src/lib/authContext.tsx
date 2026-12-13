@@ -22,7 +22,7 @@ interface AuthContextType {
   user: User | null;
   // 'offline' (D3): the server could not be reached after bounded retries; the
   // stored token is kept and the UI shows a Retry screen, not the login screen.
-  status: 'loading' | 'authenticated' | 'unauthenticated' | 'unassigned' | 'offline';
+  status: 'loading' | 'authenticated' | 'unauthenticated' | 'offline';
   setUser: (user: User | null) => void;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
@@ -59,8 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userIdRef = useRef<string | null>(null);
 
   // Commit a resolved user + its status. One place, so userIdRef never drifts.
-  // 'unassigned' auth status was set when role === 'unassigned'; after DB migration
-  // that role no longer exists, so every user lands as 'authenticated'.
+  // Every user lands as 'authenticated' (the 'unassigned' status was retired
+  // with the role DB migration — captain→builder, employee→agent, unassigned→user).
   const commitUser = useCallback((u: User) => {
     userIdRef.current = u.id || null;
     setUserState(u);

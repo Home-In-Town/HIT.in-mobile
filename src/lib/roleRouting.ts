@@ -15,8 +15,8 @@ export function homeRouteForRole(_role?: string | null): HomeRoute {
   return '/(dashboard)/crm';
 }
 
-// chat.routes.js is restrictTo('admin','builder','agent','captain','employee'),
-// so a user/unassigned account gets a 403 for /chat/sessions. PREVIOUS
+// chat.routes.js is restrictTo('admin','builder','agent'),
+// so a user account gets a 403 for /chat/sessions. PREVIOUS
 // BEHAVIOUR: ChatEmbedded swallowed every error and rendered "No conversations
 // yet", which hid both the role gate and a plain network failure.
 export function isChatsForbidden(err: unknown): boolean {

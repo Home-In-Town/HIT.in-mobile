@@ -57,7 +57,7 @@ function RootNavigator() {
     if (status === 'unauthenticated' && inDashboard) {
       // Logged out while inside the dashboard → back to login
       router.replace('/login');
-    } else if ((status === 'authenticated' || status === 'unassigned') && inLogin) {
+    } else if (status === 'authenticated' && inLogin) {
       // Logged in while on login screen → into the dashboard, via '/' so
       // app/index.tsx does the role routing.
       router.replace('/');

@@ -15,7 +15,7 @@ import { usePathname, useRouter } from 'expo-router';
 // entry's.
 import {
   LayoutDashboard, Building2, BarChart3, ShoppingBag,
-  Users, Briefcase, Bell, User, Building, LogOut,
+  Users, Bell, User, Building, LogOut,
   X, Shield, Settings, CreditCard, FileText, ChevronRight, Home,
 } from '../icons';
 import { useAuth } from '../lib/authContext';
@@ -41,15 +41,14 @@ const DRAWER_W = Math.min(300, SCREEN_W * 0.8);
 // as the AI Leads tab, so deleting the file would break the Overview screen even
 // though its route is now unreachable. 
 //
-// `Field Check-in` is deliberately kept. It points at /(dashboard)/field, which is
-// a DIFFERENT screen from Field Team's /(dashboard)/employees, and app/index.tsx
-// redirects employee accounts to it.
+// `Field Check-in` entry removed — the field screen (/(dashboard)/field) is
+// no longer routed to automatically; employee role does not exist after DB migration.
 // Which entries exist and who sees them lives in src/lib/navItems.ts (pure, tested).
 // Previous behaviour: the list was inline here with Marketplace limited to
 // admin/builder/captain. Only the icons stay here so the lib file needs no RN imports.
 const NAV_ICONS: Record<string, any> = {
   Overview: LayoutDashboard, Projects: Building2, Marketplace: ShoppingBag, Analytics: BarChart3,
-  Organizations: Building, Users: Shield, 'Field Check-in': Briefcase, 'My Card': CreditCard,
+  Organizations: Building, Users: Shield, 'My Card': CreditCard,
   'Meri Quotations': FileText, Notifications: Bell, Profile: User,
 };
 
