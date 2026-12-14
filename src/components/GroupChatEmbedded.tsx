@@ -4114,6 +4114,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                in the empty state all still call setShowCreate(true)), so groups
                can still be created — just not from this header. */}
         <View style={[s.listHeaderWrap, showSearch && { marginTop: floatTop }]}>
+          {/* "+" create group button — always visible in the header */}
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingTop: showSearch ? 0 : 8 }}>
+            <Pressable onPress={() => setShowCreate(true)} hitSlop={8} accessibilityLabel="Create group" style={{ padding: 6 }}>
+              <Plus size={22} color={colors.brand} />
+            </Pressable>
+          </View>
           {showSearch && (
             <View style={s.listHeader}>
               <View style={s.searchInline}>
@@ -5459,11 +5465,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
           The root scroller is a FlatList over the members in the Members tab,
           with everything above them in ListHeaderComponent. ── */}
-      <Modal visible={showGroupInfo} transparent animationType="slide" onRequestClose={() => setShowGroupInfo(false)}>
+      <Modal visible={showGroupInfo} transparent animationType="slide" onRequestClose={() => { setShowGroupInfo(false); setShowGroupMenu(false); }}>
         <View style={gi2.fullScreen}>
           {/* ── Top bar ── */}
           <View style={gi2.topBar}>
-            <Pressable onPress={() => setShowGroupInfo(false)} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close group info">
+            <Pressable onPress={() => { setShowGroupInfo(false); setShowGroupMenu(false); }} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close group info">
               <ChevronLeft size={22} color={colors.ink} />
             </Pressable>
             <Text style={gi2.topBarTitle} numberOfLines={1}>Group Info</Text>

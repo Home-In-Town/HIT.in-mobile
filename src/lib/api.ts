@@ -3264,9 +3264,8 @@ export { API_URL };
 // POST /api/group-chat/join/:inviteCode exists for joining via QR but is not called from this UI.
 export const groupInfoApi = {
   async assignGroupRole(roomId: string, userId: string, groupRole: string | null): Promise<void> {
-    // PATCH /api/group-chat/:roomId/members/:userId/group-role
-    // groupRole: 'sales_manager' | 'picker_site_visit' | 'support_team' | null (null = remove)
-    const response = await fetch(`${API_URL}/group-chat/${encodeURIComponent(roomId)}/members/${encodeURIComponent(userId)}/group-role`, {
+    // PATCH /api/group-chat/rooms/:roomId/members/:userId/group-role
+    const response = await fetch(`${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(userId)}/group-role`, {
       method: 'PATCH',
       headers: await authHeaders(),
       body: JSON.stringify({ groupRole }),
@@ -3274,19 +3273,16 @@ export const groupInfoApi = {
     await handleResponse<void>(response);
   },
   async getGroupInvite(roomId: string): Promise<{ inviteCode: string; inviteUrl: string }> {
-    // GET /api/group-chat/:roomId/invite
-    const response = await fetch(`${API_URL}/group-chat/${encodeURIComponent(roomId)}/invite`, {
+    // GET /api/group-chat/rooms/:roomId/invite
+    const response = await fetch(`${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/invite`, {
       headers: await authHeaders(),
     });
     return handleResponse<{ inviteCode: string; inviteUrl: string }>(response);
   },
   async scheduleSiteVisit(data: { roomId: string; date: string; time: string; address: string; notes: string }): Promise<{ _id: string }> {
-    // POST /api/group-chat/:roomId/site-visit
-    // Previously called POST /api/site-visits, which requires { leadId, projectId? } and
-    // returned 400 for every group-info submission. The dedicated group-chat route accepts
-    // { date, time, address, notes } scoped to the room.
+    // POST /api/group-chat/rooms/:roomId/site-visit
     const { roomId, ...body } = data;
-    const response = await fetch(`${API_URL}/group-chat/${encodeURIComponent(roomId)}/site-visit`, {
+    const response = await fetch(`${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/site-visit`, {
       method: 'POST',
       headers: await authHeaders(),
       body: JSON.stringify(body),
