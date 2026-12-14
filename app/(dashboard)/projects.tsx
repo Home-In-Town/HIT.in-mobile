@@ -65,18 +65,18 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, 
   // Role gate — the record of WHY, corrected. An earlier comment here claimed the
   // assignment rows were invisible because of role CASING ('Admin' vs 'admin'),
   // and commit c1f266c added .toLowerCase() on that theory. That was a no-op:
-  // HIT_Backend/models/User.js:15 declares the role enum
-  // ['admin','builder','agent','unassigned','user','employee','captain'] — already
-  // all lowercase — which is precisely why it fixed nothing. The normalisation is
-  // kept only as cheap defence against stray whitespace/casing from storage.
+  // HIT_Backend/models/User.js declares the role enum
+  // ['admin','builder','agent','user'] — already all lowercase — which is
+  // precisely why it fixed nothing. The normalisation is kept only as cheap
+  // defence against stray whitespace/casing from storage.
   // What the gate really does: a `builder` (the role that can create projects) sees
   // NEITHER row, and that is correct — GET /projects/captains is restrictTo('admin')
-  // and GET /projects/my-agents is restrictTo('captain'), so a builder has nothing
-  // to pick from. This gate is PRESENTATION ONLY; restrictTo in
+  // and GET /projects/my-agents is restrictTo('builder'), so only the matching
+  // role has candidates to pick from. This gate is PRESENTATION ONLY; restrictTo in
   // HIT_Backend/middleware/auth.js is the actual boundary.
   // Now decided by can() (src/lib/permissions.ts); previously three inline role
   // comparisons here. Same rows, same roles: assign captain / co-captain = admin,
-  // assign agent = captain.
+  // assign agent = builder.
   const isAdmin = can(user, 'project.assignCaptain');
   const isCaptain = can(user, 'project.assignAgent');
   // Owner side = admin, project owner or co-captain. The assigned agent is NOT owner
