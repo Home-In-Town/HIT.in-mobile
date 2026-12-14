@@ -3110,7 +3110,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     setShowGroupInfo(true);
     setGroupInfoTab('members');
     setMemberSearch('');
-    if (activeRoom?.id) loadNotifPref(activeRoom.id);
+    if (activeRoom?.id) {
+      loadNotifPref(activeRoom.id);
+      // Load favourite state. Previously only stored in memory, so it reset on
+      // every sheet open. Now persisted with the same AsyncStorage pattern as
+      // notif_pref_.
+      AsyncStorage.getItem(`fav_group_${activeRoom.id}`).then(val => {
+        setIsFavourite(val === 'true');
+      }).catch(() => {});
+    }
   }, [activeRoom?.id, loadNotifPref]);
 
   // Load the QR invite on demand.
@@ -5528,7 +5536,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
             {/* ── 4 Action buttons ── */}
             <View style={gi2.actionRow}>
-              <Pressable style={gi2.actionBtn} onPress={() => { setShowGroupInfo(false); handleMemberCall(activeRoom.members[0]?.user?.phone); }} accessibilityRole="button">
+              <Pressable style={gi2.actionBtn} onPress={() => {
+                // Previously called members[0]?.user?.phone, which is insertion-order
+                // arbitrary and may be the current user's own number. Now uses the
+                // builder contact (available on builder/project rooms), or falls back
+                // to the first non-self member who has a phone number.
+                const builderPhone = (activeRoom.builder as any)?.phone;
+                const fallbackPhone = activeRoom.members.find(
+                  m => m.user.id !== user?.id && m.user.phone
+                )?.user?.phone;
+                setShowGroupInfo(false);
+                handleMemberCall(builderPhone || fallbackPhone);
+              }} accessibilityRole="button">
                 <View style={gi2.actionIcon}><Phone size={20} color={colors.brand} /></View>
                 <Text style={gi2.actionLabel}>Call</Text>
               </Pressable>
@@ -5585,16 +5604,20 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   .map((m, i) => {
                     const isMe = !!user?.id && m.user.id === user.id;
                     const phone = m.user.phone;
-                    const resolvedRole = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : (m as any).groupRole || null;
+                    const resolvedRole = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : m.groupRole || null;
                     const isCreator = !!activeRoom.createdBy?.id && activeRoom.createdBy.id === user?.id;
+                    // Promoted admins can also assign roles: previously only the original
+                    // creator could long-press. Now matches the same set who can manage the
+                    // room elsewhere (canManageRoomAvatar: creator or any room admin).
+                    const isGroupAdmin = infoAdmins.some(a => a.user.id === user?.id);
                     const isSupportTeam = resolvedRole === 'support_team';
                     return (
                       <Pressable
                         key={`${m.user.id || 'member'}-${i}`}
                         style={gi2.memberRow}
                         onLongPress={() => {
-                          // Long press: only if current user is builder/creator and not on own row.
-                          if (!isMe && isCreator) {
+                          // Long press: only if current user is creator or a group admin, and not on own row.
+                          if (!isMe && (isCreator || isGroupAdmin)) {
                             setRoleSheetMember({ id: m.user.id, name: m.user.name || 'Member', phone: m.user.phone });
                           }
                         }}
@@ -5709,7 +5732,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
                 {/* Add to Favourites */}
                 <View style={gi2.settingsSection}>
-                  <Pressable style={gi2.settingsRow} onPress={() => setIsFavourite(v => !v)} accessibilityRole="button">
+                  <Pressable style={gi2.settingsRow} onPress={() => {
+                    // Previously only updated in-memory — the toggle reset every sheet open.
+                    // Now persisted to AsyncStorage with the same key pattern as notif_pref_.
+                    const next = !isFavourite;
+                    setIsFavourite(next);
+                    if (activeRoom?.id) {
+                      AsyncStorage.setItem(`fav_group_${activeRoom.id}`, String(next)).catch(() => {});
+                    }
+                  }} accessibilityRole="button">
                     <Text style={gi2.settingsLabel}>{isFavourite ? '★ Remove from Favourites' : '☆ Add to Favourites'}</Text>
                     {isFavourite && <Check size={16} color={colors.brand} />}
                   </Pressable>

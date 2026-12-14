@@ -2369,7 +2369,11 @@ export interface GroupRoom {
    * and area rooms), so the client must treat it as "may be absent" and only
    * render Call / WhatsApp when it is actually present.
    */
-  members: Array<{ user: { id: string; name: string; role: string; companyName?: string; phone?: string }; role: string; joinedAt?: string }>;
+  // groupRole is the display role within this group (sales_manager | picker_site_visit |
+  // support_team | null). Previously absent from this type, so every check that read it
+  // used `(m as any).groupRole` and always saw undefined — transformGroupRoom was not
+  // passing it through. Now mapped explicitly in the transformer.
+  members: Array<{ user: { id: string; name: string; role: string; companyName?: string; phone?: string }; role: string; groupRole?: string | null; joinedAt?: string }>;
   description: string;
   isUniversal?: boolean;
   canLeave?: boolean;
@@ -2607,6 +2611,10 @@ function transformGroupRoom(raw: any): GroupRoom {
       // can distinguish "no number available" from an empty string.
       user: { id: String(m?.user?._id || m?.user?.id || ''), name: m?.user?.name || '', role: m?.user?.role || '', companyName: m?.user?.companyName || '', phone: m?.user?.phone || undefined },
       role: m?.role || 'member',
+      // groupRole was previously stripped here, so (m as any).groupRole in the UI
+      // always returned undefined — role badges, support-team filter, and button
+      // layout were silently broken. Now passed through explicitly.
+      groupRole: m?.groupRole ?? null,
       joinedAt: m?.joinedAt,
     })),
     description: raw?.description || '',
@@ -3273,11 +3281,15 @@ export const groupInfoApi = {
     return handleResponse<{ inviteCode: string; inviteUrl: string }>(response);
   },
   async scheduleSiteVisit(data: { roomId: string; date: string; time: string; address: string; notes: string }): Promise<{ _id: string }> {
-    // POST /api/site-visits
-    const response = await fetch(`${API_URL}/site-visits`, {
+    // POST /api/group-chat/:roomId/site-visit
+    // Previously called POST /api/site-visits, which requires { leadId, projectId? } and
+    // returned 400 for every group-info submission. The dedicated group-chat route accepts
+    // { date, time, address, notes } scoped to the room.
+    const { roomId, ...body } = data;
+    const response = await fetch(`${API_URL}/group-chat/${encodeURIComponent(roomId)}/site-visit`, {
       method: 'POST',
       headers: await authHeaders(),
-      body: JSON.stringify(data),
+      body: JSON.stringify(body),
     });
     return handleResponse<{ _id: string }>(response);
   },
