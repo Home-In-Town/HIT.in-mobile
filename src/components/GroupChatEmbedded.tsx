@@ -5843,7 +5843,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             </View>
             {(() => {
               const supportMembers = infoMembers.filter(m => {
-                const resolved = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : (m as any).groupRole || null;
+                const resolved = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : m.groupRole || null;
                 return resolved === 'support_team';
               });
               if (supportMembers.length === 0) {
