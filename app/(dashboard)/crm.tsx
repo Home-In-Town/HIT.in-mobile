@@ -209,15 +209,20 @@ export default function HomeDashboard() {
   // handler used to be missing, so back exited the app with no warning;
   // now it asks first. (User-facing text is Hinglish by design.)
   //
-  // Previously this was a plain useEffect, which kept the BackHandler registered
-  // even when a sidebar screen (Projects, Notifications, My Card, etc.) was on
-  // top of the stack. Those screens are separate expo-router Stack screens; the
-  // crm screen stays MOUNTED but is not focused, so it must NOT intercept back —
-  // expo-router's stack should handle it and pop back to crm. Gating with
-  // useFocusEffect means the handler is only active when this screen is focused.
+  // Gated with useFocusEffect so sidebar screens (Projects, Notifications etc.)
+  // — which are separate Stack screens that leave crm mounted underneath —
+  // do not intercept back. groupRoomOpen guard: when a group room is open,
+  // GroupChatEmbedded's own BackHandler owns the press; returning false here
+  // lets it run first.
+  //
+  // My Group reports when a group chat is open (its composer must stay above
+  // the floating nav).
+  const [groupRoomOpen, setGroupRoomOpen] = useState(false);
+
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (groupRoomOpen) return false;
         if (tab === 'leadmatch') {
           Alert.alert(
             'App Band Karo?',
@@ -228,13 +233,13 @@ export default function HomeDashboard() {
             ],
             { cancelable: true }
           );
-          return true; // prevent the default (immediate) exit
+          return true;
         }
         setTab('leadmatch');
         return true;
       });
       return () => sub.remove();
-    }, [tab])
+    }, [tab, groupRoomOpen])
   );
   const goUpload = () => router.push('/(dashboard)/add-project' as any);
   // My Post / Matching triggers + match count published by the Lead Match hub,
@@ -256,9 +261,6 @@ export default function HomeDashboard() {
     else setShowIntentPicker(true);
   }, []);
   const lmBadge = typeof lmMatchCount === 'number' && lmMatchCount > 0 ? lmMatchCount : 0;
-  // My Group reports when a group chat is open (its composer must stay above
-  // the floating nav).
-  const [groupRoomOpen, setGroupRoomOpen] = useState(false);
   // Floating header: measured height -> space the content leaves above it.
   // BUG-10: the initial value used to be a hardcoded 58, so the first render's
   // floatTop was wrong (too tall or too short) until onLayout fired. It starts
