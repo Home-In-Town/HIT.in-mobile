@@ -279,8 +279,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   onActionsReady?: (actions: {
     post: () => void;
     matching: () => void;
-    // Return to the default landing view (no AI conversation in progress).
     resetToLanding: () => void;
+    // Called by crm.tsx's gesture-nav beforeRemove handler when a group room
+    // is open — closes the room or the group info modal instead of popping.
+    back: () => void;
   }) => void;
   // How many projects this user's own requirements currently match, reported
   // upward so the hub can put a number on its Matching pill. `null` means "not
@@ -2350,8 +2352,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // safe — the previous version captured the first render's `aiMode` (always
   // false), which is why "My Post" and "Matching" sometimes did nothing.
   useEffect(() => {
-    onActionsReady?.({ post: aiPost, matching: aiMatching, resetToLanding: aiResetToLanding });
-  }, [onActionsReady, aiPost, aiMatching, aiResetToLanding]);
+    onActionsReady?.({ post: aiPost, matching: aiMatching, resetToLanding: aiResetToLanding, back: handleThreadBack });
+  }, [onActionsReady, aiPost, aiMatching, aiResetToLanding, handleThreadBack]);
 
   const handleInterested = useCallback(async (projectId: string, messageId: string) => {
     if (!projectId) {

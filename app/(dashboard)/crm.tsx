@@ -10,7 +10,7 @@ import {
   View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect, useNavigation } from 'expo-router';
 import {
   Menu, Plus, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
   Building2, Target, UserPlus, GraduationCap, Upload,
@@ -79,6 +79,7 @@ function BottomNavItem({ active, icon, label, badge, onPress }: {
 export default function HomeDashboard() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const navigation = useNavigation();
   const { user } = useAuth();
   const { openSidebar } = useSidebar();
 
@@ -205,37 +206,79 @@ export default function HomeDashboard() {
   };
 
   // Android back on any tab other than Lead Match returns to Lead Match (the
-  // landing tab) instead of leaving the app. On Lead Match itself, the
-  // handler used to be missing, so back exited the app with no warning;
-  // now it asks first. (User-facing text is Hinglish by design.)
+  // Back navigation — handles BOTH physical button AND gesture swipe.
   //
-  // Gated with useFocusEffect so sidebar screens (Projects, Notifications etc.)
-  // — which are separate Stack screens that leave crm mounted underneath —
-  // do not intercept back. groupRoomOpen guard: when a group room is open,
-  // GroupChatEmbedded's own BackHandler owns the press; returning false here
-  // lets it run first.
+  // WHY TWO HANDLERS:
+  // 1. BackHandler (physical button only) — returns true to intercept.
+  //    Gated with useFocusEffect so sidebar screens don't eat back presses.
+  // 2. navigation.addListener('beforeRemove') — intercepts gesture nav AND
+  //    physical button at the React Navigation level before native dismissal.
+  //    BackHandler alone never fires for gesture navigation because
+  //    react-native-screens intercepts it natively via OnBackPressedDispatcher
+  //    before JS runs.
+  //
+  // Flow:
+  //   Group room open → GroupChatEmbedded handles it (closes room/modal)
+  //   CRM tab → navigate to leadmatch tab
+  //   Any other tab → navigate to leadmatch tab  
+  //   leadmatch tab + no group room → show exit confirmation
   //
   // My Group reports when a group chat is open (its composer must stay above
   // the floating nav).
   const [groupRoomOpen, setGroupRoomOpen] = useState(false);
+  const groupRoomOpenRef = useRef(groupRoomOpen);
+  useEffect(() => { groupRoomOpenRef.current = groupRoomOpen; }, [groupRoomOpen]);
+  const tabRef = useRef(tab);
+  useEffect(() => { tabRef.current = tab; }, [tab]);
 
+  // beforeRemove: intercepts gesture nav + physical button at RN level.
+  useEffect(() => {
+    const unsub = navigation.addListener('beforeRemove', (e: any) => {
+      // If a group room is open, let GroupChatEmbedded handle it via ref.
+      if (groupRoomOpenRef.current) {
+        e.preventDefault();
+        groupBackRef.current?.();
+        return;
+      }
+      // Always prevent the default navigation action (pop/close).
+      e.preventDefault();
+      if (tabRef.current !== 'leadmatch') {
+        // Not on home tab → go to home tab.
+        setTab('leadmatch');
+      } else {
+        // On home tab → ask to exit.
+        Alert.alert(
+          'App Band Karo?',
+          'Kya aap app band karna chahte hain?',
+          [
+            { text: 'Nahi', style: 'cancel' },
+            { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
+          ],
+          { cancelable: true }
+        );
+      }
+    });
+    return unsub;
+  }, [navigation]);
+
+  // Physical button: also handle via BackHandler (belt-and-suspenders).
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         if (groupRoomOpen) return false;
-        if (tab === 'leadmatch') {
-          Alert.alert(
-            'App Band Karo?',
-            'Kya aap app band karna chahte hain?',
-            [
-              { text: 'Nahi', style: 'cancel' },
-              { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
-            ],
-            { cancelable: true }
-          );
+        if (tab !== 'leadmatch') {
+          setTab('leadmatch');
           return true;
         }
-        setTab('leadmatch');
+        Alert.alert(
+          'App Band Karo?',
+          'Kya aap app band karna chahte hain?',
+          [
+            { text: 'Nahi', style: 'cancel' },
+            { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
+          ],
+          { cancelable: true }
+        );
         return true;
       });
       return () => sub.remove();
@@ -245,7 +288,15 @@ export default function HomeDashboard() {
   // My Post / Matching triggers + match count published by the Lead Match hub,
   // shown as boxless header icons next to HomeInTown.
   const lmActionsRef = useRef<{ post: () => void; matching: () => void } | null>(null);
-  const handleLmActions = useCallback((a: { post: () => void; matching: () => void }) => { lmActionsRef.current = a; }, []);
+  const handleLmActions = useCallback((a: { post: () => void; matching: () => void }) => {
+    lmActionsRef.current = a;
+  }, []);
+  // groupBackRef: filled by LeadMatchingHub when GroupChatEmbedded exposes its
+  // back action. Called from beforeRemove when gesture-nav fires with a room open.
+  const groupBackRef = useRef<(() => void) | null>(null);
+  const handleGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void }) => {
+    groupBackRef.current = a.back;
+  }, []);
   const [lmMatchCount, setLmMatchCount] = useState<number | null>(null);
   const handleLmMatchCount = useCallback((n: number | null) => setLmMatchCount(n), []);
   // With an intent (Buy / Sell / Rent buttons, card Chat) the chat opens at once;
@@ -530,6 +581,7 @@ export default function HomeDashboard() {
           onMatchCount={handleLmMatchCount}
           onAskAI={openAskAI}
           onViewPropertyMap={viewPropertyOnMap}
+          onGroupActionsReady={handleGroupActionsReady}
         />
       </View>
 
@@ -544,6 +596,7 @@ export default function HomeDashboard() {
           onGroupRoomOpenChange={setGroupRoomOpen}
           onChatActiveChange={setChatActive}
           onViewPropertyMap={viewPropertyOnMap}
+          onGroupActionsReady={handleGroupActionsReady}
         />
       </View>
 

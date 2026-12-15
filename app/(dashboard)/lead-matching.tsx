@@ -28,6 +28,7 @@ type GroupActions = {
   post: () => void;
   matching: () => void;
   resetToLanding: () => void;
+  back: () => void;
 };
 
 const CONF_COLOR = (c: number) => c >= 0.8 ? colors.greenText : c >= 0.5 ? colors.amberText : colors.redText;
@@ -336,36 +337,22 @@ export default function LeadMatchingHub({
   onAskAI,
   groupSearchOpen,
   onGroupRoomOpenChange,
+  onGroupActionsReady,
 }: {
-  // Reports whether a group chat room is open (host keeps its composer clear
-  // of the floating bottom nav).
   onGroupRoomOpenChange?: (open: boolean) => void;
-  // My Group: the host header's search icon controls the Groups search field.
   groupSearchOpen?: boolean;
-  // Lead Match header search text (filters the property cards).
   feedQuery?: string;
-  // Publishes stable My Post / Matching triggers so the host header can show
-  // them as icons next to the HomeInTown logo.
   onHostActions?: (a: { post: () => void; matching: () => void }) => void;
-  // Publishes the Matching count for the header badge.
   onMatchCount?: (n: number | null) => void;
-  // The Buy / Sell / Rent buttons in the Lead Match banner open the host's Ask AI flow.
-  // With an intent the chat opens straight away; without one the host shows its popup.
   onAskAI?: (intent?: 'buy' | 'sell' | 'rent') => void;
   embedded?: boolean;
   onChatActiveChange?: (active: boolean) => void;
-  // Incremented by the parent each time the "AI Leads" section button is tapped.
-  // Every change returns this hub to its default landing view.
   resetSignal?: number;
-  // Bubbled up from GroupChatEmbedded's "View Property" button to the Overview,
-  // which switches to the Project map tab.
   onViewPropertyMap?: (projectId: string) => void;
-  // Which host tab is rendering this hub:
-  //   'leadmatch' → the AI Lead Matching assistant chat, NO sub-row at all.
-  //   'mygroup'   → the Groups pane, with a sub-row of Chats / My Post / Matching.
-  // The two are separate SectionTabs in the Overview switcher now, so the pane
-  // switching that used to live inside this hub's sub-row is driven by `view`.
   view?: 'leadmatch' | 'mygroup';
+  // Bubbles GroupChatEmbedded's back action up to crm.tsx so gesture nav
+  // can close the room instead of trying to pop the screen.
+  onGroupActionsReady?: (a: GroupActions) => void;
 } = {}) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -388,10 +375,7 @@ export default function LeadMatchingHub({
   // Stable identity so the child's onActionsReady effect doesn't re-run each render.
   const handleActionsReady = useCallback((a: GroupActions) => {
     groupActionsRef.current = a;
-    // My Post / Matching tapped from the Groups or Chats pane switched to the
-    // assistant pane first; the queued action runs once the assistant has
-    // published its triggers (this callback). The small delay lets the assistant
-    // finish its initial landing render before the action drives it.
+    onGroupActionsReady?.(a);
     const pending = pendingActionRef.current;
     if (pending) {
       pendingActionRef.current = null;
@@ -407,7 +391,10 @@ export default function LeadMatchingHub({
   const [matchCount, setMatchCount] = useState<number | null>(null);
   // Triggers published by the GROUPS pane, so Matching can open its popup there.
   const groupsActionsRef = useRef<GroupActions | null>(null);
-  const handleGroupsActionsReady = useCallback((a: GroupActions) => { groupsActionsRef.current = a; }, []);
+  const handleGroupsActionsReady = useCallback((a: GroupActions) => {
+    groupsActionsRef.current = a;
+    onGroupActionsReady?.(a);
+  }, [onGroupActionsReady]);
   const handleMatchCountChange = useCallback((n: number | null) => setMatchCount(n), []);
   // Whether AI Assist applies to the room the assistant pane currently has open.
   // Reported by the pane itself, because only it knows which room that is — see
