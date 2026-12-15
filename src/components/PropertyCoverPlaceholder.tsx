@@ -1,4 +1,4 @@
-// Decision 2b placeholder for listings that have no real cover image.
+// Decision 2b placeholder (now a pale-green tile, was peach) for listings that have no real cover image.
 //
 // WHY: the friend's redesign filled every photo slot with a bundled stock photo
 // (photoFor / propertyPhotos.ts) picked at random. In a real-estate app that is
@@ -16,12 +16,16 @@ export default function PropertyCoverPlaceholder({
   width,
   height,
   size,
+  seed: _seed,
   style,
   borderRadius,
 }: {
   width?: number | string;
   height?: number | string;
   size?: number;
+  // Accepted for call-site compatibility with the incoming UI (it picked one of 10
+  // bundled stock photos from this). Unused: see header comment.
+  seed?: string;
   style?: StyleProp<ViewStyle>;
   borderRadius?: number;
 }) {
@@ -51,9 +55,9 @@ const s = StyleSheet.create({
   // Hardcoded hexes (not theme tokens) because they are the exact placeholder
   // shades from the reference, slightly lighter than night2/line.
   tile: {
-    backgroundColor: '#FBE9D6',
+    backgroundColor: '#E7F0EA',
     borderWidth: 1,
-    borderColor: '#F0D9BE',
+    borderColor: '#C9DCCF',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

@@ -3,7 +3,7 @@
 // `.filter(Boolean).join(' · ')` — so what is really pinned here is which
 // segments are ABSENT: a project count the server has not sent yet, and a
 // project that failed to populate must never reach the row as 'undefined'.
-import { canUseGroupCardActions, quotationParamsForRoom, roomDisplayName, roomLines, roomTypeLabel } from '../rooms';
+import { canUseGroupCardActions, quotationParamsForRoom, roomDisplayName, roomIsVerified, roomLines, roomTypeLabel } from '../rooms';
 import type { GroupRoom } from '../../api';
 
 const member = (id: string): GroupRoom['members'][number] => ({
@@ -59,7 +59,7 @@ describe('roomDisplayName', () => {
 });
 
 describe('roomLines', () => {
-  it('puts members, the project count and Verified on a builder row', () => {
+  it('shows only the member count on a builder row (verification is a tick by the name)', () => {
     const lines = roomLines(
       room({
         roomType: 'builder',
@@ -68,35 +68,17 @@ describe('roomLines', () => {
         builder: { id: 'b1', companyName: 'Acme Developers', isVerified: true },
       }),
     );
-
-    expect(lines.primary).toBe('2 members · 7 projects · Verified');
+    // Previously '2 members · 7 projects · Verified'.
+    expect(lines.primary).toBe('2 members');
     expect(lines.secondary).toBe('Builder · Tap to see their properties');
+    expect(roomLines(room({ roomType: 'builder', builder: { id: 'b1' } })).primary).toBe('1 member');
   });
 
-  it('OMITS the projects segment when the server has not sent a count', () => {
-    // projectCount lands in a later backend phase; until then the row must read
-    // correctly without it rather than printing '0 projects' or 'undefined'.
-    const noCount = roomLines(room({ roomType: 'builder', builder: { id: 'b1', isVerified: true } }));
-    expect(noCount.primary).toBe('1 member · Verified');
-
-    const zeroCount = roomLines(
-      room({ roomType: 'builder', projectCount: 0, builder: { id: 'b1', isVerified: true } }),
-    );
-    expect(zeroCount.primary).toBe('1 member · Verified');
-    expect(zeroCount.primary).not.toContain('project');
-  });
-
-  it('singularises the project count at 1', () => {
-    const lines = roomLines(room({ roomType: 'builder', projectCount: 1, builder: { id: 'b1' } }));
-    expect(lines.primary).toBe('1 member · 1 project');
-  });
-
-  it("drops Verified and says 'Agent' for an unverified agent", () => {
+  it("says 'Agent' on the second line for an agent", () => {
     const lines = roomLines(room({ roomType: 'builder', builder: { id: 'b1', role: 'agent' } }));
     expect(lines.primary).toBe('1 member');
     expect(lines.secondary).toBe('Agent · Tap to see their properties');
   });
-
   it('puts location on line 1 and price/bhk/size on line 2 for a project room', () => {
     const lines = roomLines(
       room({
@@ -207,5 +189,17 @@ describe('quotationParamsForRoom', () => {
     expect(quotationParamsForRoom(room({ roomType: 'builder', project }))).toBeUndefined();
     expect(quotationParamsForRoom(room({ roomType: 'area' }))).toBeUndefined();
     expect(quotationParamsForRoom(null)).toBeUndefined();
+  });
+});
+
+describe('roomIsVerified', () => {
+  it('is true only for a verified builder room', () => {
+    expect(roomIsVerified(room({ roomType: 'builder', builder: { id: 'b1', isVerified: true } }))).toBe(true);
+    expect(roomIsVerified(room({ roomType: 'builder', builder: { id: 'b1', isVerified: false } }))).toBe(false);
+    expect(roomIsVerified(room({ roomType: 'builder', builder: { id: 'b1' } }))).toBe(false);
+  });
+  it('is false for a project room even if a builder object is attached', () => {
+    expect(roomIsVerified(room({ roomType: 'project', builder: { id: 'b1', isVerified: true } }))).toBe(false);
+    expect(roomIsVerified(null)).toBe(false);
   });
 });

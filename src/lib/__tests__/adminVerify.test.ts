@@ -10,7 +10,7 @@ function response(status: number, body: any) {
   return { ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => body };
 }
 
-const base: AdminUser = { id: 'u1', name: 'C', role: 'captain', phone: '9000000002', isActive: true, verificationStatus: { agent: 'pending' } };
+const base: AdminUser = { id: 'u1', name: 'C', role: 'builder', phone: '9000000002', isActive: true, verificationStatus: { agent: 'pending' } };
 
 describe('adminApi.setVerified (D13)', () => {
   let api: typeof import('../api');

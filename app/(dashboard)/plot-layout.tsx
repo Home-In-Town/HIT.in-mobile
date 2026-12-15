@@ -46,6 +46,8 @@ import {
 } from '../../src/lib/plotLayout';
 import { statusControlMode } from '../../src/lib/statusControl';
 import PlotDetailSheet from '../../src/components/plots/PlotDetailSheet';
+import { toLegendCounts } from '../../src/lib/plotStatusApi';
+import { fetchPublicPlotMap } from '../../src/lib/plotMapApi';
 import { useAuth } from '../../src/lib/authContext';
 import { tokenStorage } from '../../src/lib/storage';
 import { colors, radius, spacing } from '../../src/theme';
@@ -173,7 +175,13 @@ export default function PlotLayoutScreen() {
   const [zoom, setZoom] = useState(16);
   const [overlayImageUri, setOverlayImageUri] = useState<string | null>(null);
   const [canEditStatus, setCanEditStatus] = useState<boolean | null>(null);
-
+  const [serverCounts, setServerCounts] = useState<Counts | null>(null);
+  // True when the new plot map (E1 200) is live for this project. This legacy
+  // viewer then becomes read-only (addendum E-3, option a): status changes go
+  // through the booking flow, not this control. Previous behaviour: the control
+  // was always offered to anyone who canEditStatus. For a project where E1 answers
+  // 404 nothing changes, so nobody loses their only way to mark a plot sold.
+  const [newMapLive, setNewMapLive] = useState(false);
   const mapRef = useRef<MapView>(null);
   const socketRef = useRef<Socket | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -191,6 +199,7 @@ export default function PlotLayoutScreen() {
         const data = await fetchPublicLayout(slug, abortSignal);
         setLayout(data);
         setPlots(data.plots ?? []);
+        setServerCounts(null);
         // Start with preview image
         const previewUri = chooseOverlayImage(
           {
@@ -236,8 +245,17 @@ export default function PlotLayoutScreen() {
   useEffect(() => {
     if (!slug || loadState !== 'loaded') return;
 
-    // Direct import of socket.io-client — Metro bundles it; no dynamic import needed
-    const sock = io(SOCKET_URL, {
+    // Direct import of socket.io-client — Metro bundles it; no dynamic import needed.
+    //
+    // WHY the `/public-layout` namespace: this used to connect to the default
+    // namespace (`io(SOCKET_URL)`). The backend guards that namespace with a JWT
+    // (sockets/chat.socket.js), and no token is sent here, so the handshake was
+    // rejected with `connect_error` every time. The screen then silently fell
+    // back to the 30 s polling, so live plot status never worked on mobile.
+    // `/public-layout` has no auth, takes `join {slug}` and emits `plot_status`
+    // (same options as the web PublicPlotViewer). No `auth` option on purpose:
+    // anonymous viewers must connect and no token should go to this namespace.
+    const sock = io(`${SOCKET_URL.replace(/\/+$/, '')}/public-layout`, {
       path: '/socket.io',
       transports: ['websocket', 'polling'],
       withCredentials: false,
@@ -256,6 +274,7 @@ export default function PlotLayoutScreen() {
     });
 
     sock.on('plot_status', (data: { changes: Array<{ id: string; status: string }> }) => {
+      setServerCounts(null); // legend is recomputed from plots again
       setPlots((prev) =>
         prev.map((p) => {
           const change = data.changes.find((c) => c.id === p.id);
@@ -280,6 +299,15 @@ export default function PlotLayoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, loadState]);
 
+  useEffect(() => {
+    if (!slug) return;
+    let cancelled = false;
+    fetchPublicPlotMap(slug)
+      .then(() => { if (!cancelled) setNewMapLive(true); })
+      .catch(() => { /* 404 = legacy only: keep the control */ });
+    return () => { cancelled = true; };
+  }, [slug]);
+
   function clearPolling() {
     if (pollingRef.current) {
       clearInterval(pollingRef.current);
@@ -293,10 +321,28 @@ export default function PlotLayoutScreen() {
       try {
         const data = await fetchPublicLayout(slug);
         setPlots(data.plots ?? []);
+        setServerCounts(null);
       } catch {
         // silent — polling fallback continues
       }
     }, 30_000);
+  }
+
+  // After a 409 from the status PATCH: pull the current plots so the sheet and
+  // legend show what the server really has.
+  async function refreshPlots() {
+    try {
+      const data = await fetchPublicLayout(slug);
+      const fresh = data.plots ?? [];
+      setPlots(fresh);
+      setServerCounts(null);
+      setSelectedPlot((prev) => {
+        const next = prev ? fresh.find((p) => p.id === prev.id) : null;
+        return next ?? prev;
+      });
+    } catch {
+      // keep what is on screen; the socket or 30 s poll will catch up
+    }
   }
 
   // ─── Overlay image swap on zoom ──────────────────────────────────────────────
@@ -412,7 +458,12 @@ export default function PlotLayoutScreen() {
 
   // ─── Counts legend ───────────────────────────────────────────────────────────
 
-  const counts = useMemo(() => countStatuses(plots), [plots]);
+  // The PATCH response's counts (whole project, post-change) win until the next
+  // plots refresh, so the legend does not lag behind other agents' changes.
+  const counts = useMemo(
+    () => serverCounts ?? countStatuses(plots),
+    [plots, serverCounts],
+  );
 
   // ─── Render states ───────────────────────────────────────────────────────────
 
@@ -613,8 +664,10 @@ export default function PlotLayoutScreen() {
           plot={selectedPlot}
           layout={layout!}
           signedIn={!!token}
-          canEditStatus={canEditStatus}
-          onStatusChange={(id, newStatus) => {
+          canEditStatus={newMapLive ? false : canEditStatus}
+          onConflict={refreshPlots}
+          onStatusChange={(id, newStatus, serverCountsIn) => {
+            setServerCounts(serverCountsIn ? toLegendCounts(serverCountsIn) : null);
             setPlots((prev) =>
               prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p)),
             );

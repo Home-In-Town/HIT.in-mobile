@@ -8,17 +8,26 @@
 // All three are hidden (no error shown) when project.slug is absent or the
 // project has no overlay — the layout screen handles its own "not available"
 // state. R9.3 / design review Finding 13.
+//
+// Plot booking map: for a plot project whose public plot map exists (E1 answers
+// 200) the project section shows a static preview of that map and a button to the
+// interactive plot-map screen INSTEAD of the react-native-maps lite preview below.
+// Previous behaviour: every plot project got the lat/lng overlay preview, which
+// cannot show an uploaded layout image. Legacy projects (E1 answers 404) keep the
+// overlay preview and View Plot Layout button exactly as before.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import SlidePageModal from './SlidePageModal';
 import {
   Modal, View, Text, ScrollView, Pressable, Image, StyleSheet, Dimensions,
-  TouchableOpacity, Share,
+  TouchableOpacity, Share, Linking, ActivityIndicator,
 } from 'react-native';
 import MapView, { Overlay, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   X, MapPin, IndianRupee, BedDouble, Ruler, CheckCircle,
   Building2, Layers, Compass, Landmark, LayoutTemplate, Share2,
+  Phone, MessageCircle, ShieldCheck, Navigation, Check, Users,
 } from '../icons';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
@@ -26,8 +35,15 @@ import { Project } from '../lib/api';
 import { colors, radius, spacing } from '../theme';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import { cleanAreaText } from '../lib/displayText';
+import { isPlotData, plotRows, plotSizeLabel } from '../lib/plotSummary';
 import { corners, cornersToGroundOverlay, plotLayoutUrl } from '../lib/plotLayout';
+import { isPlotPropertyType } from '../lib/plotMap';
+import { fetchPublicPlotMap } from '../lib/plotMapApi';
+import PlotMapCanvas from './plotmap/PlotMapCanvas';
+import { computeViewport } from '../lib/plotMapViewport';
+import { plotsForSheet } from '../lib/plotMap';
 import type { PublicLayout } from '../types/plots';
+import type { PlotMapPayload } from '../types/plotmap';
 
 const API_URL =
   ((Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl) ??
@@ -79,9 +95,19 @@ function propertyLabel(p: Project): string {
   return 'Apartment';
 }
 
-export default function ProjectDetailsModal({ project, onClose }: {
+/** Primary action pinned to the bottom of the green details screen. */
+export type DetailsAction = { label: string; kind: 'join' | 'chat'; onPress: () => void; loading?: boolean };
+
+export default function ProjectDetailsModal({ project, onClose, variant = 'default', action, loading = false }: {
   project: Project | null;
   onClose: () => void;
+  // 'green' = the Home / Properties page's cream + dark-green full-screen page.
+  // 'default' keeps the original sheet used by the Projects screen.
+  variant?: 'default' | 'green';
+  // Green variant only: Join Group / Open Group Chat button (Lead Match).
+  action?: DetailsAction;
+  // Green variant only: real data still loading (shows a small indicator).
+  loading?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -91,16 +117,42 @@ export default function ProjectDetailsModal({ project, onClose }: {
   // and permanently hidden if the project has no overlay. R9.3 / Finding 13.
   const [plotLayout, setPlotLayout] = useState<PublicLayout | null | 'none'>('none');
 
+  // New-mode plot map (E1). Fetched once per open, only for plot projects, so a
+  // flat or villa project makes no extra request (addendum 13.3, E-2). It stays
+  // null until loaded and after a 404, which sends the project down the legacy
+  // overlay path below.
+  const [plotMap, setPlotMap] = useState<PlotMapPayload | null>(null);
+  // The preview draws sheet 0 (payload.image), cropped to the drawing like the full map.
+  // Sheet 0 only: the image is sheet 0's, so another sheet's polygons would land on it.
+  const previewPlots = useMemo(() => (plotMap ? plotsForSheet(plotMap.plots, 0) : []), [plotMap]);
+  const previewViewport = useMemo(() => (plotMap
+    ? computeViewport(previewPlots, plotMap.sheets?.find((x) => x.idx === 0)?.viewport, plotMap.viewport)
+    : undefined), [plotMap?.layoutId, plotMap?.version, previewPlots]);
+
   useEffect(() => {
+    let cancelled = false;
+    setPlotMap(null);
     if (!project?.slug) {
       setPlotLayout('none');
       return;
     }
-    setPlotLayout(null); // loading
-    tryFetchLayout(project.slug).then((layout) => {
-      setPlotLayout(layout ?? 'none');
-    });
-  }, [project?.slug]);
+    const slug = project.slug;
+    const loadLegacy = () => {
+      setPlotLayout(null); // loading
+      tryFetchLayout(slug).then((layout) => {
+        if (!cancelled) setPlotLayout(layout ?? 'none');
+      });
+    };
+    if (isPlotPropertyType(project.propertyType, project.type)) {
+      setPlotLayout('none');
+      fetchPublicPlotMap(slug)
+        .then((data) => { if (!cancelled) setPlotMap(data); })
+        .catch(() => { if (!cancelled) loadLegacy(); });
+    } else {
+      loadLegacy();
+    }
+    return () => { cancelled = true; };
+  }, [project?.slug, project?.propertyType, project?.type]);
 
   const hasOverlay =
     plotLayout !== null &&
@@ -111,6 +163,170 @@ export default function ProjectDetailsModal({ project, onClose }: {
     hasOverlay && plotLayout !== null
       ? (plotLayout as PublicLayout)
       : null;
+
+  // Plot sections (plot map preview / legacy plot layout) as a function of the
+  // project so BOTH layouts render them: the default sheet and the green page.
+  // Previous behaviour: they were inline in the default sheet only, so adopting
+  // the green page would have dropped the plot map entry for plot projects.
+  const renderPlotSections = (project: Project) => (
+    <>
+              {/* Plot Map (new mode): static preview of the uploaded layout image with
+                  the plot polygons, plus the entry to the interactive screen. The
+                  preview takes no gestures because it sits inside a vertical
+                  ScrollView; the button opens the real map. */}
+              {plotMap ? (
+                <>
+                  <Text style={m.sectionTitle}>Plot Map</Text>
+                  <Pressable
+                    onPress={() => {
+                      onClose();
+                      router.push({
+                        pathname: '/(dashboard)/plot-map',
+                        params: { slug: project.slug, projectId: project.id },
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open interactive plot map"
+                  >
+                    <View style={m.mapPreview} pointerEvents="none">
+                      <PlotMapCanvas
+                        plots={previewPlots}
+                        imageUrl={plotMap.image.url}
+                        imageW={plotMap.image.w}
+                        imageH={plotMap.image.h}
+                        viewport={previewViewport}
+                        interactive={false}
+                        height={200}
+                      />
+                    </View>
+                  </Pressable>
+                  <Text style={m.mapCounts}>
+                    {`${plotMap.counts.available} Available \u00b7 ${plotMap.counts.booked} Booked / Sold \u00b7 ${plotMap.counts.plots} plots`}
+                  </Text>
+                  <View style={m.layoutBtnRow}>
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnPrimary]}
+                      onPress={() => {
+                        onClose();
+                        router.push({
+                          pathname: '/(dashboard)/plot-map',
+                          params: { slug: project.slug, projectId: project.id },
+                        });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Open interactive plot map"
+                    >
+                      <LayoutTemplate size={16} color="#fff" />
+                      <Text style={m.layoutBtnTextPrimary}>Plot Map kholo</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnSecondary]}
+                      onPress={async () => {
+                        if (project.slug) {
+                          await Share.share({ message: plotLayoutUrl(project.slug) });
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share plot map"
+                    >
+                      <Share2 size={16} color={colors.brand} />
+                      <Text style={m.layoutBtnTextSecondary}>Share</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : null}
+              {/* Plot Layout — only shown when project has an overlay (R9.3 / Finding 13).
+                  Hidden entirely when overlay === null; no error message shown. */}
+              {layoutWithOverlay?.overlay?.transform ? (
+                <>
+                  <Text style={m.sectionTitle}>Plot Layout</Text>
+                  {/* Inline liteMode preview map */}
+                  <MapView
+                    style={m.liteMap}
+                    provider={PROVIDER_GOOGLE}
+                    liteMode
+                    mapType="satellite"
+                    scrollEnabled={false}
+                    zoomEnabled={false}
+                    rotateEnabled={false}
+                    initialRegion={{
+                      latitude: layoutWithOverlay.overlay!.transform!.center.lat,
+                      longitude: layoutWithOverlay.overlay!.transform!.center.lng,
+                      latitudeDelta: 0.005,
+                      longitudeDelta: 0.005,
+                    }}
+                  >
+                    {layoutWithOverlay.overlay?.previewUrl ? (
+                      <Overlay
+                        image={{ uri: layoutWithOverlay.overlay.previewUrl }}
+                        bounds={
+                          cornersToGroundOverlay(
+                            corners(layoutWithOverlay.overlay.transform!),
+                          ).bounds as any
+                        }
+                        bearing={
+                          cornersToGroundOverlay(
+                            corners(layoutWithOverlay.overlay.transform!),
+                          ).bearing
+                        }
+                        opacity={0.75}
+                      />
+                    ) : null}
+                  </MapView>
+
+                  {/* View + Share buttons */}
+                  <View style={m.layoutBtnRow}>
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnPrimary]}
+                      onPress={() => {
+                        onClose();
+                        router.push({
+                          pathname: '/(dashboard)/plot-layout',
+                          params: { slug: project.slug, projectId: project.id },
+                        });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="View interactive plot layout"
+                    >
+                      <LayoutTemplate size={16} color="#fff" />
+                      <Text style={m.layoutBtnTextPrimary}>View Plot Layout</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[m.layoutBtn, m.layoutBtnSecondary]}
+                      onPress={async () => {
+                        if (project.slug) {
+                          await Share.share({ message: plotLayoutUrl(project.slug) });
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Share plot layout"
+                    >
+                      <Share2 size={16} color={colors.brand} />
+                      <Text style={m.layoutBtnTextSecondary}>Share</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : null}
+
+    </>
+  );
+
+  // Green page keeps the last project while it slides out to the right.
+  const lastProjectRef = useRef<Project | null>(null);
+  if (project) lastProjectRef.current = project;
+  if (variant === 'green') {
+    const shown = project || lastProjectRef.current;
+    if (!shown) return null;
+    return (
+      <GreenDetails
+        visible={!!project} project={shown} onClose={onClose}
+        bottomInset={insets.bottom} topInset={insets.top}
+        action={action} loading={loading}
+        plotSection={project ? renderPlotSections(shown) : null}
+      />
+    );
+  }
 
   if (!project) return null;
 
@@ -189,16 +405,25 @@ export default function ProjectDetailsModal({ project, onClose }: {
               <View style={m.grid}>
                 <Detail icon={<Building2 size={15} color={colors.brand} />} label="Property Type" value={propertyLabel(project)} />
                 <Detail icon={<Layers size={15} color={colors.brand} />} label="Status" value={statusLabel(project.projectStatus)} />
-                {project.bhkOptions?.length ? (
+                {/* Plot projects: plot facts replace BHK / carpet area. Previous behaviour: every
+                    project showed Configuration and Carpet Area, so a plot with stale values
+                    (or none) read as a flat. */}
+                {!isPlotData(project) && project.bhkOptions?.length ? (
                   <Detail icon={<BedDouble size={15} color={colors.brand} />} label="Configuration" value={project.bhkOptions.join(', ')} />
                 ) : null}
                 {/* Previous behaviour: `project.carpetAreaRange ?` passed for a
                     literal "undefined" string and rendered it as the Carpet Area
                     value. cleanAreaText collapses those placeholders to '' so the
                     whole Detail row is omitted. */}
-                {cleanAreaText(project.carpetAreaRange) ? (
+                {!isPlotData(project) && cleanAreaText(project.carpetAreaRange) ? (
                   <Detail icon={<Ruler size={15} color={colors.brand} />} label="Carpet Area" value={cleanAreaText(project.carpetAreaRange)} />
                 ) : null}
+                {isPlotData(project) && !plotRows(project).some(([l]) => l === 'Plot Size') && plotSizeLabel(project) ? (
+                  <Detail icon={<Ruler size={15} color={colors.brand} />} label="Plot Size" value={plotSizeLabel(project)} />
+                ) : null}
+                {isPlotData(project) ? plotRows(project).map(([label, value]) => (
+                  <Detail key={label} icon={<Ruler size={15} color={colors.brand} />} label={label} value={value} />
+                )) : null}
                 {project.gatedCommunity ? (
                   <Detail icon={<Compass size={15} color={colors.brand} />} label="Community" value="Gated Community" />
                 ) : null}
@@ -234,79 +459,7 @@ export default function ProjectDetailsModal({ project, onClose }: {
                 </>
               ) : null}
 
-              {/* Plot Layout — only shown when project has an overlay (R9.3 / Finding 13).
-                  Hidden entirely when overlay === null; no error message shown. */}
-              {layoutWithOverlay?.overlay?.transform ? (
-                <>
-                  <Text style={m.sectionTitle}>Plot Layout</Text>
-                  {/* Inline liteMode preview map */}
-                  <MapView
-                    style={m.liteMap}
-                    provider={PROVIDER_GOOGLE}
-                    liteMode
-                    mapType="satellite"
-                    scrollEnabled={false}
-                    zoomEnabled={false}
-                    rotateEnabled={false}
-                    initialRegion={{
-                      latitude: layoutWithOverlay.overlay!.transform!.center.lat,
-                      longitude: layoutWithOverlay.overlay!.transform!.center.lng,
-                      latitudeDelta: 0.005,
-                      longitudeDelta: 0.005,
-                    }}
-                  >
-                    {layoutWithOverlay.overlay?.previewUrl ? (
-                      <Overlay
-                        image={{ uri: layoutWithOverlay.overlay.previewUrl }}
-                        bounds={
-                          cornersToGroundOverlay(
-                            corners(layoutWithOverlay.overlay.transform!),
-                          ).bounds as any
-                        }
-                        bearing={
-                          cornersToGroundOverlay(
-                            corners(layoutWithOverlay.overlay.transform!),
-                          ).bearing
-                        }
-                        opacity={0.75}
-                      />
-                    ) : null}
-                  </MapView>
-
-                  {/* View + Share buttons */}
-                  <View style={m.layoutBtnRow}>
-                    <TouchableOpacity
-                      style={[m.layoutBtn, m.layoutBtnPrimary]}
-                      onPress={() => {
-                        onClose();
-                        router.push({
-                          pathname: '/(dashboard)/plot-layout',
-                          params: { slug: project.slug, projectId: project.id },
-                        });
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="View interactive plot layout"
-                    >
-                      <LayoutTemplate size={16} color="#fff" />
-                      <Text style={m.layoutBtnTextPrimary}>View Plot Layout</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[m.layoutBtn, m.layoutBtnSecondary]}
-                      onPress={async () => {
-                        if (project.slug) {
-                          await Share.share({ message: plotLayoutUrl(project.slug) });
-                        }
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Share plot layout"
-                    >
-                      <Share2 size={16} color={colors.brand} />
-                      <Text style={m.layoutBtnTextSecondary}>Share</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              ) : null}
+              {renderPlotSections(project)}
 
               {/* Owner */}
               {project.owner?.name ? (
@@ -382,6 +535,8 @@ const m = StyleSheet.create({
   ownerRole: { fontSize: 11, color: colors.muted2, fontWeight: '600', marginTop: 1, textTransform: 'capitalize' },
   // Plot layout section
   liteMap: { width: '100%', height: 180, borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.sm },
+  mapPreview: { width: '100%', height: 200, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.line },
+  mapCounts: { fontSize: 13, color: colors.muted2, marginVertical: spacing.sm },
   layoutBtnRow: { flexDirection: 'row', gap: spacing.sm },
   layoutBtn: {
     flex: 1,
@@ -397,3 +552,304 @@ const m = StyleSheet.create({
   layoutBtnTextPrimary: { color: '#fff', fontWeight: '700', fontSize: 14 },
   layoutBtnTextSecondary: { color: colors.brand, fontWeight: '700', fontSize: 14 },
 });
+
+// ─── Green variant ───
+const G = {
+  bg: '#EAF8EE', card: '#FFFFFF', green: '#1F4D3A', greenSoft: '#E7F0EA',
+  greenLine: '#C9DCCF', ink: '#1B2420', muted: '#7C847F', line: '#ECE5D8',
+};
+
+function isRent(p: Project): boolean {
+  const t = [p.type, p.category, p.propertyType, p.projectStatus, p.name].filter(Boolean).join(' ').toLowerCase();
+  return /\b(rent|rental|lease|leasing)\b/.test(t);
+}
+
+function digits(n?: string): string {
+  return String(n || '').replace(/[^\d+]/g, '');
+}
+
+function GreenDetails({ visible = true, project, onClose, bottomInset, topInset = 0, action, loading = false, plotSection = null }: {
+  visible?: boolean; project: Project; onClose: () => void; bottomInset: number; topInset?: number; action?: DetailsAction; loading?: boolean;
+  // Plot map / layout section from the host (ours; absent from the incoming snapshot).
+  plotSection?: React.ReactNode;
+}) {
+  const cover = coverOf(project);
+  const gallery = (project.galleryImages || []).map(urlOf).filter(Boolean) as string[];
+  const images = [cover, ...gallery].filter(Boolean) as string[];
+  const [heroIdx, setHeroIdx] = useState(0);
+  const hero = images[heroIdx] || null;
+  const rent = isRent(project);
+  // Plot projects: size comes from the plot summary and BHK is meaningless.
+  // Previous behaviour (incoming snapshot): every project showed Config/Area, so
+  // a plot with stale BHK values read as a flat.
+  const plot = isPlotData(project);
+  const area = plot ? plotSizeLabel(project) : (cleanAreaText(project.carpetAreaRange) || cleanAreaText(project.plotSizeRange));
+  const place = [project.location, project.city].filter(Boolean).join(', ');
+  const call = digits(project.cta?.callNumber);
+  const wa = digits(project.cta?.whatsappNumber);
+  const hasCta = !!(call || wa);
+
+  const facts = [
+    !plot && project.bhkOptions?.length ? { icon: <BedDouble size={18} color={G.green} />, label: 'Config', value: project.bhkOptions.join(', ') } : null,
+    area ? { icon: <Ruler size={18} color={G.green} />, label: 'Area', value: area } : null,
+    { icon: <Building2 size={18} color={G.green} />, label: 'Type', value: propertyLabel(project) },
+    { icon: <Layers size={18} color={G.green} />, label: 'Status', value: statusLabel(project.projectStatus) },
+  ].filter(Boolean) as { icon: React.ReactNode; label: string; value: string }[];
+
+  const openMaps = () => {
+    const url = project.googleMapLink
+      || (project.latitude && project.longitude ? `https://www.google.com/maps/search/?api=1&query=${project.latitude},${project.longitude}` : '')
+      || (place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${project.name} ${place}`)}` : '');
+    if (url) Linking.openURL(url).catch(() => {});
+  };
+
+  return (
+    <SlidePageModal visible={visible} transparent onRequestClose={onClose}>
+      <View style={[g.overlay, { paddingTop: topInset }]}>
+        <View style={g.sheet}>
+          {/* Full-screen page: the ScrollView fills everything above the contact
+              bar (flex: 1), so it always scrolls smoothly to the last row. */}
+          <ScrollView
+            style={{ flex: 1 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            overScrollMode="always"
+            decelerationRate="normal"
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: 36 }}
+          >
+            {/* Hero */}
+            <View>
+              {hero ? (
+                <Image source={{ uri: hero }} style={g.hero} resizeMode="cover" />
+              ) : (
+                <PropertyCoverPlaceholder style={g.hero} seed={project.id || project.name} />
+              )}
+              <View style={g.grabber} />
+              <Pressable onPress={onClose} hitSlop={10} style={g.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
+                <X size={20} color={G.ink} />
+              </Pressable>
+              <View style={g.heroBadges}>
+                <View style={[g.pill, { backgroundColor: G.green }]}>
+                  <Text style={[g.pillText, { color: '#fff' }]}>{rent ? 'For Rent' : 'For Sale'}</Text>
+                </View>
+                {project.reraApproved && (
+                  <View style={[g.pill, { backgroundColor: '#FFFFFFEE' }]}>
+                    <ShieldCheck size={12} color={colors.verifiedBlue} />
+                    <Text style={[g.pillText, { color: G.green }]}>RERA</Text>
+                  </View>
+                )}
+              </View>
+              {images.length > 1 && (
+                <View style={g.counter}><Text style={g.counterText}>{heroIdx + 1}/{images.length}</Text></View>
+              )}
+            </View>
+
+            {/* Thumbnails strip — tap to swap the hero image */}
+            {images.length > 1 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={g.thumbs}>
+                {images.map((u, i) => (
+                  <Pressable key={`${u}-${i}`} onPress={() => setHeroIdx(i)} accessibilityLabel={`Photo ${i + 1}`}>
+                    <Image source={{ uri: u }} style={[g.thumb, i === heroIdx && g.thumbActive]} />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+
+            <View style={g.pad}>
+              <Text style={g.name}>{project.name}</Text>
+              <Pressable style={g.locRow} onPress={openMaps} accessibilityRole="link" accessibilityLabel="Open location in maps">
+                <MapPin size={15} color={G.green} />
+                <Text style={g.loc} numberOfLines={2}>{place || 'Location on request'}</Text>
+                <Navigation size={14} color={G.green} />
+              </Pressable>
+
+              {/* Price strip */}
+              <View style={g.priceCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={g.priceLabel}>{rent ? 'Rent' : 'Starting Price'}</Text>
+                  <Text style={g.priceValue}>{fmtPrice(project.startingPrice)}{rent && project.startingPrice ? '/mo' : ''}</Text>
+                  {!!project.totalPriceRange && <Text style={g.priceSub}>{project.totalPriceRange}</Text>}
+                </View>
+                {project.pricePerSqFt ? (
+                  <View style={g.perSqft}>
+                    <Text style={g.priceLabelLight}>Per sq ft</Text>
+                    <Text style={g.perSqftValue}>₹{project.pricePerSqFt.toLocaleString('en-IN')}</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {/* Quick facts */}
+              <View style={g.facts}>
+                {facts.map((f) => (
+                  <View key={f.label} style={g.fact}>
+                    <View style={g.factIcon}>{f.icon}</View>
+                    <Text style={g.factLabel}>{f.label}</Text>
+                    <Text style={g.factValue} numberOfLines={2}>{f.value}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Overview */}
+              <Text style={g.section}>Overview</Text>
+              {loading && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <ActivityIndicator size="small" color={G.green} />
+                  <Text style={{ fontSize: 12, color: G.muted }}>Loading full property details…</Text>
+                </View>
+              )}
+              <View style={g.listCard}>
+                <Row label="Listing For" value={rent ? 'Rent' : 'Sale'} />
+                {!!(project.propertyType || project.category) && (
+                  <Row label="Property Type" value={[project.category, project.propertyType].filter(Boolean).join(' · ')} />
+                )}
+                {!!place && <Row label="Address" value={place} />}
+                {!!project.landmarks?.length && (
+                  <Row label="Landmarks" value={project.landmarks.map(l => l?.name).filter(Boolean).join(', ')} />
+                )}
+                <Row label="Bank Loan" value={project.bankLoanAvailable ? 'Available' : 'Not available'} />
+                {!!project.floorRange && !isPlotData(project) && <Row label="Floors" value={project.floorRange} />}
+                {!!project.facingOptions?.length && <Row label="Facing" value={project.facingOptions.join(', ')} />}
+                {project.gatedCommunity && <Row label="Community" value="Gated Community" />}
+                {!!project.paymentPlan && <Row label="Payment Plan" value={project.paymentPlan} />}
+                {!!project.reraNumber && <Row label="RERA No." value={project.reraNumber} />}
+                <Row label="Listing" value={project.isPublished ? 'Published' : 'Draft'} last />
+              </View>
+
+              {/* Amenities */}
+              {project.amenities?.length ? (
+                <>
+                  <Text style={g.section}>Amenities</Text>
+                  <View style={g.chips}>
+                    {project.amenities.map((a) => (
+                      <View key={a} style={g.chip}>
+                        <Check size={13} color={G.green} />
+                        <Text style={g.chipText}>{a}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+
+              {plotSection}
+
+              {/* Listed by */}
+              {project.owner?.name ? (
+                <>
+                  <Text style={g.section}>Listed By</Text>
+                  <View style={g.owner}>
+                    <View style={g.ownerAvatar}><Text style={g.ownerInitial}>{project.owner.name.charAt(0).toUpperCase()}</Text></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={g.ownerName}>{project.owner.name}</Text>
+                      <Text style={g.ownerRole}>{project.owner.companyName || project.owner.role}</Text>
+                    </View>
+                    {project.reraApproved && <CheckCircle size={18} color={colors.verifiedBlue} />}
+                  </View>
+                </>
+              ) : null}
+
+            </View>
+          </ScrollView>
+
+          {/* Call · WhatsApp · Group Chat — one boxless bar pinned to the bottom:
+              small logo + text, equal spacing (only actions that exist). */}
+          {(hasCta || action) && (
+            <View style={[g.contactBar, { paddingBottom: 10 + Math.max(bottomInset, 8) }]}>
+              {!!call && (
+                <Pressable style={g.contactItem} onPress={() => Linking.openURL(`tel:${call}`).catch(() => {})} hitSlop={10} accessibilityRole="button" accessibilityLabel="Call">
+                  <Phone size={18} color={G.green} />
+                  <Text style={g.contactText}>Call</Text>
+                </Pressable>
+              )}
+              {!!wa && (
+                <Pressable
+                  style={g.contactItem}
+                  onPress={() => Linking.openURL(`https://wa.me/${wa.replace(/^\+/, '')}?text=${encodeURIComponent(`Hi, I am interested in ${project.name}`)}`).catch(() => {})}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="WhatsApp"
+                >
+                  <MessageCircle size={18} color="#1F8A4C" />
+                  <Text style={g.contactText}>WhatsApp</Text>
+                </Pressable>
+              )}
+              {action && (
+                <Pressable style={g.contactItem} onPress={action.onPress} disabled={action.loading} hitSlop={10} accessibilityRole="button" accessibilityLabel={action.label}>
+                  {action.loading ? <ActivityIndicator size="small" color={G.green} /> : <Users size={18} color={G.green} />}
+                  <Text style={g.contactText}>{action.kind === 'chat' ? 'Group Chat' : 'Join Group'}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+      </View>
+    </SlidePageModal>
+  );
+}
+
+function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
+  return (
+    <View style={[g.row, !last && g.rowLine]}>
+      <Text style={g.rowLabel}>{label}</Text>
+      <Text style={g.rowValue} numberOfLines={2}>{value}</Text>
+    </View>
+  );
+}
+
+const FACT_W = (SCREEN_W - 18 * 2 - 10) / 2;
+
+const g = StyleSheet.create({
+  // Full-screen page (was a 92% bottom sheet over a tappable backdrop, which
+  // left the scroll height unreliable on Android and cut the last rows off).
+  overlay: { flex: 1, backgroundColor: G.bg },
+  sheet: { flex: 1, backgroundColor: G.bg },
+  hero: { width: '100%', height: 260, backgroundColor: G.greenSoft },
+  grabber: { position: 'absolute', top: 8, alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: '#FFFFFFCC' },
+  closeBtn: { position: 'absolute', top: 16, right: 14, width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFFF2', alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 4 },
+  heroBadges: { position: 'absolute', left: 14, bottom: 14, flexDirection: 'row', gap: 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 11 },
+  pillText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3 },
+  counter: { position: 'absolute', right: 14, bottom: 14, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10 },
+  counterText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  thumbs: { gap: 8, paddingHorizontal: 18, paddingTop: 12 },
+  thumb: { width: 62, height: 46, borderRadius: 10, backgroundColor: G.greenSoft, borderWidth: 2, borderColor: 'transparent' },
+  thumbActive: { borderColor: G.green },
+  pad: { paddingHorizontal: 18, paddingTop: 16 },
+  name: { fontSize: 25, fontWeight: '800', color: G.ink, letterSpacing: -0.3 },
+  locRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  loc: { fontSize: 13, color: G.muted, fontWeight: '600', flexShrink: 1 },
+  priceCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: G.green, borderRadius: 20, padding: 16, marginTop: 16 },
+  priceLabel: { fontSize: 10, fontWeight: '700', color: '#CFE3D6', letterSpacing: 0.6, textTransform: 'uppercase' },
+  priceValue: { fontSize: 26, fontWeight: '800', color: '#fff', marginTop: 2 },
+  priceSub: { fontSize: 11.5, color: '#CFE3D6', marginTop: 2 },
+  perSqft: { alignItems: 'flex-end', paddingLeft: 14, borderLeftWidth: 1, borderLeftColor: '#FFFFFF33' },
+  priceLabelLight: { fontSize: 10, fontWeight: '700', color: '#CFE3D6', letterSpacing: 0.6, textTransform: 'uppercase' },
+  perSqftValue: { fontSize: 16, fontWeight: '800', color: '#fff', marginTop: 2 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14 },
+  fact: { width: FACT_W, backgroundColor: G.card, borderRadius: 16, borderWidth: 1, borderColor: G.line, padding: 12 },
+  factIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: G.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  factLabel: { fontSize: 10, fontWeight: '700', color: G.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
+  factValue: { fontSize: 13.5, fontWeight: '800', color: G.ink, marginTop: 2 },
+  section: { fontSize: 16, fontWeight: '800', color: G.ink, marginTop: 22, marginBottom: 10 },
+  listCard: { backgroundColor: G.card, borderRadius: 16, borderWidth: 1, borderColor: G.line, paddingHorizontal: 14 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, gap: 12 },
+  rowLine: { borderBottomWidth: 1, borderBottomColor: G.line },
+  rowLabel: { fontSize: 13, color: G.muted, fontWeight: '600' },
+  rowValue: { fontSize: 13, color: G.ink, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: G.greenSoft, borderWidth: 1, borderColor: G.greenLine, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18 },
+  chipText: { fontSize: 12, fontWeight: '700', color: G.green },
+  owner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: G.card, borderRadius: 16, borderWidth: 1, borderColor: G.line, padding: 12 },
+  ownerAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: G.green, alignItems: 'center', justifyContent: 'center' },
+  ownerInitial: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  ownerName: { fontSize: 14.5, fontWeight: '800', color: G.ink },
+  ownerRole: { fontSize: 12, color: G.muted, fontWeight: '600', marginTop: 1, textTransform: 'capitalize' },
+  // Boxless contact bar: items share the width equally (same spacing).
+  contactBar: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingTop: 10, backgroundColor: G.bg, borderTopWidth: 1, borderTopColor: G.line },
+  contactItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 4 },
+  contactText: { fontSize: 12, fontWeight: '700', color: G.green },
+  // End-of-page contact links: small green text, no box.
+  ctaRow: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 22, paddingTop: 14, borderTopWidth: 1, borderTopColor: G.line },
+  ctaLink: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
+  ctaLinkText: { fontSize: 13, fontWeight: '700', color: G.green },
+});
+

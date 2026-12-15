@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Text } from 'react-native';
 import type { GroupRoom } from '../../lib/api';
-import { ROOM_ICON } from '../../lib/groupChat/rooms';
+import { ROOM_ICON, roomDisplayName } from '../../lib/groupChat/rooms';
 import { resolveRoomAvatar } from '../../lib/groupChat/avatars';
 import type { RoomProfile } from '../../lib/groupChat/avatars';
+import BuilderAvatar from '../placeholders/BuilderAvatar';
 
 /**
  * Renders a group's avatar: server picture if there is one, otherwise the cached
@@ -27,12 +28,14 @@ import type { RoomProfile } from '../../lib/groupChat/avatars';
  * the derived diameter so those call sites keep their existing pixel values
  * instead of being nudged to fit a formula.
  */
-function RoomAvatar({ room, cache, size = 17, imageSize, style }: {
+function RoomAvatar({ room, cache, size = 17, imageSize, style, palette = 'warm' }: {
   room: GroupRoom;
   cache: Record<string, RoomProfile>;
   size?: number;
   imageSize?: number;
   style?: any;
+  // Monogram placeholder colours; the My Group list passes 'green'.
+  palette?: 'warm' | 'green';
 }) {
   const profile = resolveRoomAvatar(room, cache);
   // There are TWO fallback hops now, not one. `value` is a remote R2 URL, so it
@@ -74,6 +77,16 @@ function RoomAvatar({ room, cache, size = 17, imageSize, style }: {
     if (profile.type === 'icon') {
       return <Text style={{ fontSize: size }}>{profile.value}</Text>;
     }
+  }
+
+  // No real / cached image. For a company or project room we now draw a
+  // logo-like monogram placeholder (BuilderAvatar) in the brand palette instead
+  // of a flat room-type emoji, so a builder with no uploaded logo still reads as
+  // a company card (requirement 3). Universal and area rooms keep their emoji —
+  // they are not a company and a monogram would be meaningless there.
+  if (!room.isUniversal && (room.roomType === 'builder' || room.roomType === 'project')) {
+    const diameter = imageSize ?? size * 2.7;
+    return <BuilderAvatar name={roomDisplayName(room)} seed={room.id} size={diameter} style={style} palette={palette} />;
   }
 
   return (

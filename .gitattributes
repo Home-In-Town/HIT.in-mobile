@@ -1,0 +1,2 @@
+# Fixtures are hash-pinned across backend/web/mobile; autocrlf=true on Windows turned them into CRLF and broke the byte-identical check.
+src/lib/fixtures/*.json text eol=lf

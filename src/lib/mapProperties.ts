@@ -11,6 +11,8 @@
 // every published project even though another screen had just fetched the same
 // list. The transform below still belongs here — it is map-specific.
 import { fetchPublicProjectsRaw } from './api';
+import { formatPriceCompact } from './formatPrice';
+import { isPlotLike } from './plotBookingStatus';
 
 export interface MapProperty {
   id: string;
@@ -28,6 +30,9 @@ export interface MapProperty {
   lat: number;
   lng: number;
   slug?: string;
+  /** Raw type fields, so a map card can classify plot vs flat (PlotCardImage) the same way the rest of the app does. */
+  propertyType?: string;
+  projectType?: string;
   cta?: { whatsappNumber?: string; callNumber?: string; buttonText?: string };
   bhkOptions?: string[];
   projectStatus?: string;
@@ -101,10 +106,9 @@ interface RawProject {
 }
 
 function formatPrice(value?: number): string {
-  if (!value) return 'Price on Request';
-  if (value >= 10000000) return `₹${(value / 10000000).toFixed(1)} Cr`;
-  if (value >= 100000) return `₹${(value / 100000).toFixed(0)} L`;
-  return `₹${value.toLocaleString('en-IN')}`;
+  // BUG-28: delegates to the shared formatPriceCompact so both map and
+  // inventory cards use identical rounding (1.10 Cr, not 1.1 Cr).
+  return formatPriceCompact(value);
 }
 
 // Parse DMS-style numbers (e.g. 210609.8 → 21.1027°). Backend sometimes stores
@@ -182,6 +186,7 @@ function mapProject(raw: RawProject): MapProperty | null {
     ? raw.owner
     : String(owner?._id || owner?.id || '');
   const builderName = raw.builderName || owner?.name || '';
+  const plotLike = isPlotLike({ propertyType: raw.propertyType, projectType: raw.projectType });
 
   return {
     id: raw._id || (raw as any).id,
@@ -199,11 +204,15 @@ function mapProject(raw: RawProject): MapProperty | null {
     lat,
     lng,
     slug: raw.slug,
+    propertyType: raw.propertyType,
+    projectType: raw.projectType,
     cta: raw.cta,
-    bhkOptions: raw.configuration?.bhkOptions,
+    // A plot has no BHK / carpet / floors. Previous behaviour: stale values on a plot
+    // (bhkOptions [3BHK], carpet '850 sqft') flowed to the map card and sheet.
+    bhkOptions: plotLike ? [] : raw.configuration?.bhkOptions,
     projectStatus: raw.projectStatus,
-    carpetAreaRange: raw.configuration?.carpetAreaRange,
-    floorRange: raw.configuration?.floorRange,
+    carpetAreaRange: plotLike ? undefined : raw.configuration?.carpetAreaRange,
+    floorRange: plotLike ? undefined : raw.configuration?.floorRange,
     plotSizeRange: raw.configuration?.plotSizeRange,
     pricePerSqFt: raw.pricing?.pricePerSqFt,
     startingPrice: raw.pricing?.startingPrice,

@@ -1,25 +1,29 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, TextInput,
-  RefreshControl, Modal, Image, FlatList, ActivityIndicator,
+  RefreshControl, Modal, Image, FlatList, ActivityIndicator, Alert,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ShoppingBag, Plus, Search, Tag, X,
-  MapPin, Building2, Filter, HandCoins, ChevronRight,
+  MapPin, Building2, Filter, HandCoins, ChevronRight, Share2, ListPlus, MoreVertical,
 } from '../../src/icons';
+import { PropertyCard, CardIconButton } from '../../src/components/PropertiesHome';
 import Svg, { Defs, LinearGradient as SvgGradient, Stop, Rect, Path } from 'react-native-svg';
-import { PageBackdrop, PhotoHeader, OrangeFill, GradientCircle } from '../../src/components/AuthDecor';
+import { PageBackdrop, GradientCircle } from '../../src/components/AuthDecor';
 import PropertyCoverPlaceholder from '../../src/components/PropertyCoverPlaceholder';
 import { marketplaceApi, MarketplaceListing, projectsApi, projectsApiExtended, Project } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/authContext';
+import { can } from '../../src/lib/permissions';
 import { useToast } from '../../src/components/Toast';
 import { SkeletonCard } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';
 import MenuButton from '../../src/components/MenuButton';
 import { ShareModal } from '../../src/components/ShareActions';
-import ListingCard from '../../src/components/ListingCard';
+import PlotLayoutCard from '../../src/components/plotmap/PlotLayoutCard';
 import { matchCountIds } from '../../src/lib/matchCountIds';
+import { isPlotData } from '../../src/lib/plotSummary';
 import { colors } from '../../src/theme';
 
 // Convert a marketplace listing's project into the Project shape ShareModal needs.
@@ -34,6 +38,10 @@ function listingToProject(l: MarketplaceListing): Project {
     location: p?.location || '',
     startingPrice: p?.pricing?.startingPrice ?? p?.startingPrice ?? 0,
     bhkOptions: p?.configuration?.bhkOptions ?? p?.bhkOptions ?? [],
+    carpetAreaRange: p?.configuration?.carpetAreaRange ?? p?.carpetAreaRange,
+    plotSizeRange: p?.configuration?.plotSizeRange ?? p?.plotSizeRange,
+    category: p?.category,
+    propertyType: p?.propertyType,
     reraApproved: p?.reraApproved ?? false,
     projectStatus: p?.projectStatus || 'pre-launch',
     bankLoanAvailable: p?.pricing?.bankLoanAvailable ?? false,
@@ -70,6 +78,8 @@ function getProjectName(listing: MarketplaceListing): string {
 }
 
 function getBhk(listing: MarketplaceListing): string[] {
+  // A plot has no bedrooms; stale bhkOptions must not show as chips in the detail sheet.
+  if (isPlotData((listing.project as any) || {})) return [];
   return (listing.project as any)?.configuration?.bhkOptions ?? (listing.project as any)?.bhkOptions ?? [];
 }
 
@@ -136,8 +146,8 @@ function HeroDecor({ height }: { height: number }) {
       <Svg width="100%" height={height} style={StyleSheet.absoluteFill}>
         <Defs>
           <SvgGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#FFF9F2" stopOpacity="0" />
-            <Stop offset="1" stopColor="#FFF9F2" stopOpacity="1" />
+            <Stop offset="0" stopColor="#EAF8EE" stopOpacity="0" />
+            <Stop offset="1" stopColor="#EAF8EE" stopOpacity="1" />
           </SvgGradient>
         </Defs>
         <Rect x="0" y={height - 90} width="100%" height="90" fill="url(#heroFade)" />
@@ -145,15 +155,15 @@ function HeroDecor({ height }: { height: number }) {
       {/* leaves bottom-left */}
       <View style={{ position: 'absolute', left: 0, bottom: 34 }}>
         <Svg width={70} height={90} viewBox="0 0 70 90">
-          <Path d="M6 90 C 8 62 16 40 30 20 C 42 40 40 64 22 82 Z" fill="#D9A064" opacity={0.8} />
-          <Path d="M18 90 C 22 70 36 58 56 54 C 54 72 40 86 18 90 Z" fill="#E7B67C" opacity={0.75} />
+          <Path d="M6 90 C 8 62 16 40 30 20 C 42 40 40 64 22 82 Z" fill="#5E957A" opacity={0.8} />
+          <Path d="M18 90 C 22 70 36 58 56 54 C 54 72 40 86 18 90 Z" fill="#8DB8A0" opacity={0.75} />
         </Svg>
       </View>
       {/* leaves bottom-right */}
       <View style={{ position: 'absolute', right: 0, bottom: 34 }}>
         <Svg width={70} height={90} viewBox="0 0 70 90">
-          <Path d="M64 90 C 62 62 54 40 40 20 C 28 40 30 64 48 82 Z" fill="#D9A064" opacity={0.8} />
-          <Path d="M52 90 C 48 70 34 58 14 54 C 16 72 30 86 52 90 Z" fill="#E7B67C" opacity={0.75} />
+          <Path d="M64 90 C 62 62 54 40 40 20 C 28 40 30 64 48 82 Z" fill="#5E957A" opacity={0.8} />
+          <Path d="M52 90 C 48 70 34 58 14 54 C 16 72 30 86 52 90 Z" fill="#8DB8A0" opacity={0.75} />
         </Svg>
       </View>
     </View>
@@ -173,13 +183,13 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: '#FFF9F2' }}>
+      <View style={{ flex: 1, backgroundColor: '#EAF8EE' }}>
         <PageBackdrop />
 
         <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
           {/* Hero photo. Real cover renders as before; with no cover we show the
               decision-2b placeholder sized to the hero — NOT a fake stock photo. */}
-          <View style={{ height: HERO_H, backgroundColor: '#F7E6CF' }}>
+          <View style={{ height: HERO_H, backgroundColor: '#E7F0EA' }}>
             {cover ? (
               <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
             ) : (
@@ -192,7 +202,7 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
             {/* Header */}
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={[ds.typeBadge, { backgroundColor: isSelling ? '#FDEBDA' : colors.blueBg }]}>
+                <View style={[ds.typeBadge, { backgroundColor: isSelling ? '#E7F0EA' : colors.blueBg }]}>
                   <Text style={{ fontSize: 13, fontWeight: '800', color: isSelling ? colors.brand : colors.blueText }}>
                     {listing.listingType.toUpperCase()}
                   </Text>
@@ -210,6 +220,18 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
               ) : null}
             </View>
 
+            {/* Plot Layout card for a plot project with a published map (plot project AND E1 200,
+               cached per slug): cropped drawing, counts and the way into the Plot Map.
+               Previous behaviour: a bare "Plot Map kholo" link, while the hero showed the raw
+               sheet with its S.No/Plot/Area table, so a buyer never saw the layout itself.
+               The card replaces the link; it hides silently when there is no map. */}
+            <PlotLayoutCard
+              slug={getSlug(listing)}
+              projectId={getProject(listing)?.id || getProject(listing)?._id}
+              propertyType={getProject(listing)?.propertyType}
+              projectType={getProject(listing)?.type}
+              onBeforeNavigate={onClose}
+            />
             {/* BHK chips */}
             {bhk.length > 0 && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -280,29 +302,29 @@ const ds = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 }, elevation: 4,
   },
-  typeBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: '#F7D9B8' },
+  typeBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: '#C9DCCF' },
   statusBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: '#CDE8D6' },
   projectName: { fontSize: 30, fontWeight: '800', color: colors.ink },
   city: { fontSize: 16, color: '#5F6C86', fontWeight: '500' },
-  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: '#F7EBDA' },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: '#E7F0EA' },
   chipText: { fontSize: 13, fontWeight: '600', color: '#6E5B43' },
   priceCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8',
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8',
     paddingVertical: 16, paddingHorizontal: 12,
-    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   priceHalf: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tile: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#FDE6CC', alignItems: 'center', justifyContent: 'center' },
-  vDivider: { width: 1, alignSelf: 'stretch', backgroundColor: '#F0E3D0', marginHorizontal: 8 },
+  tile: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#E7F0EA', alignItems: 'center', justifyContent: 'center' },
+  vDivider: { width: 1, alignSelf: 'stretch', backgroundColor: '#ECE5D8', marginHorizontal: 8 },
   priceLabel: { fontSize: 13, color: '#5F6C86', fontWeight: '500' },
   priceVal: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 2 },
   commVal: { fontSize: 17, fontWeight: '800', color: colors.ink, marginTop: 4 },
-  descCard: { backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 6 },
+  descCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 6 },
   descLabel: { fontSize: 13, fontWeight: '800', color: '#5F6C86' },
   descText: { fontSize: 15, color: colors.ink, lineHeight: 22 },
   listedByRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#FFFDF9', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 14,
-    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 14,
+    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   listedByName: { fontSize: 18, fontWeight: '800', color: colors.ink },
   listedByRole: { fontSize: 14, color: '#5F6C86', marginTop: 2 },
@@ -409,7 +431,7 @@ function CreateModal({ onClose, onCreated, projects }: { onClose: () => void; on
 }
 
 const cm = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line },
   title: { fontSize: 17, fontWeight: '800', color: colors.ink },
   section: { gap: 8 },
   label: { fontSize: 12, fontWeight: '700', color: colors.ink },
@@ -466,6 +488,7 @@ const rr = StyleSheet.create({
 /* ── Main Screen ── */
 export default function MarketplaceScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { user } = useAuth();
   const toast = useToast();
 
@@ -476,6 +499,7 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
+  const [showSearch, setShowSearch] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedListing, setSelectedListing] = useState<MarketplaceListing | null>(null);
@@ -487,8 +511,11 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
   const [cityFilter, setCityFilter] = useState('');
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
+  // Plots vs everything else. There was no property-type filter before; a plot
+  // buyer and a flat buyer browse different things (plot size vs BHK).
+  const [familyFilter, setFamilyFilter] = useState<'all' | 'plots' | 'residential'>('all');
 
-  const canCreate = ['admin', 'builder', 'captain'].includes(user?.role ?? '');
+  const canCreate = can(user, 'listing.create');
 
   const load = useCallback(async () => {
     try {
@@ -539,8 +566,10 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
             configuration: {
               bhkOptions: p.bhkOptions,
               carpetAreaRange: p.carpetAreaRange,
+              plotSizeRange: p.plotSizeRange,
               gatedCommunity: p.gatedCommunity,
             },
+            plotDetails: p.plotDetails,
             media: { coverImage: typeof p.coverImage === 'string' ? { url: p.coverImage } : p.coverImage },
           },
           listedBy: { id: '', name: p?.owner?.name || '', companyName: p?.owner?.companyName, role: p?.owner?.role || '' },
@@ -585,10 +614,12 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
     const price = getPrice(l);
     const matchBudgetMin = !budgetMin || price >= Number(budgetMin) * 100000;
     const matchBudgetMax = !budgetMax || price <= Number(budgetMax) * 100000;
-    return matchSearch && matchView && matchCity && matchBudgetMin && matchBudgetMax;
+    // 'all' keeps today's behaviour; the other two split plots from everything else.
+    const matchFamily = familyFilter === 'all' || (familyFilter === 'plots') === isPlotData(getProject(l));
+    return matchSearch && matchView && matchCity && matchBudgetMin && matchBudgetMax && matchFamily;
   });
 
-  const activeFilterCount = [cityFilter, budgetMin, budgetMax].filter(Boolean).length;
+  const activeFilterCount = [cityFilter, budgetMin, budgetMax, familyFilter !== 'all' ? 'x' : ''].filter(Boolean).length;
 
   // Fetch "N live buyers match" counts for the loaded project listings.
   // Previously this sent only the visible filtered ids, so each tab or view
@@ -612,35 +643,51 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 
   // Open the full share sheet (Copy link, QR, brochure/PDF) for a listing's project.
   const shareListing = (l: MarketplaceListing) => setShareProject(listingToProject(l));
+  // View Project -> the property's landing page on the map (dashboard Map tab).
+  const viewOnMap = (l: MarketplaceListing) => {
+    const id = getProjectId(l);
+    if (!id) { toast.show('This listing is not linked to a project', 'error'); return; }
+    (router as any).navigate({ pathname: '/(dashboard)/crm', params: { mapProject: id, mapNonce: String(Date.now()) } });
+  };
+  // 3-dot menu.
+  const openListingMenu = (l: MarketplaceListing) => {
+    Alert.alert(getProjectName(l) || 'Listing', undefined, [
+      { text: 'View on Map', onPress: () => viewOnMap(l) },
+      { text: 'View Details', onPress: () => setSelectedListing(l) },
+      { text: 'Share', onPress: () => shareListing(l) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
 
   return (
     <View style={[m.root, { paddingTop: embedded ? 0 : insets.top }]}>
-      {!embedded && <PageBackdrop />}
-      {/* Top bar — hidden when embedded (Overview provides the navbar).
-          When embedded we still show a small create action row. */}
+      {/* Top bar: plain (no background photo, no subtitle line). "+ List" is an
+          icon-only button on the right. Embedded keeps the small create row. */}
       {embedded ? (
         canCreate ? (
           <View style={m.embedActionRow}>
-            <Pressable onPress={() => setShowCreate(true)} style={m.createBtn}>
-              <OrangeFill radius={12} />
-              <Text style={m.createBtnText}>+ List</Text>
+            <Pressable onPress={() => setShowCreate(true)} style={m.listIconBtn} hitSlop={6}
+              accessibilityRole="button" accessibilityLabel="Create listing">
+              <ListPlus size={21} color="#fff" strokeWidth={2.4} />
             </Pressable>
           </View>
         ) : null
       ) : (
-        <PhotoHeader height={82} photoWidth={210}>
-          <MenuButton color={colors.brand} />
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={m.title}>Marketplace</Text>
-            <Text style={m.subtitle}>Browse verified listings and opportunities</Text>
-          </View>
-          <View style={{ width: 36 }} />
-        </PhotoHeader>
+        <View style={m.topBar}>
+          <MenuButton color={colors.ink} />
+          <Text style={[m.title, { flex: 1 }]}>Marketplace</Text>
+          {canCreate && (
+            <Pressable onPress={() => setShowCreate(true)} style={m.listIconBtn} hitSlop={6}
+              accessibilityRole="button" accessibilityLabel="Create listing">
+              <ListPlus size={21} color="#fff" strokeWidth={2.4} />
+            </Pressable>
+          )}
+        </View>
       )}
 
       {/* Website-style tab row: Browse | My Listings | Admin + Create Listing button (only when NOT embedded, since embedded already shows the List button above) */}
       <View style={m.tabsRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.tabsScroll}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.tabsScroll} style={{ flex: 1 }}>
           {(['browse', 'mine', ...(canCreate ? ['admin'] : [])] as const).map(t => (
             <Pressable key={t} onPress={() => setTab(t as any)} style={[m.tabBtn, tab === t && m.tabBtnActive]}>
               <Text style={[m.tabText, tab === t && m.tabTextActive]}>
@@ -649,12 +696,18 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
             </Pressable>
           ))}
         </ScrollView>
-        {canCreate && !embedded && (
-          <Pressable onPress={() => setShowCreate(true)} style={m.createBtn}>
-            <OrangeFill radius={12} />
-            <Text style={m.createBtnText}>+ List</Text>
-          </Pressable>
-        )}
+        {/* Filter + search icons, right beside the Admin tab. */}
+        <Pressable onPress={() => setShowFilters(f => !f)} style={m.iconOnly} hitSlop={6}
+          accessibilityRole="button" accessibilityLabel="Filters">
+          <Filter size={21} color={colors.brand} strokeWidth={activeFilterCount > 0 ? 2.8 : 2} />
+          {activeFilterCount > 0 && (
+            <View style={m.filterBadge}><Text style={m.filterBadgeText}>{activeFilterCount}</Text></View>
+          )}
+        </Pressable>
+        <Pressable onPress={() => setShowSearch(v => !v)} style={m.iconOnly} hitSlop={6}
+          accessibilityRole="button" accessibilityLabel={showSearch ? 'Close search' : 'Search listings'}>
+          <Search size={21} color={colors.brand} strokeWidth={showSearch ? 2.8 : 2} />
+        </Pressable>
       </View>
 
       {/* Listing list — segment + search scroll WITH the cards (ListHeaderComponent) */}
@@ -671,31 +724,28 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View style={{ paddingTop: 10, gap: 10 }}>
-              {/* ALL / BUY / SELL segmented view — website style */}
+              {/* Boxless ALL / BUY / SELL tabs (active = green + underline). */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 0 }}>
-                <View style={{ flex: 1, flexDirection: 'row', backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 18, padding: 4 }}>
+                <View style={{ flex: 1, flexDirection: 'row', gap: 18 }}>
                   {(['All', 'Buy', 'Sell'] as const).map(v => (
-                    <Pressable key={v} onPress={() => setView(v)} style={[{ flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center' as const }, view === v && { backgroundColor: '#FDE6CC' }]}>
-                      <Text style={[{ fontSize: 14, fontWeight: '800' as const, color: '#5F6C86', letterSpacing: 1.2 }, view === v && { color: colors.ink }]}>{v.toUpperCase()}</Text>
+                    <Pressable key={v} onPress={() => setView(v)} style={m.segTab}
+                      accessibilityRole="button" accessibilityState={{ selected: view === v }}>
+                      <Text style={[m.segText, view === v && m.segTextActive]}>{v.toUpperCase()}</Text>
+                      {view === v && <View style={m.segUnderline} />}
                     </Pressable>
                   ))}
                 </View>
-                <Pressable onPress={() => setShowFilters(f => !f)}
-                  style={[{ width: 54, height: 54, alignItems: 'center' as const, justifyContent: 'center' as const, borderRadius: 16, borderWidth: 1, borderColor: '#F0E3D0', backgroundColor: '#FFFDF9', position: 'relative' as const }, activeFilterCount > 0 && { borderColor: colors.brand, backgroundColor: colors.brandTint }]}>
-                  <Filter size={22} color={colors.brand} />
-                  {activeFilterCount > 0 && (
-                    <View style={m.filterBadge}><Text style={m.filterBadgeText}>{activeFilterCount}</Text></View>
-                  )}
-                </Pressable>
               </View>
 
-              {/* Search */}
+              {/* Search (toggled by the search icon) */}
+              {showSearch && (
               <View style={m.searchRow}>
                 <Search size={18} color={colors.brand} />
                 <TextInput value={search} onChangeText={setSearch} placeholder="Search by name, locality..."
-                  placeholderTextColor={colors.muted} style={m.searchInput} />
-                {search ? <Pressable onPress={() => setSearch('')}><X size={15} color={colors.muted} /></Pressable> : null}
+                  placeholderTextColor={colors.muted} style={m.searchInput} autoFocus />
+                <Pressable onPress={() => { setSearch(''); setShowSearch(false); }} hitSlop={8}><X size={15} color={colors.muted} /></Pressable>
               </View>
+              )}
 
               {/* Expandable advanced filters */}
               {showFilters && (
@@ -717,26 +767,22 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
                         keyboardType="numeric" placeholderTextColor={colors.muted} style={m.filterInput} />
                     </View>
                   </View>
+                  <View style={m.familyRow}>
+                    {([['all', 'Sab'], ['plots', 'Plots'], ['residential', 'Residential']] as const).map(([k, label]) => (
+                      <Pressable key={k} onPress={() => setFamilyFilter(k)} style={[m.familyChip, familyFilter === k && m.familyChipOn]}>
+                        <Text style={[m.familyChipText, familyFilter === k && { color: '#fff' }]}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
                   {activeFilterCount > 0 && (
-                    <Pressable onPress={() => { setCityFilter(''); setBudgetMin(''); setBudgetMax(''); }} style={m.clearBtn}>
+                    <Pressable onPress={() => { setCityFilter(''); setBudgetMin(''); setBudgetMax(''); setFamilyFilter('all'); }} style={m.clearBtn}>
                       <Text style={m.clearBtnText}>Clear filters</Text>
                     </Pressable>
                   )}
                 </View>
               )}
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <MapPin size={18} color={colors.brand} />
-                <Text style={{ flex: 1, fontSize: 13.5, color: '#5F6C86', fontWeight: '500', fontStyle: 'italic' }}>
-                  {tab === 'mine'
-                    ? 'Your listings — manage what you have posted.'
-                    : tab === 'admin'
-                      ? 'Admin view — all marketplace listings across the platform.'
-                      : view === 'Sell'
-                        ? 'Live buyer requirements you can fulfil.'
-                        : 'Discover all prime real estate projects in your region.'}
-                </Text>
-              </View>
+
             </View>
           }
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brand} />}
@@ -753,11 +799,23 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
             view === 'Sell' ? (
               <RequirementRow l={l} onView={() => setSelectedListing(l)} />
             ) : (
-              <ListingCard
-                l={l}
-                matchCount={matchCounts[getProjectId(l)] || 0}
-                onView={() => setSelectedListing(l)}
-                onShare={() => shareListing(l)}
+              // Same card as Projects / Home: the whole card opens the listing (no
+              // "View Project" button); share + menu are icons on the photo.
+              <PropertyCard
+                project={listingToProject(l)}
+                onPress={() => setSelectedListing(l)}
+                footerNote={matchCounts[getProjectId(l)] ? `${matchCounts[getProjectId(l)]} buyer match${matchCounts[getProjectId(l)] === 1 ? '' : 'es'}` : undefined}
+                onViewProperty={() => viewOnMap(l)}
+                actions={
+                  <>
+                    <CardIconButton onPress={() => shareListing(l)} label={`Share ${getProjectName(l)}`}>
+                      <Share2 size={17} color={colors.brand} />
+                    </CardIconButton>
+                    <CardIconButton onPress={() => openListingMenu(l)} label={`More options for ${getProjectName(l)}`}>
+                      <MoreVertical size={17} color={colors.brand} />
+                    </CardIconButton>
+                  </>
+                }
               />
             )
           }
@@ -787,13 +845,20 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 }
 
 const m = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  root: { flex: 1, backgroundColor: '#EAF8EE' },
   embedActionRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  listIconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  iconOnly: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  segTab: { paddingVertical: 10, paddingHorizontal: 2, position: 'relative' },
+  segText: { fontSize: 14, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
+  segTextActive: { color: colors.brand, fontWeight: '800' },
+  segUnderline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, borderRadius: 2, backgroundColor: colors.brand },
   title: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   subtitle: { fontSize: 13, color: '#5F6C86', fontWeight: '500', marginTop: 1 },
   // Warm tab row (was opaque white on neutral line)
-  tabsRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,251,245,0.92)', borderBottomWidth: 1, borderBottomColor: '#F0E3D0', paddingRight: 14, paddingVertical: 4 },
+  // Transparent floating-pill tab row (same look as footer + My Group row).
+  tabsRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 10, marginVertical: 6, paddingHorizontal: 4, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
   tabsScroll: { gap: 0, paddingLeft: 6 },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
   tabBtn: { paddingHorizontal: 13, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
@@ -806,7 +871,7 @@ const m = StyleSheet.create({
   filterBadge: { position: 'absolute', top: -4, right: -4, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   filterBadgeText: { fontSize: 8, fontWeight: '800', color: '#fff' },
   searchWrap: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, shadowColor: '#B9803F', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECE5D8', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, shadowColor: '#2B4A3C', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   searchInput: { flex: 1, fontSize: 14, color: colors.ink, padding: 0 },
   pill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
@@ -817,6 +882,10 @@ const m = StyleSheet.create({
   filterField: { flex: 1, gap: 4 },
   filterLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2 },
   filterInput: { borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, color: colors.ink, backgroundColor: colors.cream },
+  familyRow: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 4 },
+  familyChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  familyChipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  familyChipText: { fontSize: 12.5, fontWeight: '700', color: colors.muted2 },
   clearBtn: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.slateBg },
   clearBtnText: { fontSize: 11, fontWeight: '600', color: colors.slateText },
   // Cards (2-column grid)

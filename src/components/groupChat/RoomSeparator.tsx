@@ -1,11 +1,10 @@
 import React from 'react';
 import { View } from 'react-native';
 
-// Each group is its own rounded cream card now (see GroupRow), so the gap
-// between two rows is plain space. Previously this drew a 1px hairline divider
-// (colors.line, marginLeft 64) that belonged to the old flat single-list look —
-// a divider between separate cards reads as a stray line, so it is now a 10px
-// spacer instead.
-const RoomSeparator = () => <View style={{ height: 10 }} />;
+// Group rows are flat now (no card box, green theme), so rows are separated by
+// a thin hairline inset past the avatar, like a chat list.
+const RoomSeparator = () => (
+  <View style={{ height: 1, backgroundColor: '#ECE5D8', marginLeft: 82, marginRight: 16 }} />
+);
 
 export default RoomSeparator;

@@ -29,8 +29,8 @@ const u = (over: Partial<{ name: string; phone: string; email: string; companyNa
 // trailing whitespace, and a hand-edited document can carry odd casing.
 describe('normaliseRole', () => {
   it('lowercases and trims', () => {
-    expect(normaliseRole('Captain')).toBe('captain');
-    expect(normaliseRole(' captain ')).toBe('captain');
+    expect(normaliseRole('Builder')).toBe('builder');
+    expect(normaliseRole(' builder ')).toBe('builder');
     expect(normaliseRole('ADMIN')).toBe('admin');
   });
 
@@ -54,12 +54,12 @@ describe('matchesRoleFilter', () => {
   });
 
   it('matches a role regardless of casing or padding on either side', () => {
-    expect(matchesRoleFilter({ role: ' Captain ' } as any, 'captain')).toBe(true);
-    expect(matchesRoleFilter({ role: 'captain' } as any, ' CAPTAIN ')).toBe(true);
+    expect(matchesRoleFilter({ role: ' Builder ' } as any, 'builder')).toBe(true);
+    expect(matchesRoleFilter({ role: 'builder' } as any, ' BUILDER ')).toBe(true);
   });
 
   it('rejects a different role', () => {
-    expect(matchesRoleFilter({ role: 'agent' } as any, 'captain')).toBe(false);
+    expect(matchesRoleFilter({ role: 'agent' } as any, 'builder')).toBe(false);
   });
 
   it('matches an unknown role against its own chip and nothing else', () => {
@@ -109,23 +109,23 @@ describe('matchesUserSearch', () => {
 describe('roleDistribution', () => {
   it('counts a mixed list', () => {
     const d = roleDistribution([
-      { role: 'admin' }, { role: 'admin' }, { role: 'captain' }, { role: 'agent' },
+      { role: 'admin' }, { role: 'admin' }, { role: 'builder' }, { role: 'agent' },
     ] as any);
     expect(d.admin).toBe(2);
-    expect(d.captain).toBe(1);
+    expect(d.builder).toBe(1);
     expect(d.agent).toBe(1);
   });
 
-  it('keeps all seven keys present with 0 when absent', () => {
+  it('keeps all four keys present with 0 when absent', () => {
     const d = roleDistribution([{ role: 'agent' }] as any);
     for (const role of ROLE_ORDER) expect(d[role]).toBeDefined();
     expect(d.admin).toBe(0);
-    expect(d.unassigned).toBe(0);
+    expect(d.user).toBe(0);
   });
 
   it('normalises whitespace and casing into the same bucket', () => {
-    const d = roleDistribution([{ role: 'Captain' }, { role: ' captain ' }, { role: 'CAPTAIN' }] as any);
-    expect(d.captain).toBe(3);
+    const d = roleDistribution([{ role: 'Builder' }, { role: ' builder ' }, { role: 'BUILDER' }] as any);
+    expect(d.builder).toBe(3);
   });
 
   // A stray role value must show up rather than be swallowed, which is why
@@ -202,22 +202,14 @@ describe('roleChangeConsequence', () => {
     expect(roleChangeConsequence('Agent', ' agent ')).toBeNull();
   });
 
-  it('names the captain losses and the Assign Captain relabel', () => {
-    const c = roleChangeConsequence('captain', 'agent')!;
-    expect(c.message).toMatch(/assign-agent/i);
-    expect(c.message).toMatch(/My Agents/i);
-    expect(c.message).toMatch(/Assign Captain/i);
-  });
-
   it('names what each destination role costs or grants', () => {
-    expect(roleChangeConsequence('agent', 'unassigned')!.message).toMatch(/assignment request/i);
     expect(roleChangeConsequence('agent', 'user')!.message).toMatch(/chat, CRM, groups/i);
     expect(roleChangeConsequence('agent', 'admin')!.message).toMatch(/everyone's roles/i);
   });
 
   it('still returns copy for an unremarkable transition', () => {
-    const c = roleChangeConsequence('agent', 'employee')!;
-    expect(c.title).toContain('employee');
+    const c = roleChangeConsequence('agent', 'builder')!;
+    expect(c.title).toContain('builder');
     expect(c.message.length).toBeGreaterThan(0);
   });
 });

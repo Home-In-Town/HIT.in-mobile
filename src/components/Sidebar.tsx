@@ -15,23 +15,15 @@ import { usePathname, useRouter } from 'expo-router';
 // entry's.
 import {
   LayoutDashboard, Building2, BarChart3, ShoppingBag,
-  Users, Briefcase, Bell, User, Building, LogOut,
+  Users, Bell, User, Building, LogOut,
   X, Shield, Settings, CreditCard, FileText, ChevronRight, Home,
 } from '../icons';
-import { BottomWave } from './AuthDecor';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
-import { OVERVIEW_ROLES } from '../lib/roleRouting';
+import { visibleNavItems } from '../lib/navItems';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const DRAWER_W = Math.min(300, SCREEN_W * 0.8);
-
-interface NavItem {
-  label: string;
-  route: string;
-  icon: any;
-  roles: string[]; // which roles see this item ('*' = all)
-}
 
 // Four entries were removed from this list at the user's request:
 //   AI Lead Matching → /(dashboard)/lead-matching
@@ -47,33 +39,18 @@ interface NavItem {
 //
 // `lead-matching.tsx` in particular MUST STAY: crm.tsx imports it and renders it
 // as the AI Leads tab, so deleting the file would break the Overview screen even
-// though its route is now unreachable.
+// though its route is now unreachable. 
 //
-// `Field Check-in` is deliberately kept. It points at /(dashboard)/field, which is
-// a DIFFERENT screen from Field Team's /(dashboard)/employees, and app/index.tsx
-// redirects employee accounts to it.
-const NAV_ITEMS: NavItem[] = [
-  // D9: user/unassigned added (OVERVIEW_ROLES). They already land on Overview
-  // from app/index.tsx but had no drawer entry to get back to it.
-  { label: 'Overview',      route: '/(dashboard)/crm',           icon: LayoutDashboard, roles: [...OVERVIEW_ROLES] },
-  { label: 'Projects',       route: '/(dashboard)/projects',      icon: Building2,       roles: ['admin', 'builder', 'captain', 'agent'] },
-  { label: 'Marketplace',    route: '/(dashboard)/marketplace',   icon: ShoppingBag,     roles: ['admin', 'builder', 'captain'] },
-  { label: 'Analytics',      route: '/(dashboard)/analytics',     icon: BarChart3,       roles: ['admin', 'builder'] },
-  { label: 'Organizations',  route: '/(dashboard)/organizations', icon: Building,        roles: ['admin', 'builder'] },
-  // Label reverted to 'Users' as part of the warm UI design brief. We had
-  // renamed it to 'Role Distribution' to describe the screen (search + per-role
-  // counts + role changes); the reskin brief explicitly asks for 'Users' back,
-  // so this is an intentional label-only revert. Route/roles/server boundary are
-  // unchanged: `roles: ['admin']` filters the entry out of `items` for everyone
-  // else (PRESENTATION ONLY — the real boundary is the server's
-  // restrictTo('admin') on GET /users and PUT /users/:id/role).
-  { label: 'Users',            route: '/(dashboard)/admin-users', icon: Shield,       roles: ['admin'] },
-  { label: 'Field Check-in', route: '/(dashboard)/field',         icon: Briefcase,       roles: ['employee'] },
-  { label: 'My Card',        route: '/(dashboard)/my-card',       icon: CreditCard,      roles: ['*'] },
-  { label: 'Meri Quotations', route: '/(dashboard)/quotations',   icon: FileText,        roles: ['*'] },
-  { label: 'Notifications',  route: '/(dashboard)/notifications', icon: Bell,            roles: ['*'] },
-  { label: 'Profile',        route: '/(dashboard)/profile',       icon: User,            roles: ['*'] },
-];
+// `Field Check-in` entry removed — the field screen (/(dashboard)/field) is
+// no longer routed to automatically; employee role does not exist after DB migration.
+// Which entries exist and who sees them lives in src/lib/navItems.ts (pure, tested).
+// Previous behaviour: the list was inline here with Marketplace limited to
+// admin/builder/captain. Only the icons stay here so the lib file needs no RN imports.
+const NAV_ICONS: Record<string, any> = {
+  Overview: LayoutDashboard, Projects: Building2, Marketplace: ShoppingBag, Analytics: BarChart3,
+  Organizations: Building, Users: Shield, 'My Card': CreditCard,
+  'Meri Quotations': FileText, Notifications: Bell, Profile: User,
+};
 
 interface Props {
   open: boolean;
@@ -115,31 +92,41 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
     }
   }, [open]);
 
-  const items = NAV_ITEMS.filter(item => item.roles.includes('*') || item.roles.includes(role));
+  const items = visibleNavItems(role).map(it => ({ ...it, icon: NAV_ICONS[it.label] }));
 
+  // BUG-17: rapid double-taps on a sidebar item were calling router.push twice
+  // because onClose + setTimeout let the second tap through before the route
+  // settled. The 60 ms lock window matches the delay below, so a second tap in
+  // that window is a no-op.
+  const navLockRef = useRef(false);
   const navigate = (route: string) => {
+    if (navLockRef.current) return;
+    navLockRef.current = true;
     onClose();
     // small delay so the close animation feels smooth
-    setTimeout(() => router.push(route as any), 60);
+    setTimeout(() => { router.push(route as any); navLockRef.current = false; }, 60);
   };
 
+  // BUG-29: previously used pathname.includes(seg) which substring-matched —
+  // e.g. the 'crm' segment lit up for 'crm-leads' because 'crm-leads'.includes('crm')
+  // is true. Now compares the last path segment exactly so only the exact route
+  // is highlighted.
   const isActive = (route: string) => {
     if (!pathname) return false;
     const seg = route.split('/').pop();
-    return pathname.includes(seg || '___');
+    const last = pathname.split('/').filter(Boolean).pop();
+    return !!seg && seg === last;
   };
 
   const initial = (user?.name || '?').charAt(0).toUpperCase();
 
-  // Don't render anything when fully closed (perf)
-  if (!open) {
-    return (
-      <Animated.View pointerEvents="none" style={[st.backdrop, { opacity: 0 }]} />
-    );
-  }
-
+  // BUG-37: the early `if (!open) return` below used to unmount the whole tree
+  // on close, so the open animation had no surface to animate FROM and the
+  // sidebar popped in instantly. The drawer is now always mounted; while closed
+  // it sits translated off-screen at opacity 0 and the outer container blocks
+  // all touches, so staying mounted costs nothing interaction-wise.
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'}>
       {/* Backdrop */}
       <Animated.View style={[st.backdrop, { opacity: backdropOpacity }]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} />
@@ -152,10 +139,6 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
           { width: DRAWER_W, paddingTop: insets.top, transform: [{ translateX: slideX }] },
         ]}
       >
-        {/* Soft decorative wave at the bottom (reference drawer). Decorative only. */}
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          <BottomWave width={DRAWER_W} />
-        </View>
 
         {/* Brand header */}
         <View style={st.brandHeader}>
@@ -290,7 +273,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 20, paddingVertical: 13,
     marginHorizontal: 0, overflow: 'hidden',
   },
-  navItemActive: { backgroundColor: colors.brandTint },
+  navItemActive: { backgroundColor: '#E7F0EA' },
   navActiveBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.brand },
   navLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.ink },
   navLabelActive: { color: colors.brand, fontWeight: '700' },
@@ -311,7 +294,7 @@ const st = StyleSheet.create({
   // Team — under development popup
   devOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 28 },
   devCard: { width: '100%', maxWidth: 340, backgroundColor: colors.white, borderRadius: 20, padding: 22, alignItems: 'center' },
-  devIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  devIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#E7F0EA', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   devTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, marginBottom: 8 },
   devMsg: { fontSize: 13, color: colors.muted2, textAlign: 'center', lineHeight: 19, marginBottom: 18 },
   devBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 28, alignSelf: 'stretch', alignItems: 'center' },

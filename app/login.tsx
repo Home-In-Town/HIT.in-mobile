@@ -13,14 +13,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import * as Location from 'expo-location';
 import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck, Home, Check, Eye, EyeOff, HardHat, Building2 } from '../src/icons';
-import { authApi, employeeApi } from '../src/lib/api';
-import { tokenStorage } from '../src/lib/storage';
+import { authApi } from '../src/lib/api';
 import { useAuth } from '../src/lib/authContext';
 import { useToast } from '../src/components/Toast';
 import { colors } from '../src/theme';
-import { PropertyPhotoCorner, BottomWave } from '../src/components/AuthDecor';
+import { PropertyPhotoCorner, BottomWave, PageBackdrop } from '../src/components/AuthDecor';
 
 type Screen = 'login' | 'register' | 'forgot-phone' | 'otp' | 'reset-mpin';
 
@@ -37,15 +35,15 @@ const SERIF = Platform.select({
 // Intentional LOCAL palette for the login/register re-skin; not theme tokens
 // (the friend reference hardcoded these warm hexes and we match that look here).
 const O = {
-  primary: '#D97316',     // primary orange (button / logo / icons)
-  deep: '#C05E0C',        // deep orange (pressed / accents)
-  cream: '#FAF3E8',       // warm cream background
-  cardCream: '#FBF6EE',   // card / input fill
-  beige: '#EFE2CF',       // soft beige borders
+  primary: '#1F4D3A',     // primary dark green (button / logo / icons)
+  deep: '#173D2E',        // deep green (pressed / accents)
+  cream: '#EAF8EE',       // page background: mint (same as the app background)
+  cardCream: '#F6FAF7',   // card / input fill: green-tinted white
+  beige: '#C8DDD2',       // card border: soft green
   white: '#FFFFFF',
   navy: '#17233A',        // dark navy headings
-  sub: '#6B7280',         // secondary text
-  border: '#E7DAC6',      // input border
+  sub: '#5F6F66',         // secondary text (green-grey)
+  border: '#BCD5C7',      // input border: green
 };
 
 export default function LoginScreen() {
@@ -64,7 +62,7 @@ export default function LoginScreen() {
   const [mpin, setMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
   const [otpCode, setOtpCode] = useState('');
-  const [role, setRole] = useState<'user' | 'employee' | 'captain'>('user');
+  const [role, setRole] = useState<'agent' | 'builder' | 'user'>('agent');
   const [companyName, setCompanyName] = useState('');
   const [isResetFlow, setIsResetFlow] = useState(false);
   const [forgotPhone, setForgotPhone] = useState('');
@@ -111,36 +109,10 @@ export default function LoginScreen() {
     try {
       setLoading(true);
       const formatted = formatPhone(phone);
-      const { user } = await authApi.login(formatted, mpin);
-      if (user.role === 'employee') {
-        // P6-07: authApi.login has ALREADY stored the token by this point. The
-        // gate used to just return (deny) or fall into the outer catch (GPS /
-        // submitLocation failure) with the token still in SecureStore, so the
-        // next cold start's session check logged the employee straight in
-        // without the mandatory location check. Any gate failure now drops the
-        // token first. This is a UX gate only — the backend's own restrictTo
-        // on /employee/* is the authorization boundary.
-        try {
-          const { status } = await Location.requestForegroundPermissionsAsync();
-          if (status !== 'granted') {
-            await tokenStorage.clear();
-            toast.error('Location permission is mandatory for field workforce.');
-            setLoading(false);
-            return;
-          }
-          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-          await employeeApi.submitLocation(pos.coords.latitude, pos.coords.longitude);
-        } catch (gateErr: any) {
-          await tokenStorage.clear();
-          toast.error(gateErr?.message || 'Location is required for field workforce.');
-          setLoading(false);
-          return;
-        }
-      }
+      await authApi.login(formatted, mpin);
       toast.success('Welcome back!');
       await checkAuth();
-      // '/' (app/index.tsx) owns role routing: employee → Field, others →
-      // Overview. Hard-coding /(dashboard)/crm here sent employees to Overview.
+      // '/' (app/index.tsx) owns role routing: all roles → /(dashboard)/crm.
       router.replace('/');
     } catch (e: any) {
       toast.error(e?.message || 'Invalid phone or MPIN');
@@ -153,14 +125,14 @@ export default function LoginScreen() {
     if (!validatePhone(phone)) return toast.error('Enter a valid phone number');
     if (!validateMpin(mpin)) return toast.error('MPIN should be 4-6 digits');
     if (mpin !== confirmMpin) return toast.error('MPINs do not match');
-    if (role === 'captain' && !companyName.trim()) return toast.error('Company name is required for captain');
+    if (role === 'builder' && !companyName.trim()) return toast.error('Company name is required for builder');
     try {
       setLoading(true);
       const formatted = formatPhone(phone);
       setPhone(formatted);
       const res = await authApi.register({
         name, phone: formatted, mpin, email, role,
-        ...(role === 'captain' && { companyName: companyName.trim() }),
+        ...(role === 'builder' && { companyName: companyName.trim() }),
       });
       if ((res as any).bypassed) {
         toast.success('Registered successfully!');
@@ -234,7 +206,7 @@ export default function LoginScreen() {
   };
 
   const isOrangeScreen = screen === 'login' || screen === 'register';
-  const pageBg = isOrangeScreen ? O.cream : colors.cream;
+  const pageBg = O.cream;
 
   // decorative art sizing (top-right corner)
   const artW = Math.min(width * 0.62, 270);
@@ -245,14 +217,15 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1, backgroundColor: pageBg }}
     >
-      {/* ── Top-right property illustration (login + register only) ── */}
-      {isOrangeScreen && (
+      {/* App-wide mint background (circles + waves). It replaces the old corner
+          photo and bottom wave, which would have doubled up with it. */}
+      <PageBackdrop />
+      {false && isOrangeScreen && (
         <View pointerEvents="none" style={[st.cornerArt, { width: artW, height: artH, top: 0, right: 0 }]}>
           <PropertyPhotoCorner width={artW} height={artH} fade={O.cream} />
         </View>
       )}
-      {/* ── Bottom decorative wave ── */}
-      {isOrangeScreen && (
+      {false && isOrangeScreen && (
         <View pointerEvents="none" style={st.bottomWave}>
           <BottomWave width={width} />
         </View>
@@ -353,9 +326,9 @@ export default function LoginScreen() {
               {/* Role cards */}
               <View style={o.roleRow}>
                 {([
-                  ['user', 'Investor', <User size={18} key="u" />],
-                  ['employee', 'Field', <HardHat size={18} key="f" />],
-                  ['captain', 'Builder', <Building2 size={18} key="b" />],
+                  ['agent',   'Agent',   <User size={18} key="a" />],
+                  ['builder', 'Builder', <HardHat size={18} key="b" />],
+                  ['user',    'User',    <Building2 size={18} key="u" />],
                 ] as const).map(([r, label, icon]) => {
                   const active = role === r;
                   return (
@@ -372,7 +345,7 @@ export default function LoginScreen() {
                 })}
               </View>
 
-              {role === 'captain' && (
+              {role === 'builder' && (
                 <>
                   <View style={{ height: 12 }} />
                   <OField icon={<User size={20} color={O.primary} />}>
@@ -434,7 +407,7 @@ export default function LoginScreen() {
               {screen === 'forgot-phone' && (
                 <View style={{ gap: 24 }}>
                   <View style={s.centerGap}>
-                    <View style={s.iconCircle}><Lock size={40} color={colors.brand} /></View>
+                    <View style={s.iconCircle}><Lock size={40} color={'#1F4D3A'} /></View>
                     <Text style={s.h2}>Forgot MPIN</Text>
                     <Text style={s.subtext}>Enter your registered phone number</Text>
                   </View>
@@ -451,7 +424,7 @@ export default function LoginScreen() {
               {screen === 'otp' && (
                 <View style={{ gap: 32 }}>
                   <View style={s.centerGap}>
-                    <View style={s.iconCircle}>{isResetFlow ? <Lock size={40} color={colors.brand} /> : <ShieldCheck size={40} color={colors.brand} />}</View>
+                    <View style={s.iconCircle}>{isResetFlow ? <Lock size={40} color={'#1F4D3A'} /> : <ShieldCheck size={40} color={'#1F4D3A'} />}</View>
                     <Text style={s.h1}>{isResetFlow ? 'Reset MPIN' : 'Verify Phone'}</Text>
                     <Text style={s.subtext}>{isResetFlow ? 'Enter OTP sent to' : 'Sent to'} <Text style={s.boldMono}>{isResetFlow ? forgotPhone : phone}</Text></Text>
                   </View>
@@ -482,7 +455,7 @@ export default function LoginScreen() {
               {screen === 'reset-mpin' && (
                 <View style={{ gap: 32 }}>
                   <View style={s.centerGap}>
-                    <View style={s.iconCircle}><Lock size={40} color={colors.brand} /></View>
+                    <View style={s.iconCircle}><Lock size={40} color={'#1F4D3A'} /></View>
                     <Text style={s.h1}>New MPIN</Text>
                     <Text style={[s.subtext, { textAlign: 'center' }]}>Create a new MPIN for <Text style={s.boldMono}>{forgotPhone}</Text></Text>
                   </View>
@@ -622,32 +595,32 @@ const o = StyleSheet.create({
 const s = StyleSheet.create({
   logoHeader: { alignItems: 'center', marginBottom: 24 },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  logoBox: { width: 44, height: 44, borderRadius: 16, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  logoBox: { width: 44, height: 44, borderRadius: 16, backgroundColor: '#1F4D3A', alignItems: 'center', justifyContent: 'center' },
   logoLetter: { color: '#fff', fontWeight: 'bold', fontSize: 19 },
   logoTitle: { fontSize: 19, fontWeight: 'bold', color: colors.ink },
-  logoSub: { fontSize: 9, fontWeight: 'bold', color: colors.brand, letterSpacing: 2 },
+  logoSub: { fontSize: 9, fontWeight: 'bold', color: '#1F4D3A', letterSpacing: 2 },
   card: {
     width: '100%', maxWidth: 448, alignSelf: 'center', padding: 24, borderRadius: 24,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
-    shadowColor: colors.brand, shadowOpacity: 0.05, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 3,
+    backgroundColor: '#F6FAF7', borderWidth: 1, borderColor: '#C8DDD2',
+    shadowColor: '#1F4D3A', shadowOpacity: 0.05, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 3,
   },
   centerGap: { alignItems: 'center', gap: 8 },
   h1: { fontSize: 33, fontWeight: 'bold', color: colors.ink },
   h2: { fontSize: 27, fontWeight: 'bold', color: colors.ink },
   subtext: { color: colors.muted2 },
-  field: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, borderRadius: 16, paddingHorizontal: 16 },
+  field: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F6FAF7', borderWidth: 1, borderColor: '#BCD5C7', borderRadius: 16, paddingHorizontal: 16 },
   input: { flex: 1, color: colors.ink, paddingVertical: 14 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-  linkBrand: { color: colors.brand, fontSize: 13, fontWeight: 'bold' },
-  linkBrandInline: { color: colors.brand, fontWeight: 'bold' },
+  linkBrand: { color: '#1F4D3A', fontSize: 13, fontWeight: 'bold' },
+  linkBrandInline: { color: '#1F4D3A', fontWeight: 'bold' },
   mutedSm: { color: colors.muted, fontSize: 13 },
   boldMono: { color: colors.ink, fontWeight: 'bold', fontFamily: 'monospace' },
-  iconCircle: { width: 80, height: 80, backgroundColor: colors.brandTint, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.brand + '33' },
-  otpInput: { width: '100%', backgroundColor: colors.cream, borderWidth: 2, borderColor: colors.line, borderRadius: 16, paddingVertical: 20, textAlign: 'center', fontSize: 33, fontWeight: 'bold', color: colors.brand },
+  iconCircle: { width: 80, height: 80, backgroundColor: '#E7F0EA', borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#1F4D3A33' },
+  otpInput: { width: '100%', backgroundColor: '#F6FAF7', borderWidth: 2, borderColor: '#BCD5C7', borderRadius: 16, paddingVertical: 20, textAlign: 'center', fontSize: 33, fontWeight: 'bold', color: '#1F4D3A' },
   primaryBtn: {
-    width: '100%', backgroundColor: colors.brand, borderRadius: 16, paddingVertical: 16,
+    width: '100%', backgroundColor: '#1F4D3A', borderRadius: 16, paddingVertical: 16,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    shadowColor: colors.brand, shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
+    shadowColor: '#1F4D3A', shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
   },
   primaryBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
 });

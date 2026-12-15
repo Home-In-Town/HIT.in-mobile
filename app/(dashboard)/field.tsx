@@ -165,7 +165,7 @@ const fi = StyleSheet.create({ input: { borderWidth: 1, borderColor: colors.line
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.cream },
-  header: { paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  header: { paddingHorizontal: 16, paddingVertical: 14, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line },
   title: { fontSize: 21, fontWeight: 'bold', color: colors.ink },
   sub: { fontSize: 12, color: colors.muted, marginTop: 2 },
   card: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 12 },

@@ -28,7 +28,6 @@ export default function Index() {
     return <Redirect href="/login" />;
   }
 
-  // Role-based home screen (roleRouting.ts, tested): employee → Field, every
-  // other role including user/unassigned → Overview.
+  // Role-based home screen (roleRouting.ts, tested): all 4 roles → Overview.
   return <Redirect href={homeRouteForRole(user?.role) as any} />;
 }

@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated, Image, Linking } from 'react-native';
 import {
   Building2, MapPin, BadgeCheck, CheckCircle2, ChevronDown, ChevronUp, FileText,
-  ArrowRight, Home, Maximize,
+  ArrowRight, Home, Maximize, BedDouble, Calendar, XCircle,
 } from '../../icons';
+import { siteVisitCardView } from '../../lib/groupChat/siteVisitCard';
 import type { GroupMessage, InventoryCard } from '../../lib/api';
+import { fetchPublicProjectsRaw } from '../../lib/api';
 import { colors } from '../../theme';
 import { useToast } from '../Toast';
 import { messageClock, fmtPrice } from '../../lib/groupChat/formatting';
@@ -22,12 +24,23 @@ import Tag from './Tag';
 import CardActions from './CardActions';
 import GroupMatchCard from './GroupMatchCard';
 import VisitingCardBubble from './VisitingCardBubble';
+// Legacy text-format shared cards (older clients posted the card as plain text);
+// new cards still go through our server-built visitingCard bubble above.
+import SharedVisitingCard, { parseVisitingCardText } from './SharedVisitingCard';
+
+// Stable per-broker colour for the posted-property card (djb2 hash over the id/name).
+const BROKER_COLORS = ['#1A6B4A', '#2563EB', '#7C3AED', '#BE185D', '#D97706', '#0891B2', '#16A34A', '#B45309'];
+function brokerColor(seed: string): string {
+  let h = 5381;
+  for (let i = 0; i < seed.length; i++) h = ((h << 5) + h) + seed.charCodeAt(i);
+  return BROKER_COLORS[Math.abs(h) % BROKER_COLORS.length];
+}
 
 // ── Message bubble ──
 // Memoised: without this, every keystroke in the composer (whose state lives in
 // GroupChatEmbedded) re-rendered every visible bubble in the thread.
 const MessageBubble = React.memo(function MessageBubble({ 
-  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted,
+  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted, groupProjectIds, onOpenCard,
   unitDay, unitDayExpanded, setExpandedUnitDates
 }: {
   msg: GroupMessage; 
@@ -42,6 +55,14 @@ const MessageBubble = React.memo(function MessageBubble({
   canModerate: boolean;
   projectId: string;
   highlighted: boolean;
+  /** projectIds that have their own group. Optional: when absent every linked card is treated as having one. */
+  groupProjectIds?: Set<string>;
+  /**
+   * Card tap. When provided the host decides what a tap does (open the group if
+   * joined, else the Join Group page). When absent the card keeps its previous
+   * behaviour of joining/opening straight away via onJoinPropertyGroup.
+   */
+  onOpenCard?: (projectId: string, inv: InventoryCard, msgId: string) => void;
   /**
    * This message's day group, present ONLY on the first unit_update of a local
    * day; every later one gets undefined and renders nothing. Built once by the
@@ -167,14 +188,22 @@ const MessageBubble = React.memo(function MessageBubble({
   //
   // Same `&& msg.siteVisit` conjunct as unit_update above: a malformed payload
   // must keep falling through to a plain text bubble rather than vanishing here.
-  if (msg.messageType === 'site_visit' && msg.siteVisit) {
+  //
+  // Four kinds now: scheduled, arrived, completed, cancelled (the view-model is
+  // lib/groupChat/siteVisitCard.ts). A kind this build does not know yields a null
+  // view, so the message falls through to the plain text bubble (the server's
+  // `content`) instead of drawing a wrong card. Client names are first-name only.
+  const siteVisitView = msg.messageType === 'site_visit' ? siteVisitCardView(msg.siteVisit) : null;
+  if (msg.messageType === 'site_visit' && msg.siteVisit && siteVisitView) {
     const sv = msg.siteVisit;
-    const done = sv.kind === 'completed';
-    // Palette per the established card spec: white card on colors.line with
-    // brand-orange accents. Completion keeps the green tick because, like the
-    // status pills, it carries meaning — the visit actually happened.
-    const accent = done ? colors.greenText : colors.brand;
-    const when = messageClock(done ? (sv.completedAt || msg.createdAt) : (sv.arrivedAt || msg.createdAt));
+    const view = siteVisitView;
+    // Palette per the established card spec: white card on colors.line with brand
+    // accents. Completed keeps the green tick and cancelled the red cross because,
+    // like the status pills, they carry meaning.
+    const accent = view.tone === 'done' ? colors.greenText : view.tone === 'cancelled' ? colors.redText : colors.brand;
+    const done = view.tone === 'done';
+    const stamp = view.kind === 'completed' ? sv.completedAt : view.kind === 'arrived' ? sv.arrivedAt : undefined;
+    const when = messageClock(stamp || msg.createdAt);
 
     return (
       <View style={[mbs.cardWrap, { alignSelf: 'center' }]}>
@@ -182,30 +211,28 @@ const MessageBubble = React.memo(function MessageBubble({
           onPress={() => sv.project && onPropertyViewDetails(sv.project)}
           style={mbs.visitCard}
           accessibilityRole="button"
-          accessibilityLabel={`${done ? 'Site visit completed' : 'Arrived'} at ${sv.projectName || 'the site'}. Tap to open the project.`}
+          accessibilityLabel={view.accessibility}
         >
           <View style={mbs.visitHeaderRow}>
             {done
               ? <CheckCircle2 size={15} color={accent} />
-              : <MapPin size={15} color={accent} />}
-            <Text style={[mbs.visitTag, { color: accent }]} numberOfLines={1}>
-              {done ? 'Site visit completed' : 'Arrived on site'}
-            </Text>
+              : view.tone === 'cancelled'
+                ? <XCircle size={15} color={accent} />
+                : view.kind === 'scheduled'
+                  ? <Calendar size={15} color={accent} />
+                  : <MapPin size={15} color={accent} />}
+            <Text style={[mbs.visitTag, { color: accent }]} numberOfLines={1}>{view.tag}</Text>
             {when ? <Text style={mbs.visitClock}>{when}</Text> : null}
           </View>
 
-          <Text style={mbs.visitProject} numberOfLines={1}>{sv.projectName || 'the site'}</Text>
-          <Text style={mbs.visitSub} numberOfLines={2}>
-            {`with ${sv.leadName || 'a client'}`}
-            {sv.performedByName ? ` · by ${sv.performedByName}` : ''}
-          </Text>
+          <Text style={mbs.visitProject} numberOfLines={1}>{view.project}</Text>
+          <Text style={mbs.visitSub} numberOfLines={2}>{view.sub}</Text>
 
+          {view.when ? <Text style={[mbs.visitDwell, { color: accent }]}>{view.when}</Text> : null}
           {/* `dwellMinutes` is undefined when the server never measured a dwell,
               which is NOT the same as a 0-minute visit — so the line is omitted
               rather than printing "0 min on site". */}
-          {done && typeof sv.dwellMinutes === 'number' ? (
-            <Text style={[mbs.visitDwell, { color: accent }]}>{`${sv.dwellMinutes} min on site`}</Text>
-          ) : null}
+          {view.dwell ? <Text style={[mbs.visitDwell, { color: accent }]}>{view.dwell}</Text> : null}
         </Pressable>
       </View>
     );
@@ -271,7 +298,7 @@ const MessageBubble = React.memo(function MessageBubble({
               reskins match cards to a warm cream surface on a soft beige border;
               the brand-orange accent stays on the label, and the Join Group /
               View Details actions are unchanged. */}
-          <View style={[mbs.card, { backgroundColor: '#FFFDF9', borderColor: '#F6ECDD' }]}>
+          <View style={[mbs.card, { backgroundColor: '#FFFFFF', borderColor: '#F6ECDD' }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={[mbs.cardTag, { color: colors.brand }]}>🎯 AI Match Found · {msg.sender.name}</Text>
               {inv.score ? <Text style={[mbs.cardTag, { color: colors.brand }]}>{Math.round(inv.score)}%</Text> : null}
@@ -326,7 +353,7 @@ const MessageBubble = React.memo(function MessageBubble({
       // Warm-port: resting colour is the card's own cream (opaque) instead of a
       // transparent amber, so the reskinned card always reads as a filled cream
       // surface; the amber highlight fades in on top for the scroll-to animation.
-      outputRange: ['rgba(255, 253, 249, 1)', 'rgba(254, 243, 199, 1)'],
+      outputRange: ['rgba(255, 255, 255, 0.78)', 'rgba(231, 240, 234, 0.95)'],
     });
 
     // Actions must use the card's stable project id. Falling back to the active
@@ -343,6 +370,25 @@ const MessageBubble = React.memo(function MessageBubble({
     const projObj = typeof projectRef === 'object' && projectRef ? projectRef : undefined;
     const coverUrl = projObj?.media?.coverImage?.url || '';
     const title = inv.projectName || projObj?.projectName || 'Property';
+
+    // Only look the project up when the card itself lacks data worth showing.
+    const needsProjectData = !!cardProjectId && (
+      !inv.priceRange?.min || !(inv.bhkOptions || []).filter(Boolean).length ||
+      !inv.propertyType || !(inv.area || inv.city)
+    );
+    const [projectFallback, setProjectFallback] = useState<any>(null);
+    useEffect(() => {
+      if (!needsProjectData) return;
+      let alive = true;
+      (async () => {
+        try {
+          const list = await fetchPublicProjectsRaw();
+          const hit = (list || []).find((p: any) => String(p?._id || p?.id) === cardProjectId);
+          if (alive && hit) setProjectFallback(hit);
+        } catch { /* leave the card as-is; the fallback is best-effort */ }
+      })();
+      return () => { alive = false; };
+    }, [needsProjectData, cardProjectId]);
 
     const price = inv.priceRange?.min ? fmtPrice(inv.priceRange.min * 100000) : '';
     const priceMax = inv.priceRange?.max ? fmtPrice(inv.priceRange.max * 100000) : '';
@@ -376,7 +422,9 @@ const MessageBubble = React.memo(function MessageBubble({
       inv.possessionStatus ? String(inv.possessionStatus).replace(/[-_]/g, ' ') : '';
 
     const urgencyLabel = inv.urgency === 'urgent' ? 'Urgent' :
-      inv.urgency === 'very_urgent' ? 'Very Urgent' : 'Normal Urgency';
+      inv.urgency === 'very_urgent' ? 'Very Urgent' : '';
+    // Previously a "Normal Urgency" pill was always drawn; it carried no information,
+    // so normal urgency now renders nothing.
 
     const extraTags = [
       inv.bankLoanAvailable ? '🏦 Loan' : '',
@@ -403,116 +451,177 @@ const MessageBubble = React.memo(function MessageBubble({
     // not linked to a real project has no group to open, so it falls back to
     // its own detail view instead of a dead tap.
     const openCard = () => {
-      if (cardProjectId) onJoinPropertyGroup(cardProjectId);
+      if (onOpenCard) onOpenCard(cardProjectId, inv, msg.id);
+      else if (cardProjectId) onJoinPropertyGroup(cardProjectId);
       else onPropertyViewDetails('', inv, msg.id);
     };
 
-    return (
-      <Pressable
-        onPress={openCard}
-        style={({ pressed }) => [mbs.cardWrap, mbs.inventoryWrap, pressed && { opacity: 0.85 }]}
-        accessibilityRole="button"
-        accessibilityLabel={cardProjectId ? `${title}. Open property group` : `${title}. View details`}
-      >
-        <Animated.View style={[mbs.propertyCard, { backgroundColor: bgColor }]}>
-          {/* Warm-port layout (decision 1a + 2b): the reference lays the card out
-              as a left photo thumbnail beside an info column, rather than a top
-              strip + hero row. The cover thumb carries a "1/N" photo-count badge;
-              when there is NO real cover we draw PropertyCoverPlaceholder sized to
-              the same slot (never a fabricated stock photo — see the import note).
-              All data (title / location / price / status) is unchanged. */}
-          <View style={mbs.propertyRow}>
-            <View style={mbs.propertyPhotoWrap}>
-              {coverUrl ? (
-                <Image source={{ uri: coverUrl }} style={mbs.propertyThumb} resizeMode="cover" />
-              ) : (
-                <PropertyCoverPlaceholder style={mbs.propertyThumb} borderRadius={12} size={26} />
-              )}
-              {photoCount > 0 && (
-                <View style={mbs.photoBadge}>
-                  <Text style={mbs.photoBadgeText}>1/{photoCount}</Text>
-                </View>
-              )}
-            </View>
+    // Green photo card (shared with Projects / Marketplace). Previously a
+    // thumbnail-beside-info peach card; the app now uses one card look
+    // everywhere. Tap behaviour is unchanged: it still opens the property's
+    // own group via openCard. Every field falls back from the posted card, to
+    // the linked project, to the poster's description text, and is never invented.
+    // Previous behaviour: `po` was only the populated project. The backend
+    // populates inventoryCard.project with just `projectName slug media`, so for
+    // project-type cards whose snapshot was thin (e.g. posted by the designer's
+    // build) price, BHK, type and location all came out empty. `projectFallback`
+    // is filled from the shared /public/projects cache (no new request) and sits
+    // UNDER whatever the card or the populated project already carries.
+    const po: any = { ...(projectFallback || {}), ...(projObj || {}) };
+    const desc = (inv.description || '').replace(/\s+/g, ' ').trim();
+    const firstLine = (inv.description || '').trim().split(/\n/)[0] || '';
+    const rentHinted = /\b(rent|rental|lease|kiraya|किराया)\b/i.test(inv.description || '');
 
-            <View style={mbs.propertyInfo}>
-              {/* Label pill + who posted it. The verified tick stays GREEN — it
-                  carries meaning (builder verification), per decision 1a. */}
-              <View style={mbs.propertyHeaderRow}>
-                <View style={mbs.propertyLabelPill}>
-                  <Building2 size={11} color={colors.brand} />
-                  <Text style={mbs.propertyLabel}>Inventory</Text>
-                </View>
-                <View style={mbs.propertySenderWrap}>
-                  <Text style={mbs.propertySender} numberOfLines={1}>{senderName}</Text>
-                  {isVerified && <BadgeCheck size={13} color={colors.greenText} />}
-                </View>
+    const rawType = String(
+      propertyType || po.propertyType || po.category ||
+      (desc.match(/\b(flat|apartment|plot|land|villa|bungalow|row ?house|shop|office|commercial|penthouse|studio)\b/i)?.[1] || '')
+    );
+    const typeLabel = (() => {
+      const t = rawType.toLowerCase();
+      if (!t) return '';
+      if (/flat/.test(t)) return 'Flat';
+      if (/apart/.test(t)) return 'Apartment';
+      if (/plot|land/.test(t)) return 'Plot';
+      if (/villa|bungalow|row/.test(t)) return 'Villa';
+      if (/shop|office|commercial/.test(t)) return 'Commercial';
+      return rawType.charAt(0).toUpperCase() + rawType.slice(1).toLowerCase();
+    })();
+    // A card linked to a project opens that project's group, so it shows the
+    // project name; an unlinked posted card shows its type. groupProjectIds is
+    // optional so existing callers keep the linked-card behaviour.
+    const hasGroup = !!cardProjectId && (groupProjectIds ? groupProjectIds.has(cardProjectId) : true);
+    const projectLabel = String(inv.projectName || po.projectName || '').trim();
+    const heading = (hasGroup && projectLabel) ? projectLabel : (typeLabel || projectLabel || 'Property');
+
+    const bhkText = (inv.bhkOptions || []).filter(Boolean).join(', ')
+      || (po.configuration?.bhkOptions || []).filter(Boolean).join(', ')
+      || (() => { const m = desc.match(/(\d(?:\.\d)?)\s*bhk/i); return m ? `${m[1]} BHK` : ''; })();
+    const areaShown = areaText
+      || cleanAreaText(po.configuration?.carpetAreaRange)
+      || (() => { const m = desc.match(/(\d[\d,.]*)\s*(?:sq\.?\s*ft|sqft|sq\.?\s*feet)/i); return m ? `${m[1]} sq.ft` : ''; })();
+    const locShown = location || [po.location, po.city].filter(Boolean).join(', ');
+
+    const priceRupees = (() => {
+      if (inv.priceRange?.min) return inv.priceRange.min * 100000;
+      if (po.pricing?.startingPrice) return Number(po.pricing.startingPrice) || 0;
+      const m = desc.match(/(\d+(?:\.\d+)?)\s*(cr|crore|crores|l|lac|lacs|lakh|lakhs)\b/i);
+      if (!m) return 0;
+      return parseFloat(m[1]) * (/^c/i.test(m[2]) ? 10000000 : 100000);
+    })();
+    const priceShown = priceText || (priceRupees ? fmtPrice(priceRupees) : '');
+    const perSqft = (() => {
+      if (!priceRupees || !areaShown) return '';
+      const nums = areaShown.replace(/,/g, '').match(/\d+(?:\.\d+)?/g)?.map(Number).filter(n => n > 0) || [];
+      if (!nums.length) return '';
+      const avg = nums.reduce((sum, n) => sum + n, 0) / nums.length;
+      if (avg < 50) return '';
+      const psf = Math.round(priceRupees / avg);
+      return psf >= 50 ? `₹${psf.toLocaleString('en-IN')}/sq.ft` : '';
+    })();
+
+    const statusShown = possessionLabel === 'Ready' ? 'Ready to Move'
+      : possessionLabel ? `${possessionLabel} Possession`
+      : (() => {
+          const st = String(po.projectStatus || '').toLowerCase();
+          if (/ready|move/.test(st)) return 'Ready to Move';
+          if (/construct/.test(st)) return 'Under Construction';
+          if (/launch/.test(st)) return 'Pre Launch';
+          return '';
+        })();
+
+    // Loan / commission / urgency are meaning-bearing, so they stay on the card
+    // as a footer line under the price.
+    const extras = [
+      inv.bankLoanAvailable ? 'Bank Loan' : '',
+      inv.commissionPercent ? `${inv.commissionPercent}% Commission` : '',
+      urgencyLabel,
+    ].filter(Boolean).join(' · ');
+
+    // Lead Match layout (item 1): the designer's code (7fa6f69) renders slim
+    // cards, an "uploaded property" card for project-linked posts and a lighter
+    // "posted" card otherwise, instead of the full-width photo card this used to
+    // return. That matches the confirmed 2nd screenshot layout, so we follow her
+    // card shapes. Her cards printed only inv.priceRange / bhkOptions, which is why
+    // project-type posts came out as a bare name; every field here goes through
+    // the chain above (card -> project -> description text), and the flat/plot
+    // type is added to the BHK line so type, BHK, price and location all show
+    // whenever the data exists.
+    const bubbleName = (hasGroup && projectLabel) ? projectLabel : (projectLabel || heading);
+    const specLine = [typeLabel, bhkText, areaShown].filter(Boolean).join('  |  ');
+    const showTick = isVerified;
+    const bubbleSender = senderName !== 'Unknown' ? senderName : '';
+
+    if (hasGroup && !!cardProjectId) {
+      return (
+        <Animated.View style={[mbs.upWrap, { backgroundColor: bgColor }]}>
+          <Pressable onPress={openCard} accessibilityRole="button" accessibilityLabel={`${bubbleName}. Open property group`} style={mbs.upCard}>
+            {!!bubbleSender && (
+              <View style={mbs.upBrokerRow}>
+                <Text style={mbs.upBroker} numberOfLines={1}>{bubbleSender}</Text>
+                {showTick && <BadgeCheck size={14} color={colors.verifiedBlue} />}
               </View>
-
-              <Text style={mbs.propertyTitle} numberOfLines={1}>{title}</Text>
-
-              {!!location && (
-                <View style={mbs.propertyLine}>
-                  <MapPin size={11} color={colors.muted2} />
-                  <Text style={mbs.propertyLocation} numberOfLines={1}>{location}</Text>
-                </View>
-              )}
-
-              {/* Bottom band: a peach info pill (area | possession) and the
-                  urgency/loan pills on the left; price + an orange circular arrow
-                  on the right. The single "💰 price | area | type" money line was
-                  split so the price can be shown large on its own, matching the
-                  reference. `!!areaText` guards keep a missing area omitted
-                  (the FEAT-005 goal) without a new helper. */}
-              <View style={mbs.propertyBottomBlock}>
-                <View style={mbs.propertyLeftCol}>
-                  {(areaText || possessionLabel) ? (
-                    <View style={mbs.infoPill}>
-                      {!!areaText && <Maximize size={11} color={colors.brand} />}
-                      {!!areaText && <Text style={mbs.infoPillText} numberOfLines={1}>{areaText}</Text>}
-                      {!!areaText && !!possessionLabel && <View style={mbs.infoPillDivider} />}
-                      {/* Possession ("Ready" etc.) keeps its own meaning colour as
-                          a status pill below; here it reads as a plain fact next
-                          to the area, so it uses the neutral pill text. */}
-                      {!!possessionLabel && <Home size={11} color={colors.brand} />}
-                      {!!possessionLabel && <Text style={mbs.infoPillText} numberOfLines={1}>{possessionLabel}</Text>}
-                    </View>
-                  ) : null}
-
-                  {/* [Ready] [Normal Urgency] [Loan] [Commission] — status pills
-                      KEEP their meaning colours (decision 1a). */}
-                  <View style={mbs.propertyTagsRow}>
-                    {!!possessionLabel && (
-                      <View style={[mbs.propertyTag, mbs.propertyTagPossession]}>
-                        <Text style={[mbs.propertyTagText, { color: colors.greenText }]}>{possessionLabel}</Text>
-                      </View>
-                    )}
-                    <View style={[mbs.propertyTag, mbs.propertyTagUrgency]}>
-                      <Text style={[mbs.propertyTagText, { color: '#92400E' }]}>{urgencyLabel}</Text>
-                    </View>
-                    {extraTags.map(t => (
-                      <View key={t} style={[mbs.propertyTag, mbs.propertyTagPlain]}>
-                        <Text style={[mbs.propertyTagText, { color: colors.slateText }]}>{t}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-
-                <View style={mbs.propertyPriceRow}>
-                  {!!priceText && <Text style={mbs.propertyPrice} numberOfLines={1}>{priceText}</Text>}
-                  <View style={mbs.propertyArrow}>
-                    <ArrowRight size={15} color="#fff" strokeWidth={2.5} />
-                  </View>
-                </View>
+            )}
+            <Home size={80} color="rgba(31,77,58,0.09)" style={mbs.upWatermark} />
+            {!!bubbleName && <Text style={mbs.upName} numberOfLines={2}>{bubbleName}</Text>}
+            {!!locShown && (
+              <View style={mbs.upLocRow}>
+                <MapPin size={14} color={colors.brand} />
+                <Text style={mbs.upLoc} numberOfLines={1}>{locShown}</Text>
               </View>
+            )}
+            {!!specLine && (
+              <View style={mbs.upLocRow}>
+                <BedDouble size={14} color={colors.brand} />
+                <Text style={mbs.upLoc} numberOfLines={1}>{specLine}</Text>
+              </View>
+            )}
+            {!!statusShown && <Text style={mbs.upStatus} numberOfLines={1}>{statusShown}</Text>}
+            <View style={mbs.upBottomRow}>
+              {!!priceShown && <Text style={mbs.upPrice} numberOfLines={1}>{priceShown}</Text>}
+              <Pressable
+                onPress={() => onPropertyViewDetails(cardProjectId, inv, msg.id)}
+                style={mbs.upViewBtn} hitSlop={8}
+                accessibilityRole="button" accessibilityLabel="View Property"
+              >
+                <Home size={12} color={colors.brand} />
+                <Text style={mbs.upViewTxt} numberOfLines={1}>View Property</Text>
+              </Pressable>
             </View>
-          </View>
-
-          {/* No action row: the card itself opens the project group (openCard).
-              The free-text description line was dropped — the reference card
-              shows only the structured fields above. */}
+            {!!extras && <Text style={mbs.upExtras} numberOfLines={1}>{extras}</Text>}
+          </Pressable>
         </Animated.View>
-      </Pressable>
+      );
+    }
+
+    return (
+      <Animated.View style={[isMe ? mbs.propCardWrapMe : mbs.propCardWrapThem, { backgroundColor: bgColor, borderRadius: 14 }]}>
+        <Pressable onPress={openCard} accessibilityRole="button" accessibilityLabel={`${bubbleName}. View details`} style={mbs.propCard}>
+          <View style={{ gap: 3, minWidth: 0 }}>
+            {!!bubbleSender && (
+              <View style={mbs.propBrokerRow}>
+                <Text style={[mbs.propBroker, { color: brokerColor(msg.sender.id || bubbleSender) }]} numberOfLines={1}>{bubbleSender}</Text>
+                {showTick && <BadgeCheck size={12} color={colors.verifiedBlue} />}
+              </View>
+            )}
+            {!!bubbleName && <Text style={mbs.propName} numberOfLines={2}>{bubbleName}</Text>}
+            {!!locShown && (
+              <View style={mbs.propLocRow}>
+                <MapPin size={11} color="#2E8B4F" />
+                <Text style={mbs.propLoc} numberOfLines={1}>{locShown}</Text>
+              </View>
+            )}
+            {!!specLine && (
+              <View style={mbs.propLocRow}>
+                <BedDouble size={11} color="#2E8B4F" />
+                <Text style={mbs.propLoc} numberOfLines={1}>{specLine}</Text>
+              </View>
+            )}
+            {!!priceShown && <Text style={mbs.propPrice} numberOfLines={1}>{priceShown}</Text>}
+            {!!extras && <Text style={mbs.upExtras} numberOfLines={1}>{extras}</Text>}
+            {!!firstLine && <Text style={mbs.upNote} numberOfLines={2}>{firstLine}</Text>}
+          </View>
+        </Pressable>
+      </Animated.View>
     );
   }
 
@@ -611,6 +720,21 @@ const MessageBubble = React.memo(function MessageBubble({
     );
   }
 
+  // Legacy shared My Card posted as plain text: compact green card instead of a text bubble.
+  if (msg.messageType === 'text') {
+    const sharedCard = parseVisitingCardText(msg.content);
+    if (sharedCard) {
+      return (
+        <SharedVisitingCard
+          card={sharedCard}
+          isMe={isMe}
+          onLongPress={canDelete ? () => onDeleteMessage(msg) : undefined}
+          hint={canDelete ? 'Long press to delete' : undefined}
+        />
+      );
+    }
+  }
+
   // text — long-press to delete, matching the image/file pattern already above.
   // Previously text messages had NO delete option, which meant only media could
   // be removed. This unifies the interaction: any message type can now be
@@ -646,6 +770,41 @@ const mbs = StyleSheet.create({
   // keys unused. `unitDot` stays — it is shared by the summary segments AND the
   // expanded rows, so it must not be resized for one of them.
   unitDot: { width: 10, height: 10, borderRadius: 5 },
+  // Lead Match slim cards (designer 7fa6f69 shapes, values from our theme).
+  upWrap: { alignSelf: 'flex-end', maxWidth: '94%', width: '94%', borderRadius: 18 },
+  upCard: {
+    backgroundColor: '#E2F0DC', borderRadius: 18, borderWidth: 1, borderColor: '#86BC96',
+    paddingHorizontal: 14, paddingVertical: 12, gap: 5, overflow: 'hidden',
+  },
+  upWatermark: { position: 'absolute', bottom: 6, right: 10 },
+  upBrokerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  upBroker: { fontSize: 13, fontWeight: '800', color: '#1F4D3A', flexShrink: 1 },
+  upName: { fontSize: 14, fontWeight: '800', color: '#173D2E', lineHeight: 19 },
+  upLocRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  upLoc: { flexShrink: 1, fontSize: 13, color: '#1F4D3A', lineHeight: 18 },
+  upStatus: { fontSize: 11.5, fontWeight: '700', color: '#1F4D3A' },
+  upBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  upPrice: { fontSize: 16, fontWeight: '900', color: '#173D2E', flexShrink: 1 },
+  upViewBtn: {
+    marginLeft: 'auto', flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#F8FBF5', borderRadius: 20, borderWidth: 1, borderColor: '#1F4D3A',
+    paddingHorizontal: 10, paddingVertical: 5, zIndex: 2,
+  },
+  upViewTxt: { fontSize: 11, fontWeight: '700', color: '#1F4D3A' },
+  upExtras: { fontSize: 10.5, color: '#1F4D3A', fontWeight: '600' },
+  upNote: { fontSize: 10.5, color: '#6B7280', lineHeight: 14 },
+  propCardWrapThem: { alignSelf: 'flex-start', maxWidth: '92%', width: '92%' },
+  propCardWrapMe: { alignSelf: 'flex-end', maxWidth: '92%', width: '92%' },
+  propCard: {
+    backgroundColor: '#FDFDFA', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(31,77,58,0.13)',
+    paddingHorizontal: 12, paddingVertical: 10,
+  },
+  propBrokerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  propBroker: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  propName: { fontSize: 14, fontWeight: '800', color: '#173D2E', lineHeight: 19 },
+  propLocRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  propLoc: { flexShrink: 1, fontSize: 11.5, color: '#3B6648', lineHeight: 16 },
+  propPrice: { fontSize: 14, fontWeight: '800', color: '#1F4D3A', marginTop: 2 },
   cardWrap: { width: '92%', maxWidth: 380, minWidth: 0 },
   // Warm-port: inventory cards run the full list width in the reference.
   inventoryWrap: { width: '100%', maxWidth: '100%', alignSelf: 'stretch' },

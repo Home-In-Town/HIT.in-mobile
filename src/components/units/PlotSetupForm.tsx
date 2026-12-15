@@ -60,7 +60,7 @@ interface Props {
   onChange: (next: PlotSetupDraft) => void;
 }
 
-export function PlotSetupForm({ value, onChange }: Props) {
+export function PlotSetupForm({ value, onChange, accent = colors.brand }: Props & { accent?: string }) {
   const preview = previewUnitSetup(plotDraftToSetup(value));
   const setBlock = (i: number, patch: Partial<PlotSetupDraft['blocks'][number]>) =>
     onChange({ ...value, blocks: value.blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
@@ -134,8 +134,8 @@ export function PlotSetupForm({ value, onChange }: Props) {
 
       {value.blocks.length < MAX_BLOCKS ? (
         <Pressable onPress={addBlock} style={f.addBtn} accessibilityRole="button" accessibilityLabel="Add block">
-          <Plus size={14} color={colors.brand} />
-          <Text style={f.addText}>Add Block</Text>
+          <Plus size={14} color={accent} />
+          <Text style={[f.addText, { color: accent }]}>Add Block</Text>
         </Pressable>
       ) : null}
 

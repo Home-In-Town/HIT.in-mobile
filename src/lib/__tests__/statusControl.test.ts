@@ -1,28 +1,30 @@
 // Feature: interactive-plot-layout
 // Task 34.4a-test — exhaustive table for statusControl (design review Finding 1)
 //
-// Covers all 2 × 3 × 5 = 30 combinations of:
+// Covers all 2 x 4 x 7 = 56 combinations of:
 //   signedIn:     true | false
 //   canEditStatus: true | false | undefined (null treated same as undefined)
-//   lastError:    'none' | '401' | '403' | 'network' | '5xx'
+//   lastError:    'none' | '401' | '403' | 'network' | '5xx' | '409' | '4xx'
 //
-// Exactly ONE combination returns 'edit':
-//   signedIn=true, canEditStatus=true, lastError='none'
-// All 29 others MUST return 'read-only'.
+// 'edit' only for signedIn=true, canEditStatus=true and lastError in
+// none | 409 | 4xx (409/4xx are recoverable and keep the control usable).
+// All 53 others MUST return 'read-only'.
 
 import { statusControlMode, StatusControlInput } from '../statusControl';
 
 type SignedIn = true | false;
 type CanEdit = true | false | undefined | null;
-type LastError = 'none' | '401' | '403' | 'network' | '5xx';
+type LastError = 'none' | '401' | '403' | 'network' | '5xx' | '409' | '4xx';
 
 const signedInValues: SignedIn[] = [true, false];
 // canEditStatus: true / false / missing (undefined and null both count as 'missing')
 const canEditValues: CanEdit[] = [true, false, undefined, null];
-const lastErrorValues: LastError[] = ['none', '401', '403', 'network', '5xx'];
+const lastErrorValues: LastError[] = ['none', '401', '403', 'network', '5xx', '409', '4xx'];
+// Recoverable errors that must NOT take the control away (409 conflict, 400 etc.)
+const recoverable: LastError[] = ['none', '409', '4xx'];
 
-describe('statusControlMode — exhaustive 30-combination table', () => {
-  // Build all combinations and assert the single 'edit' case + 29 read-only cases
+describe('statusControlMode — exhaustive 56-combination table', () => {
+  // Build all combinations and assert the 3 'edit' cases + 53 read-only cases
   for (const signedIn of signedInValues) {
     for (const canEditStatus of canEditValues) {
       for (const lastError of lastErrorValues) {
@@ -30,7 +32,7 @@ describe('statusControlMode — exhaustive 30-combination table', () => {
         const expectEdit =
           signedIn === true &&
           canEditStatus === true &&
-          lastError === 'none';
+          recoverable.includes(lastError);
 
         const label = `signedIn=${signedIn}, canEditStatus=${canEditStatus}, lastError=${lastError}`;
 
@@ -46,7 +48,7 @@ describe('statusControlMode — exhaustive 30-combination table', () => {
     }
   }
 
-  it('exactly one combination returns edit across all 30 cases', () => {
+  it('exactly three combinations return edit (lastError none / 409 / 4xx) across all 56 cases', () => {
     let editCount = 0;
     for (const signedIn of signedInValues) {
       for (const canEditStatus of canEditValues) {
@@ -58,7 +60,7 @@ describe('statusControlMode — exhaustive 30-combination table', () => {
     }
     // 2 signedIn × 4 canEdit × 5 lastError = 40 combinations (canEdit has 4 variants
     // in our test: true/false/undefined/null). Only 1 returns 'edit'.
-    expect(editCount).toBe(1);
+    expect(editCount).toBe(3);
   });
 });
 
@@ -93,5 +95,17 @@ describe('statusControlMode — signed-out viewer makes no authenticated API cal
     expect(
       statusControlMode({ signedIn: true, canEditStatus: true, lastError: '5xx' }),
     ).toBe('read-only');
+  });
+});
+
+describe('statusControlMode — recoverable errors keep the control', () => {
+  it('409 and 4xx keep edit for a permitted user', () => {
+    expect(statusControlMode({ signedIn: true, canEditStatus: true, lastError: '409' })).toBe('edit');
+    expect(statusControlMode({ signedIn: true, canEditStatus: true, lastError: '4xx' })).toBe('edit');
+  });
+
+  it('409 never grants edit to a user without permission', () => {
+    expect(statusControlMode({ signedIn: true, canEditStatus: false, lastError: '409' })).toBe('read-only');
+    expect(statusControlMode({ signedIn: false, canEditStatus: true, lastError: '409' })).toBe('read-only');
   });
 });

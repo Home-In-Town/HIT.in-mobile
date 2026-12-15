@@ -8,6 +8,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '../src/lib/authContext';
 import { ToastProvider } from '../src/components/Toast';
 import { colors } from '../src/theme';
+import { applyFontScaling } from '../src/lib/fontScale';
+
+// Font sizes follow the phone's screen width (see src/lib/fontScale.ts).
+applyFontScaling();
 
 // Keep the splash visible until we're mounted, then hide it. If this throws
 // (e.g. already hidden), ignore it — never let it block startup.
@@ -53,11 +57,9 @@ function RootNavigator() {
     if (status === 'unauthenticated' && inDashboard) {
       // Logged out while inside the dashboard → back to login
       router.replace('/login');
-    } else if ((status === 'authenticated' || status === 'unassigned') && inLogin) {
+    } else if (status === 'authenticated' && inLogin) {
       // Logged in while on login screen → into the dashboard, via '/' so
-      // app/index.tsx does the role routing. Previously this went straight to
-      // /(dashboard)/crm, so an employee logging in landed on Overview instead
-      // of Field (index.tsx only ran on cold start).
+      // app/index.tsx does the role routing.
       router.replace('/');
     }
   }, [mounted, status, segments, router]);

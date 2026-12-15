@@ -200,7 +200,9 @@ export const PLOT_STATUS_LABELS: Record<string, string> = {
 export const PLOT_STATUS_COLORS: Record<string, { fill: string; stroke: string }> = {
   available: { fill: '#22c55e', stroke: '#16a34a' },
   booked: { fill: '#ef4444', stroke: '#dc2626' },
-  sold: { fill: '#ef4444', stroke: '#dc2626' },
+  // Sold used to share booked's red, so the editor legend/fills could not tell the two
+  // apart. Slate matches unitColors.sold and stays clear of the brand green chrome.
+  sold: { fill: '#64748b', stroke: '#475569' },
   'on-hold': { fill: '#f59e0b', stroke: '#d97706' },
 };
 

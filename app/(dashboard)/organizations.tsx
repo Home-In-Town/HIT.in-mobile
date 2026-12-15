@@ -179,9 +179,9 @@ export default function OrganizationsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  root: { flex: 1, backgroundColor: '#EAF8EE' },
   // header style kept for reference; the warm PhotoHeader supplies the header now.
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line },
   title: { fontSize: 25, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 14, color: '#64718C', marginTop: 1 },
   addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 18, height: 46, borderRadius: 12, overflow: 'hidden' },
@@ -201,10 +201,10 @@ const s = StyleSheet.create({
   detailLabel: { fontSize: 11, fontWeight: '700', color: colors.muted2, textTransform: 'uppercase', marginBottom: 4 },
   detailItem: { fontSize: 12, color: colors.ink, paddingVertical: 2 },
   agentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  agentChip: { backgroundColor: '#FDEBDA', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
+  agentChip: { backgroundColor: '#E7F0EA', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
   agentChipText: { fontSize: 11, fontWeight: '600', color: colors.brand },
-  modal: { flex: 1, backgroundColor: '#FFF9F2' },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  modal: { flex: 1, backgroundColor: '#EAF8EE' },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line },
   modalTitle: { fontSize: 17, fontWeight: 'bold', color: colors.ink },
   fieldLabel: { fontSize: 12, fontWeight: '600', color: colors.ink },
   input: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 13, color: colors.ink, backgroundColor: colors.white },

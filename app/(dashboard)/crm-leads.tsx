@@ -3,13 +3,12 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, ScrollView, Pressable, StyleSheet, TextInput, FlatList, useWindowDimensions,
+  View, Text, ScrollView, Pressable, StyleSheet, TextInput, FlatList,
 } from 'react-native';
-import { BottomWave } from '../../src/components/AuthDecor';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  Monitor, Users, GraduationCap, Search, ChevronLeft, ChevronRight,
+  Monitor, Users, GraduationCap, Search, ChevronLeft, ChevronRight, UserPlus,
 } from '../../src/icons';
 import { crmBridgeApi, CrmLead } from '../../src/lib/api';
 import CrmLeadDrawer from '../../src/components/crm/CrmLeadDrawer';
@@ -17,7 +16,8 @@ import HumanLeadManager from '../../src/components/crm/HumanLeadManager';
 import LeadCourse from '../../src/components/crm/LeadCourse';
 import { SkeletonRow } from '../../src/components/Skeleton';
 import EmptyState from '../../src/components/EmptyState';
-import { colors } from '../../src/theme';
+import { colors, FLOAT_NAV_SPACE } from '../../src/theme';
+import { useFloatTop } from '../../src/lib/floatChrome';
 import { leadsErrorKind, LeadsErrorKind } from '../../src/lib/crmLeadsError';
 
 const STATUS_PILLS = ['All', 'HOT', 'WARM', 'COLD', 'CREATED'];
@@ -28,11 +28,28 @@ const STATUS_C: Record<string, { bg: string; text: string; dot: string }> = {
   CREATED: { bg: '#F5F5F4', text: '#57534E', dot: '#A8A29E' },
 };
 
-export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolean } = {}) {
+export default function CrmLeadsScreen({ embedded = false, searchVisible, addLeadSignal = 0, learnSignal = 0, onModeChange }: {
+  embedded?: boolean;
+  // Bumped by the host header's New Lead / Learn icons (embedded mode).
+  addLeadSignal?: number;
+  learnSignal?: number;
+  // Reports the active mode so the host can highlight its Learn icon.
+  onModeChange?: (mode: 'ai' | 'human' | 'course') => void;
+  // When embedded, the host header's search icon toggles the search fields.
+  // Undefined (standalone route) keeps them always visible.
+  searchVisible?: boolean;
+} = {}) {
+  const showSearch = searchVisible ?? true;
+  // Host's floating header pill height (0 on the standalone route).
+  const floatTop = useFloatTop();
+  // Bumped by the "+" icon after "AI Lead" to open Human Lead's Add Lead sheet.
+  const [addSignal, setAddSignal] = useState(0);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { width: winW } = useWindowDimensions();
   const [mode, setMode] = useState<'ai' | 'human' | 'course'>('human');
+  useEffect(() => { if (addLeadSignal) { setMode('human'); setAddSignal((n) => n + 1); } }, [addLeadSignal]);
+  useEffect(() => { if (learnSignal) setMode('course'); }, [learnSignal]);
+  useEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
 
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [loading, setLoading] = useState(false);
@@ -96,55 +113,66 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
   };
 
   const modes: { key: 'ai' | 'human' | 'course'; label: string; Icon: typeof Monitor }[] = [
-    { key: 'human', label: 'Human Lead Qualification', Icon: Users },
-    // Label text only — the key stays 'ai' so routing/logic is unchanged. The
-    // user asked the displayed string to read "AI Lead Qualification" (was
-    // "Lead Matching"), pairing it with "Human Lead Qualification".
-    { key: 'ai', label: 'AI Lead Qualification', Icon: Monitor },
+    // Short labels (user request): "Human Lead" / "AI Lead".
+    { key: 'human', label: 'Human Lead', Icon: Users },
+    { key: 'ai', label: 'AI Lead', Icon: Monitor },
   ];
 
-  return (
-    <View style={[s.root, { paddingTop: embedded ? 0 : insets.top }]}>
-      {/* Soft decorative wave behind the list (reference). Decorative only. */}
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-        <BottomWave width={winW} />
-      </View>
-      {/* Header — hidden when embedded inside the Overview tabs */}
-      {!embedded && (
-        <View style={s.header}>
-          <Pressable onPress={() => router.back()} hitSlop={8} style={s.backBtn}>
-            <ChevronLeft size={24} color={colors.ink} />
-          </Pressable>
-          <View>
-            <Text style={s.title}>CRM Pipeline</Text>
-            <Text style={s.sub}>Lead intelligence</Text>
-          </View>
-        </View>
-      )}
-
+  // Human Lead / AI Lead bar. Rendered INSIDE each mode's scroll view (not
+  // pinned above it) so it scrolls away with the content.
+  const modeBarEl = (
+    <>
       {/* Mode toggle */}
       <View style={s.modeBar}>
         {modes.map(({ key, label, Icon }) => {
           const active = mode === key;
           return (
             <Pressable key={key} onPress={() => setMode(key)} style={[s.modeBtn, active && s.modeBtnActive]}>
-              <Icon size={15} color={active ? colors.brand : colors.muted2} />
+              <Icon size={15} color={active ? '#1F4D3A' : colors.muted2} />
               <Text style={[s.modeText, active && s.modeTextActive]}>{label}</Text>
+              {active && <View style={s.modeDot} />}
             </Pressable>
           );
         })}
+        {/* Add Lead / Learn — shown here only on the standalone route; when
+            embedded they live in the host header (before Search). */}
+        {!embedded && <>
+        <Pressable
+          onPress={() => { setMode('human'); setAddSignal((n) => n + 1); }}
+          style={s.addIconBtn}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Add lead"
+        >
+          <UserPlus size={22} color="#1F4D3A" strokeWidth={2.3} />
+        </Pressable>
+        {/* Learn — icon only (was the "Learn" text button inside the list). */}
+        <Pressable
+          onPress={() => setMode('course')}
+          style={s.learnIconBtn}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityState={{ selected: mode === 'course' }}
+          accessibilityLabel="Learn about lead qualification"
+        >
+          {/* Selected state = bolder stroke (no box). */}
+          <GraduationCap size={22} color="#1F4D3A" strokeWidth={mode === 'course' ? 2.8 : 2} />
+        </Pressable>
+        </>}
       </View>
-
-      {mode === 'ai' && (
-        <View style={{ flex: 1 }}>
-          {/* Search */}
-          <View style={s.searchWrap}>
+    </>
+  );
+  // AI Lead search + status pills: part of the AI list header, so they scroll too.
+  const aiHeaderEl = (
+    <>
+          {/* Search (toggled by the header search icon when embedded) */}
+          {showSearch && <View style={s.searchWrap}>
             <View style={s.searchRow}>
               <Search size={15} color={colors.muted} />
               <TextInput value={search} onChangeText={handleSearch} placeholder="Search name, phone..."
                 placeholderTextColor={colors.muted} style={s.searchInput} />
             </View>
-          </View>
+          </View>}
 
           {/* Status pills */}
           <ScrollView
@@ -175,19 +203,39 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
               </Pressable>
             ))}
           </ScrollView>
+    </>
+  );
 
+  return (
+    <View style={[s.root, { paddingTop: embedded ? 0 : insets.top }]}>
+
+      {/* Header — hidden when embedded inside the Overview tabs */}
+      {!embedded && (
+        <View style={s.header}>
+          <Pressable onPress={() => router.back()} hitSlop={8} style={s.backBtn}>
+            <ChevronLeft size={24} color={colors.ink} />
+          </Pressable>
+          <View>
+            <Text style={s.title}>CRM Pipeline</Text>
+            <Text style={s.sub}>Lead intelligence</Text>
+          </View>
+        </View>
+      )}
+
+      {mode === 'ai' && (
+        <View style={{ flex: 1 }}>
           {/* Leads */}
-          {loading ? (
-            <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
-              {[0,1,2,3,4].map(i => <SkeletonRow key={i} />)}
-            </ScrollView>
-          ) : (
+          {(
             <FlatList
-              data={leads}
+              data={loading ? [] : leads}
+              // Mode bar + search + status pills scroll up with the leads.
+              ListHeaderComponent={<View style={{ marginHorizontal: -16 }}>{modeBarEl}{aiHeaderEl}</View>}
               keyExtractor={l => l.id}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: floatTop, paddingBottom: FLOAT_NAV_SPACE, gap: 8 }}
               ListEmptyComponent={
-                loadError === 'not_linked' ? (
+                loading ? (
+                  <View style={{ gap: 8, paddingTop: 4 }}>{[0,1,2,3,4].map(i => <SkeletonRow key={i} />)}</View>
+                ) : loadError === 'not_linked' ? (
                   // No Retry: retrying cannot succeed until the account is linked.
                   <EmptyState icon={<Monitor size={28} color={colors.muted} />} title="CRM account not linked" subtitle="Link your CRM account to see leads here." />
                 ) : loadError === 'generic' ? (
@@ -205,11 +253,11 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
               ListFooterComponent={totalPages > 1 ? (
                 <View style={s.pagination}>
                   <Pressable disabled={page <= 1} onPress={() => setPage(p => p - 1)} style={[s.pageBtn, page <= 1 && { opacity: 0.3 }]}>
-                    <ChevronLeft size={16} color={colors.brand} />
+                    <ChevronLeft size={16} color={'#1F4D3A'} />
                   </Pressable>
                   <Text style={s.pageText}>Page {page} of {totalPages}</Text>
                   <Pressable disabled={page >= totalPages} onPress={() => setPage(p => p + 1)} style={[s.pageBtn, page >= totalPages && { opacity: 0.3 }]}>
-                    <ChevronRight size={16} color={colors.brand} />
+                    <ChevronRight size={16} color={'#1F4D3A'} />
                   </Pressable>
                 </View>
               ) : null}
@@ -241,10 +289,10 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
       )}
 
       {mode === 'human' && (
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}><HumanLeadManager onNavigateToLearn={() => setMode('course')} /></ScrollView>
+        <ScrollView contentContainerStyle={{ paddingTop: floatTop, paddingBottom: FLOAT_NAV_SPACE }} keyboardShouldPersistTaps="handled">{modeBarEl}<HumanLeadManager onNavigateToLearn={() => setMode('course')} openAddSignal={addSignal} showSearch={showSearch} hideAddButton /></ScrollView>
       )}
       {mode === 'course' && (
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}><LeadCourse /></ScrollView>
+        <ScrollView contentContainerStyle={{ paddingTop: floatTop, paddingBottom: FLOAT_NAV_SPACE }}>{modeBarEl}<LeadCourse /></ScrollView>
       )}
 
       <CrmLeadDrawer leadId={selectedLeadId} onClose={() => setSelectedLeadId(null)} />
@@ -253,28 +301,39 @@ export default function CrmLeadsScreen({ embedded = false }: { embedded?: boolea
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: 'rgba(255,251,245,0.92)', borderBottomWidth: 1, borderBottomColor: '#F0E3D0' },
+  root: { flex: 1, backgroundColor: 'transparent' },
+  // Boxless icon buttons (no circle / fill) — icon only, green.
+  addIconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginLeft: 4 },
+  learnIconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginLeft: 2, marginRight: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
   backBtn: { padding: 2 },
   title: { fontSize: 18, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 11, color: colors.muted, marginTop: 1 },
-  modeBar: { flexDirection: 'row', backgroundColor: 'rgba(255,251,245,0.92)', borderBottomWidth: 1, borderBottomColor: '#F0E3D0' },
-  modeBtn: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 3, borderBottomColor: 'transparent' },
-  modeBtnActive: { borderBottomColor: colors.brand },
+  // Human Lead / AI Lead: one rounded translucent floating pill (same look as
+  // the floating footer). No per-button boxes or underline; the active one is
+  // green + bold with a small dot.
+  // CRM: Human Lead / AI Lead pill closer to the header pill.
+  modeBar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginTop: 6, marginBottom: 2, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
+  modeBtn: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10 },
+  modeBtnActive: {},
+  modeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#1F4D3A' },
   modeText: { fontSize: 13, fontWeight: '600', color: colors.muted2 },
-  modeTextActive: { color: colors.brand, fontWeight: '700' },
-  searchWrap: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  modeTextActive: { color: '#1F4D3A', fontWeight: '700' },
+  searchWrap: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 2 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECE5D8', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: 13, color: colors.ink },
   pillsScroll: { flexGrow: 0, flexShrink: 0 },
-  pillsContent: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F0E3D0' },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  // Tight under the Human Lead / AI Lead pill (user request: less gap).
+  pillsContent: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: 'transparent', borderWidth: 1, borderColor: '#ECE5D8' },
+  pillActive: { backgroundColor: 'transparent', borderColor: '#1F4D3A' },
   pillDot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 11, fontWeight: '700', color: colors.muted2 },
-  pillTextActive: { color: '#fff' },
-  leadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFDF9', borderRadius: 14, borderWidth: 1, borderColor: '#F3E8D8', padding: 12 },
-  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  // Transparent pills: the active one keeps its green outline + green bold text.
+  pillTextActive: { color: '#1F4D3A', fontWeight: '800' },
+  // Flat lead row — no card box (user request).
+  leadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#1F4D3A', alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   leadName: { fontSize: 13, fontWeight: '700', color: colors.ink },
   leadMeta: { fontSize: 10, color: colors.muted2, marginTop: 2 },

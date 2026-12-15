@@ -214,3 +214,27 @@ export const storageOwner = {
     }
   },
 };
+
+// Favourite (hearted) properties on the Home / Properties page. There is no
+// wishlist API on the backend, so this is device-local, keyed per user so an
+// account switch never shows another user's hearts. Separate from the Project
+// map's "Favourites" chip, which means the user's OWN uploads.
+const favKey = (userId: string) => `hit_fav_properties_${userId || 'anon'}`;
+export const favouritePropertiesStorage = {
+  async get(userId: string): Promise<string[]> {
+    try {
+      const raw = await AsyncStorage.getItem(favKey(userId));
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.map(String) : [];
+    } catch {
+      return [];
+    }
+  },
+  async set(userId: string, ids: string[]): Promise<void> {
+    try {
+      await AsyncStorage.setItem(favKey(userId), JSON.stringify(ids));
+    } catch {
+      // ignore
+    }
+  },
+};

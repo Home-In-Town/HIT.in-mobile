@@ -32,7 +32,7 @@ const AUTH_PHOTO = require('../../assets/property.jpg');
  * left + bottom edges are painted over with the page colour so the photo melts into
  * the background with no hard edge or seam. `fade` must equal the page background.
  */
-export function PropertyPhotoCorner({ width, height, fade = '#FAF3E8' }: { width: number; height: number; fade?: string }) {
+export function PropertyPhotoCorner({ width, height, fade = '#EAF8EE' }: { width: number; height: number; fade?: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <PropertyCorner width={width} height={height} />;
   return (
@@ -162,8 +162,8 @@ export function BottomWave({ width }: { width: number }) {
     <Svg width={width} height={h} viewBox={`0 0 ${width} ${h}`} fill="none">
       <Defs>
         <LinearGradient id="wave1" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#F4E4CF" />
-          <Stop offset="1" stopColor="#F1DCC0" />
+          <Stop offset="0" stopColor="#CFE4D6" />
+          <Stop offset="1" stopColor="#B9D6C4" />
         </LinearGradient>
       </Defs>
       <Path
@@ -173,7 +173,7 @@ export function BottomWave({ width }: { width: number }) {
       />
       <Path
         d={`M0 ${h} L0 80 Q ${width * 0.4} 55 ${width * 0.7} 78 T ${width} 72 L ${width} ${h} Z`}
-        fill="#EAD6BA"
+        fill="#A9CDB8"
         opacity={0.6}
       />
     </Svg>
@@ -214,9 +214,9 @@ export function LeafDecor() {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0 }}>
       <Svg width={110} height={150} viewBox="0 0 110 150">
-        <Path d="M10 150 C 4 110 18 70 52 40 C 58 82 46 122 10 150 Z" fill="#F0A35C" opacity={0.55} />
-        <Path d="M30 150 C 30 118 52 92 88 80 C 84 112 62 140 30 150 Z" fill="#E8731C" opacity={0.4} />
-        <Path d="M0 150 C 0 128 14 108 36 98 C 36 122 22 142 0 150 Z" fill="#C25A0C" opacity={0.35} />
+        <Path d="M10 150 C 4 110 18 70 52 40 C 58 82 46 122 10 150 Z" fill="#3A7A5E" opacity={0.55} />
+        <Path d="M30 150 C 30 118 52 92 88 80 C 84 112 62 140 30 150 Z" fill="#1F4D3A" opacity={0.4} />
+        <Path d="M0 150 C 0 128 14 108 36 98 C 36 122 22 142 0 150 Z" fill="#173D2E" opacity={0.35} />
       </Svg>
     </View>
   );
@@ -229,14 +229,26 @@ export function LeafDecor() {
  * leaf branch in the bottom-left corner. Decorative only (never takes touches);
  * render it as the FIRST child of the screen root so content sits above it.
  */
+// App-wide mint background (soft circles top-right / left, green waves at the
+// bottom). Stretches to fill the screen; `cover` keeps the artwork undistorted.
+const APP_BG = require('../../assets/app_bg.png');
 export function PageBackdrop() {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#EAF8EE' }]}>
+      <Image source={APP_BG} resizeMode="cover" style={StyleSheet.absoluteFill} />
+    </View>
+  );
+}
+
+// Previous warm cream backdrop, kept for reference only (no longer used).
+export function PageBackdropLegacy() {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="pbBg" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#FFF9F2" />
-            <Stop offset="1" stopColor="#FBEEDC" />
+            <Stop offset="0" stopColor="#EAF8EE" />
+            <Stop offset="1" stopColor="#EEF3EE" />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#pbBg)" />
@@ -247,12 +259,12 @@ export function PageBackdrop() {
         <Svg width="100%" height="150" viewBox="0 0 360 150" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="pbWaveA" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#F9E3C8" stopOpacity="0.9" />
-              <Stop offset="1" stopColor="#F6C48E" stopOpacity="0.95" />
+              <Stop offset="0" stopColor="#DCEADF" stopOpacity="0.9" />
+              <Stop offset="1" stopColor="#9FC3AE" stopOpacity="0.95" />
             </LinearGradient>
             <LinearGradient id="pbWaveB" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#F7D3A8" stopOpacity="0.55" />
-              <Stop offset="1" stopColor="#EE8F3F" stopOpacity="0.85" />
+              <Stop offset="0" stopColor="#C9DCCF" stopOpacity="0.55" />
+              <Stop offset="1" stopColor="#2F6B52" stopOpacity="0.85" />
             </LinearGradient>
           </Defs>
           <Path d="M0 150 L0 70 C 90 40 170 40 250 62 C 300 76 335 70 360 52 L360 150 Z" fill="url(#pbWaveA)" />
@@ -263,11 +275,11 @@ export function PageBackdrop() {
       {/* leaf branch, bottom-left */}
       <View style={{ position: 'absolute', left: 0, bottom: 0 }}>
         <Svg width={96} height={140} viewBox="0 0 96 140">
-          <Path d="M8 140 C 14 100 24 70 40 30" stroke="#C98A4B" strokeWidth={1.6} fill="none" opacity={0.7} />
-          <Path d="M40 30 C 52 52 50 78 34 96 C 24 74 28 50 40 30 Z" fill="#D9A064" opacity={0.75} />
-          <Path d="M26 78 C 44 82 56 98 54 118 C 36 114 24 100 26 78 Z" fill="#E7B67C" opacity={0.7} />
-          <Path d="M14 112 C 2 100 0 84 6 70 C 20 80 24 98 14 112 Z" fill="#C98A4B" opacity={0.6} />
-          <Path d="M20 128 C 34 118 50 124 60 136 C 44 142 28 140 20 128 Z" fill="#F0B070" opacity={0.65} />
+          <Path d="M8 140 C 14 100 24 70 40 30" stroke="#4E8268" strokeWidth={1.6} fill="none" opacity={0.7} />
+          <Path d="M40 30 C 52 52 50 78 34 96 C 24 74 28 50 40 30 Z" fill="#5E957A" opacity={0.75} />
+          <Path d="M26 78 C 44 82 56 98 54 118 C 36 114 24 100 26 78 Z" fill="#8DB8A0" opacity={0.7} />
+          <Path d="M14 112 C 2 100 0 84 6 70 C 20 80 24 98 14 112 Z" fill="#4E8268" opacity={0.6} />
+          <Path d="M20 128 C 34 118 50 124 60 136 C 44 142 28 140 20 128 Z" fill="#7FAE95" opacity={0.65} />
         </Svg>
       </View>
     </View>
@@ -283,7 +295,9 @@ export function PhotoHeader({
   children,
   height = 76,
   photoWidth = 190,
-  fade = '#FFF9F1',
+  // Matches the top of PageBackdrop so the photo's fade blends into the page
+  // now that the header itself is transparent.
+  fade = '#EAF8EE',
   style,
 }: {
   children: React.ReactNode;
@@ -300,9 +314,10 @@ export function PhotoHeader({
           flexDirection: 'row',
           alignItems: 'center',
           paddingHorizontal: 16,
-          backgroundColor: fade,
+          // Transparent: the screen's own backdrop shows through the header.
+          backgroundColor: 'transparent',
           borderBottomWidth: 1,
-          borderBottomColor: '#F0E3D0',
+          borderBottomColor: '#ECE5D8',
           overflow: 'hidden',
         },
         style,
@@ -321,8 +336,8 @@ export function OrangeFill({ radius }: { radius?: number }) {
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="ofOrange" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#F5873A" />
-            <Stop offset="1" stopColor="#E26512" />
+            <Stop offset="0" stopColor="#2F6B52" />
+            <Stop offset="1" stopColor="#1F4D3A" />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#ofOrange)" />

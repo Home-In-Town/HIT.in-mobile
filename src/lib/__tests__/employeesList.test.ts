@@ -1,5 +1,7 @@
 // D14: GET /employee/my-employees answers a bare array (employeeController.getMyEmployees
 // `res.json(employees)`); the old reader looked for `data.employees` and was always empty.
+// Note: The /employee/* backend routes remain. After DB migration the role field
+// in responses will be 'agent' (was 'employee'). These tests use 'agent' to match.
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
 jest.mock('../storage', () => ({ tokenStorage: { get: jest.fn(async () => 'tkn'), set: jest.fn(), clear: jest.fn() } }));
 
@@ -10,8 +12,9 @@ function response(status: number, body: any) {
 }
 
 // Shape of one row from the controller's .select('name phone email isActive role isEmployerConfirmed employerId').
-const row = { _id: 'e1', name: 'Asha', phone: '9000000001', email: 'a@example.com', isActive: true, role: 'employee', isEmployerConfirmed: true, employerId: { _id: 'b1', name: 'B', phone: '9' } };
-const mapped = { id: 'e1', name: 'Asha', phone: '9000000001', role: 'employee', isEmployerConfirmed: true };
+// role is 'agent' after DB migration (was 'employee').
+const row = { _id: 'e1', name: 'Asha', phone: '9000000001', email: 'a@example.com', isActive: true, role: 'agent', isEmployerConfirmed: true, employerId: { _id: 'b1', name: 'B', phone: '9' } };
+const mapped = { id: 'e1', name: 'Asha', phone: '9000000001', role: 'agent', isEmployerConfirmed: true };
 
 describe('toEmployeeList / getMyEmployees (D14)', () => {
   let api: typeof import('../api');

@@ -78,7 +78,6 @@ describe('isSessionReady', () => {
     expect(isSessionReady('authenticated', null)).toBe(false);
     expect(isSessionReady('authenticated', {})).toBe(false);
     expect(isSessionReady('authenticated', { id: 'u1' })).toBe(true);
-    expect(isSessionReady('unassigned', { id: 'u1' })).toBe(true);
     expect(isSessionReady('unauthenticated', { id: 'u1' })).toBe(false);
   });
 

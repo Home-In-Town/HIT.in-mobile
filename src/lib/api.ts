@@ -7,6 +7,7 @@ import Constants from 'expo-constants';
 import { tokenStorage } from './storage';
 import { normalizeMsg } from './groupChat/messages';
 import { classifySessionStatus } from './sessionRetry';
+import type { PlotDetails } from './propertySchema';
 
 const API_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
@@ -40,7 +41,7 @@ export class ApiError extends Error {
   }
 }
 
-async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+export async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const token = await tokenStorage.get();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -100,7 +101,7 @@ export function setSessionExpiredHandler(fn: (() => void) | null): () => void {
 // a 401 there can arrive with a perfectly valid HIT token. PREVIOUS BEHAVIOUR
 // (D10 first cut): Overview's getAnalytics 401 logged the user out on every
 // open, a login -> Overview -> logout loop.
-async function handleResponse<T>(
+export async function handleResponse<T>(
   response: Response,
   opts?: { authFlow?: boolean; noSessionExpiry?: boolean },
 ): Promise<T> {
@@ -157,7 +158,8 @@ export interface AuthUser {
   _id?: string;
   name: string;
   email?: string;
-  role: 'admin' | 'builder' | 'agent' | 'unassigned' | 'user' | 'employee' | 'captain';
+  // DB migration (roles): captain→builder, employee→agent, unassigned→user.
+  role: 'admin' | 'builder' | 'agent' | 'user';
   companyName?: string;
   phone: string;
   isActive: boolean;
@@ -448,6 +450,13 @@ export async function fetchPublicProjectsRaw(force = false): Promise<any[]> {
     // Concurrent callers (the common case: several screens mounting together)
     // await the same request instead of starting their own.
     if (publicProjectsInFlight) return publicProjectsInFlight;
+  }
+
+  if (force && publicProjectsInFlight) {
+    // BUG-02: a force call used to start a second request while the previous
+    // one was still running. Await it first so exactly one request is in the
+    // air; its error must not fail the force call.
+    try { await publicProjectsInFlight; } catch { /* older failure is not ours */ }
   }
 
   const gen = publicProjectsGen;
@@ -965,14 +974,16 @@ export const siteVisitsApi = {
    * longitude, so a 400 here is the honest "this project is not trackable"
    * answer rather than a watcher that can never fire.
    */
-  async create(input: { leadId: string; projectId?: string }): Promise<{ visit: SiteVisit; created: boolean; target?: { latitude: number; longitude: number } }> {
+  async create(input: { leadId: string; projectId?: string }): Promise<{ visit: SiteVisit; created: boolean; target?: { latitude: number; longitude: number }; groupCard?: { posted?: boolean; reason?: string | null } }> {
     const response = await fetch(`${API_URL}/site-visits`, {
       method: 'POST',
       headers: await authHeaders(),
       body: JSON.stringify(input),
     });
-    const data = await handleResponse<{ visit: SiteVisit; created?: boolean; target?: { latitude: number; longitude: number } }>(response);
-    return { visit: data.visit, created: data.created === true, target: data.target };
+    const data = await handleResponse<{ visit: SiteVisit; created?: boolean; target?: { latitude: number; longitude: number }; groupCard?: { posted?: boolean; reason?: string | null } }>(response);
+    // groupCard is absent on a server without the scheduled-card change; the caller
+    // then treats it as "nothing to report" (see scheduleOutcomeNotice).
+    return { visit: data.visit, created: data.created === true, target: data.target, groupCard: data.groupCard };
   },
 
   async list(params?: { leadId?: string; status?: SiteVisit['status'] }): Promise<SiteVisit[]> {
@@ -1394,6 +1405,12 @@ export interface AppNotification {
   read: boolean;
   createdAt: string;
   reference?: { model?: string; id?: string } | null;
+  // Plot-booking notifications carry the deep-link ids here. Previously 'data'
+  // was dropped by transformNotification, so a tap could not open the plot.
+  data?: {
+    projectId?: string; slug?: string; plotId?: string; plotNumber?: string;
+    bookingId?: string; layoutId?: string; reason?: string;
+  } | null;
 }
 
 export interface NotificationsResponse {
@@ -1413,6 +1430,7 @@ function transformNotification(n: any): AppNotification {
     read: !!n?.read,
     createdAt: n?.createdAt || n?.updatedAt || new Date().toISOString(),
     reference: n?.reference ?? null,
+    data: n?.data && typeof n.data === 'object' ? n.data : null,
   };
 }
 
@@ -1465,14 +1483,17 @@ export interface ProjectAnalyticsOverview {
   totalForms: number;
 }
 
-export interface ProjectAnalyticsDetail {
-  projectId: string;
-  projectName: string;
+// GET /analytics/projects/:id body (AnalyticsService.getProjectStats): raw
+// CtaClick and Visit documents, no projectId/projectName.
+// PREVIOUS TYPE (ProjectAnalyticsDetail) declared ctaClicks as {type,count} and
+// recentVisits as {date,visits,leads}, which the backend never sends, so any
+// reader of it would have got zeros, the same defect 56ee570 fixed for the overview.
+export interface ProjectAnalyticsRaw {
   totalVisits: number;
   uniqueLeads: number;
   totalTimeSpent: number;
-  ctaClicks: Array<{ type: string; count: number }>;
-  recentVisits: Array<{ date: string; visits: number; leads: number }>;
+  ctaClicks: Array<{ _id?: string; ctaType?: string }>;
+  recentVisits: Array<{ _id?: string; timestamp?: string; duration?: number }>;
 }
 
 // GET /analytics/overview rows come from HIT_Backend AnalyticsService
@@ -1510,9 +1531,9 @@ export const analyticsApi = {
     const r = await fetch(`${API_URL}/analytics/global-overview`, { headers: await authHeaders() });
     return handleResponse<any>(r);
   },
-  async projectDetail(projectId: string): Promise<ProjectAnalyticsDetail> {
+  async projectDetail(projectId: string): Promise<ProjectAnalyticsRaw> {
     const r = await fetch(`${API_URL}/analytics/projects/${encodeURIComponent(projectId)}`, { headers: await authHeaders() });
-    return handleResponse<ProjectAnalyticsDetail>(r);
+    return handleResponse<ProjectAnalyticsRaw>(r);
   },
   async ownerAnalytics(): Promise<any> {
     const r = await fetch(`${API_URL}/analytics/owner`, { headers: await authHeaders() });
@@ -1550,6 +1571,8 @@ export interface Project {
   projectStatus: string;
   category?: string;
   propertyType?: string;
+  /** Plot / land facts. Absent on every project created before project categories. */
+  plotDetails?: PlotDetails | null;
   bankLoanAvailable: boolean;
   gatedCommunity: boolean;
   isPublished: boolean;
@@ -1697,6 +1720,7 @@ function transformProject(p: any): Project {
     projectStatus: p?.projectStatus || 'pre-launch',
     category: p?.category,
     propertyType: p?.propertyType,
+    plotDetails: p?.plotDetails ?? null,
     bankLoanAvailable: p?.pricing?.bankLoanAvailable ?? p?.bankLoanAvailable ?? false,
     gatedCommunity: p?.configuration?.gatedCommunity ?? p?.gatedCommunity ?? false,
     isPublished: p?.status === 'published' || !!p?.isPublished,
@@ -1786,6 +1810,10 @@ export interface OwnerPortfolioProject {
   startingPrice: number;
   bhkOptions: string[];
   carpetAreaRange: string;
+  /** For plot cards: the server's projectType, plot size and plot facts instead of BHK / carpet. */
+  projectType?: string;
+  plotSizeRange?: string;
+  plotDetails?: PlotDetails | null;
   // Vacant/booked summary for the card. Counts only — the public endpoint never
   // returns unit-level data. total 0 = no grid set up.
   unitCounts?: UnitCounts;
@@ -1931,6 +1959,9 @@ export const projectsApiExtended = {
         startingPrice: Number(p.pricing?.startingPrice) || 0,
         bhkOptions: p.configuration?.bhkOptions || [],
         carpetAreaRange: p.configuration?.carpetAreaRange || '',
+        projectType: p.projectType,
+        plotSizeRange: p.configuration?.plotSizeRange || '',
+        plotDetails: p.plotDetails ?? null,
         unitCounts: p.unitCounts || undefined,
       })),
     };
@@ -2338,7 +2369,11 @@ export interface GroupRoom {
    * and area rooms), so the client must treat it as "may be absent" and only
    * render Call / WhatsApp when it is actually present.
    */
-  members: Array<{ user: { id: string; name: string; role: string; companyName?: string; phone?: string }; role: string; joinedAt?: string }>;
+  // groupRole is the display role within this group (sales_manager | picker_site_visit |
+  // support_team | null). Previously absent from this type, so every check that read it
+  // used `(m as any).groupRole` and always saw undefined — transformGroupRoom was not
+  // passing it through. Now mapped explicitly in the transformer.
+  members: Array<{ user: { id: string; name: string; role: string; companyName?: string; phone?: string }; role: string; groupRole?: string | null; joinedAt?: string }>;
   description: string;
   isUniversal?: boolean;
   canLeave?: boolean;
@@ -2497,11 +2532,16 @@ export interface GroupMessage {
    */
   siteVisit?: {
     visit: string;
-    kind: 'arrived' | 'completed';
+    // 'scheduled' and 'cancelled' are new (backend feat/plot-flat-split). An older
+    // server never sends them; an unknown kind falls back to the message text.
+    kind: 'scheduled' | 'arrived' | 'completed' | 'cancelled';
     project: string;
     projectName?: string;
     leadName?: string;
     performedByName?: string;
+    /** scheduled cards only: the lead's visit date (ISO) and the free-text time. */
+    scheduledFor?: string;
+    scheduledTime?: string;
     arrivedAt?: string;
     completedAt?: string;
     dwellMinutes?: number;
@@ -2571,6 +2611,10 @@ function transformGroupRoom(raw: any): GroupRoom {
       // can distinguish "no number available" from an empty string.
       user: { id: String(m?.user?._id || m?.user?.id || ''), name: m?.user?.name || '', role: m?.user?.role || '', companyName: m?.user?.companyName || '', phone: m?.user?.phone || undefined },
       role: m?.role || 'member',
+      // groupRole was previously stripped here, so (m as any).groupRole in the UI
+      // always returned undefined — role badges, support-team filter, and button
+      // layout were silently broken. Now passed through explicitly.
+      groupRole: m?.groupRole ?? null,
       joinedAt: m?.joinedAt,
     })),
     description: raw?.description || '',
@@ -3072,44 +3116,8 @@ export const organizationsApi = {
   },
 };
 
-// ── Captain Team ─────────────────────────────────────────────
-export interface CaptainPartner {
-  id: string;
-  name: string;
-  companyName?: string;
-  phone?: string;
-  businessCity?: string;
-  status?: 'none' | 'partner' | 'incoming' | 'outgoing';
-}
-
-export const captainTeamApi = {
-  async getMyTeam(): Promise<{ partners: CaptainPartner[]; incoming: CaptainPartner[]; outgoing: CaptainPartner[] }> {
-    const r = await fetch(`${API_URL}/captain-team/me`, { headers: await authHeaders() });
-    return handleResponse<any>(r);
-  },
-  async listCaptains(search?: string): Promise<CaptainPartner[]> {
-    const q = search ? `?search=${encodeURIComponent(search)}` : '';
-    const r = await fetch(`${API_URL}/captain-team/captains${q}`, { headers: await authHeaders() });
-    const data = await handleResponse<{ captains: any[] }>(r);
-    return (data.captains || []).map((c: any) => ({ id: String(c._id || c.id || ''), name: c.name || '', companyName: c.companyName, phone: c.phone, businessCity: c.businessCity, status: c.status }));
-  },
-  async request(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/request`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-  async accept(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/accept`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-  async decline(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/decline`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-  async remove(captainId: string): Promise<any> {
-    const r = await fetch(`${API_URL}/captain-team/remove`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ captainId }) });
-    return handleResponse<any>(r);
-  },
-};
+// captainTeamApi removed — captain role no longer exists after DB migration
+// (captain→builder). The /captain-team/* backend routes are unused from mobile.
 
 // ── Employee (extended) ─────────────────────────────────────
 export interface EmployeeListItem {
@@ -3189,10 +3197,9 @@ export const shareApi = {
 };
 
 // ── Admin Users ──────────────────────────────────────────────
-// The seven values the backend's own role validation accepts on
-// PUT /users/:id/role. Kept as a union (not `string`) so a typo in a caller is
-// a compile error instead of a 400 at runtime.
-export type AdminUserRole = 'admin' | 'builder' | 'agent' | 'captain' | 'employee' | 'unassigned' | 'user';
+// 4 roles after DB migration: captain→builder, employee→agent, unassigned→user.
+// Kept as a union so a typo in a caller is a compile error instead of a 400.
+export type AdminUserRole = 'admin' | 'builder' | 'agent' | 'user';
 
 // The enum on models/User.js `verificationStatus.{builder,agent}` and the only
 // values PUT /users/:id/verify accepts in its `{ status }` body.
@@ -3252,3 +3259,34 @@ export const adminApi = {
 };
 
 export { API_URL };
+
+// groupInfoApi: Group Info page endpoints (Group Info UI, Oct 2026).
+// POST /api/group-chat/join/:inviteCode exists for joining via QR but is not called from this UI.
+export const groupInfoApi = {
+  async assignGroupRole(roomId: string, userId: string, groupRole: string | null): Promise<void> {
+    // PATCH /api/group-chat/rooms/:roomId/members/:userId/group-role
+    const response = await fetch(`${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(userId)}/group-role`, {
+      method: 'PATCH',
+      headers: await authHeaders(),
+      body: JSON.stringify({ groupRole }),
+    });
+    await handleResponse<void>(response);
+  },
+  async getGroupInvite(roomId: string): Promise<{ inviteCode: string; inviteUrl: string }> {
+    // GET /api/group-chat/rooms/:roomId/invite
+    const response = await fetch(`${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/invite`, {
+      headers: await authHeaders(),
+    });
+    return handleResponse<{ inviteCode: string; inviteUrl: string }>(response);
+  },
+  async scheduleSiteVisit(data: { roomId: string; date: string; time: string; address: string; notes: string }): Promise<{ _id: string }> {
+    // POST /api/group-chat/rooms/:roomId/site-visit
+    const { roomId, ...body } = data;
+    const response = await fetch(`${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/site-visit`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
+    });
+    return handleResponse<{ _id: string }>(response);
+  },
+};

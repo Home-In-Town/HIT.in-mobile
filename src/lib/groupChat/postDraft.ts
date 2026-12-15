@@ -6,6 +6,7 @@
 import { fmtLakhs, fmtMoney } from './formatting';
 import type { AiPostDraft } from '../../components/AiAssistant';
 import type { InventoryCard, OwnerPortfolioProject } from '../api';
+import { isPlotData, plotSizeLabel } from '../plotSummary';
 
 export type PostMode = 'text' | 'requirement' | 'inventory';
 
@@ -100,10 +101,14 @@ export function projectToDisplay(p: any) {
   push('Listing Status', p.isPublished ? 'Published' : 'Draft');
   push('Property Type', p.propertyType || p.type);
   push('Category', p.category);
-  push('BHK / Configuration', p.bhkOptions?.length ? p.bhkOptions.join(', ') : '');
-  push('Carpet Area', p.carpetAreaRange);
-  push('Plot Size', p.plotSizeRange);
-  push('Floor Range', p.floorRange);
+  // Plot projects: no BHK / carpet / floor rows (stale values can linger after a type switch).
+  const plot = isPlotData(p);
+  if (!plot) {
+    push('BHK / Configuration', p.bhkOptions?.length ? p.bhkOptions.join(', ') : '');
+    push('Carpet Area', p.carpetAreaRange);
+  }
+  push('Plot Size', plot ? plotSizeLabel(p) : p.plotSizeRange);
+  if (!plot) push('Floor Range', p.floorRange);
   push('Facing', p.facingOptions?.length ? p.facingOptions.join(', ') : '');
   push('Location', p.location);
   push('City', p.city);
@@ -141,13 +146,20 @@ export function projectToDisplay(p: any) {
     subtitle: [p.location, p.city].filter(Boolean).join(', '),
     price: fmtMoney(p.startingPrice),
     image: mediaUrl(p.coverImage),
+    // Carried so a plot card in Post-to-Group can show its layout preview (PlotCardImage).
+    slug: p.slug,
+    propertyType: p.propertyType,
+    projectType: p.type,
+    owner: p.owner,
+    coCaptains: p.coCaptains,
+    assignedAgent: p.assignedAgent,
     galleryImages: (p.galleryImages || []).map(mediaUrl).filter(Boolean),
     videos: (p.videos || []).map(mediaUrl).filter(Boolean),
     brochureUrl: mediaUrl(p.brochureUrl),
     layoutImage: mediaUrl(p.layoutImage),
     tags: [
-      ...(Array.isArray(p.bhkOptions) && p.bhkOptions.length ? [p.bhkOptions.join(', ')] : []),
-      p.carpetAreaRange || p.plotSizeRange || '',
+      ...(!plot && Array.isArray(p.bhkOptions) && p.bhkOptions.length ? [p.bhkOptions.join(', ')] : []),
+      plot ? plotSizeLabel(p) : (p.carpetAreaRange || p.plotSizeRange || ''),
       p.propertyType || p.category || p.type || '',
     ].filter(Boolean),
     fields,

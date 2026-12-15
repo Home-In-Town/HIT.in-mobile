@@ -5,6 +5,10 @@ import { colors, unitColors } from '../../theme';
 import type { OwnerPortfolioProject, UnitStatus } from '../../lib/api';
 import { statusMeta } from '../../lib/units';
 import { fmtPrice } from '../../lib/groupChat/formatting';
+import { isPlotData, plotCountLabel, plotSizeLabel } from '../../lib/plotSummary';
+import { isPlotLike, unitCountsForCard } from '../../lib/plotBookingStatus';
+import PlotBookingStatusRow from '../plotmap/PlotBookingStatusRow';
+import PlotCardImage from '../plotmap/PlotCardImage';
 
 // ── Builder property card ──
 // Shown as a horizontal strip inside a company group: the properties that
@@ -27,9 +31,14 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
   onOpenGroup: (project: OwnerPortfolioProject) => void;
   onShare: (project: OwnerPortfolioProject) => void;
 }) {
+  const plotCard = isPlotLike(project);
+  const counts = unitCountsForCard(project, project.unitCounts);
   const where = [project.location, project.city].filter(Boolean).join(', ');
   const price = project.startingPrice ? fmtPrice(project.startingPrice) : '';
-  const bhk = (project.bhkOptions || []).filter(Boolean).join('/');
+  // Plot projects show plots / size here instead of BHK (stale bhkOptions can linger on them).
+  const bhk = isPlotData(project)
+    ? [plotCountLabel(project), plotSizeLabel(project)].filter(Boolean).join(' / ')
+    : (project.bhkOptions || []).filter(Boolean).join('/');
 
   return (
     <View style={bp.card}>
@@ -44,13 +53,26 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
         accessibilityRole="button"
         accessibilityLabel={`${project.name}. View details`}
       >
-        {project.coverImage ? (
-          <Image source={{ uri: project.coverImage }} style={bp.cover} resizeMode="cover" />
-        ) : (
-          <View style={[bp.cover, bp.coverFallback]}>
-            <Building2 size={18} color={colors.greenText} />
-          </View>
-        )}
+        {/* Plot / land with a published layout shows the layout preview here and
+            tapping it opens the Plot Map; flats keep the cover photo. Previously
+            every card showed the cover, which for a plot is often the raw layout
+            sheet or a house photo. */}
+        <PlotCardImage
+          slug={project.slug}
+          projectId={project.id}
+          name={project.name}
+          propertyType={project.propertyType}
+          projectType={project.projectType}
+          boxStyle={bp.cover}
+        >
+          {project.coverImage ? (
+            <Image source={{ uri: project.coverImage }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : (
+            <View style={[StyleSheet.absoluteFill, bp.coverFallback]}>
+              <Building2 size={18} color={colors.greenText} />
+            </View>
+          )}
+        </PlotCardImage>
 
         <View style={bp.body}>
           <Text style={bp.name} numberOfLines={1}>{project.name}</Text>
@@ -70,19 +92,32 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
           pressables swallow taps), and opens the detail sheet with the full
           grid — the body tap is Share, so without this the grid would not be
           reachable from a builder group at all. */}
-      {project.unitCounts && project.unitCounts.total > 0 ? (
+      {/* Plots / lands never show flat unit counts. Previous behaviour: the same
+          unitCounts row rendered for every project, so a plot with stale flat units
+          showed a flat availability row. A plot's booking status comes only from its
+          published layout map (PlotBookingStatusRow; "Layout not published yet"
+          when there is none). Flats are unchanged. */}
+      {plotCard ? (
+        <PlotBookingStatusRow
+          slug={project.slug}
+          propertyType={project.propertyType}
+          projectType={project.projectType}
+          onPress={() => onDetails(project)}
+        />
+      ) : null}
+      {counts && counts.total > 0 ? (
         <Pressable
           onPress={() => onDetails(project)}
           disabled={loadingDetails}
           style={({ pressed }) => [bp.unitRow, pressed && { opacity: 0.7 }]}
           accessibilityRole="button"
-          accessibilityLabel={`${project.unitCounts.available} of ${project.unitCounts.total} units vacant. View unit availability`}
+          accessibilityLabel={`${counts.available} of ${counts.total} units vacant. View unit availability`}
         >
           {([
-            ['available', project.unitCounts.available],
-            ['booked', project.unitCounts.booked],
-            ['sold', project.unitCounts.sold],
-            ['on-hold', project.unitCounts.onHold],
+            ['available', counts.available],
+            ['booked', counts.booked],
+            ['sold', counts.sold],
+            ['on-hold', counts.onHold],
           ] as [UnitStatus, number][])
             .filter(([st, n]) => n > 0 || st === 'available')
             .map(([st, n]) => (

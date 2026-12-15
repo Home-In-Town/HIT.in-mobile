@@ -28,24 +28,30 @@ import {
   Link as LinkIcon, FileText, QrCode, Image as ImageIcon, LogOut, Trash2,
   Search, MapPin, Check, Camera, Paperclip, Sparkles, Clock,
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
-  KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight, IdCard,
+  KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight, IdCard, Landmark,
 } from '../icons';
-import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
+import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, groupInfoApi, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
 import { postedListStorage, disappearStorage } from '../lib/storage';
 import { waUrl } from '../lib/phone';
 import { isSafeHttpUrl } from '../lib/safeUrl';
 import { useAuth } from '../lib/authContext';
+import { can } from '../lib/permissions';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
-import { colors } from '../theme';
+import { colors, FLOAT_NAV_SPACE } from '../theme';
+import { useFloatTop, useFloatBottom } from '../lib/floatChrome';
 import type { ProjectUnit, UnitStatus } from '../lib/api';
 import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf, unitModeFor } from '../lib/units';
 import UnitGrid from './units/UnitGrid';
+import PlotMapEntry from './plotmap/PlotMapEntry';
+import PlotBookingStatusRow from './plotmap/PlotBookingStatusRow';
+import { inventoryCardConfig, isPlotLike, unitsForDisplay } from '../lib/plotBookingStatus';
 import UnitSetupForm, { UnitSetupDraft, draftFromSetup, draftToSetup, emptyUnitDraft } from './units/UnitSetupForm';
 import PlotSetupForm, { PlotSetupDraft, emptyPlotDraft, plotDraftFromSetup, plotDraftToSetup } from './units/PlotSetupForm';
-import { PageBackdrop } from './AuthDecor';
+import PropertyGroupInfo from './groupChat/PropertyGroupInfo';
+import JoinGroupPage from './groupChat/JoinGroupPage';
 import RoomAvatar from './groupChat/RoomAvatar';
 import RoomSeparator from './groupChat/RoomSeparator';
 import GroupRow from './groupChat/GroupRow';
@@ -65,8 +71,13 @@ import MessageBubble from './groupChat/MessageBubble';
 // code already), so those two imports pulled in a module nothing rendered.
 // They now live in src/components/groupChat/ for whoever needs them next.
 import { propertyCardShared } from './groupChat/sharedStyles';
+
+// Green theme for the group LIST (matches the Home / Properties page). Previously
+// the list used the cream page + brand-orange chips.
+const GL = { bg: '#EAF8EE', green: '#1F4D3A', greenSoft: '#E7F0EA', line: '#ECE5D8' };
 import { fmtPrice, noop } from '../lib/groupChat/formatting';
 import { cleanAreaText } from '../lib/displayText';
+import { isPlotData, plotRows, plotSizeLabel } from '../lib/plotSummary';
 import { mediaUrls, oneUrl } from '../lib/groupChat/media';
 import { CARD_GAP, BUILDER_STRIP_AUTOSCROLL_MS, cardStride } from '../lib/groupChat/stripGeometry';
 import { normalizeMsg } from '../lib/groupChat/messages';
@@ -74,9 +85,11 @@ import { normalizeMsg } from '../lib/groupChat/messages';
 // useMemo, and handed to each bubble as a prop. unitStatusMeta went with
 // MessageBubble, which is the only thing that renders a status label.
 import { buildUnitDayGroups } from '../lib/groupChat/unitSummaries';
-import { GROUP_FILTERS, GROUP_FILTER_LABELS, canUseGroupCardActions, isOrphanedPropertyGroup, isPropertyRoomType, quotationParamsForRoom, roomDisplayName } from '../lib/groupChat/rooms';
+import { GROUP_FILTERS, GROUP_FILTER_LABELS, canScheduleSiteVisit, canUseGroupCardActions, isOrphanedPropertyGroup, isPropertyRoomType, quotationParamsForRoom, roomDisplayName } from '../lib/groupChat/rooms';
 import { visitingCardSendError } from '../lib/groupChat/visitingCard';
 import VisitingCardSendSheet from './groupChat/VisitingCardSendSheet';
+import ScheduleSiteVisitSheet from './groupChat/ScheduleSiteVisitSheet';
+import { Calendar as CalendarIcon } from '../icons';
 // MatchGroupInfo moved to lib/groupChat/rooms because it has a reader on each
 // side of the phase-3 split: handlePreviewMatch here and GroupMatchCard in
 // src/components/groupChat/. A child module must never import from its parent,
@@ -217,12 +230,36 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, filterRowExtra, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
   // so the field here only shows when the hub asks for it.
   showSearch?: boolean;
+  /** My Group: the Chats button (takes Discover's place in the filter row). */
+  onChatsPress?: () => void;
+  // Lead Match: banner rendered as the feed's scrolling list header.
+  feedHeader?: React.ReactNode;
+  // Lead Match: Buy / Sell / Rent bar rendered directly above the message input.
+  // It used to be the feed's list header (top of the screen, scrolling away); the
+  // user wanted it pinned just above the chat box, so it is no longer scrolled.
+  composerTop?: React.ReactNode;
+  /** Lead Match feed: chat button on each inventory card calls this. */
+  onInventoryCardChat?: () => void;
+  // Lead Match search text: filters the property cards in the AI room feed.
+  feedQuery?: string;
+  // Feed-only room: hides the Buy/Sell/Rent starters and the message composer
+  // (Lead Match shows the property feed only).
+  readOnly?: boolean;
+  /** Lead Match: keep the feed read-only but still show the chat box. */
+  showComposer?: boolean;
+  // "View Property" on a card asks the host (Overview) to switch to the Project
+  // map tab for this project. The host owns the tab state, so this is a
+  // bubble-up callback rather than any navigation done here.
+  onViewPropertyMap?: (projectId: string) => void;
+  // Extra controls rendered at the end of the group-filter icon row (the hub
+  // puts its Chats / My Post / Matching icons here, beside Property Groups).
+  filterRowExtra?: React.ReactNode;
   onRoomOpenChange?: (open: boolean) => void;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
@@ -279,6 +316,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
   const [myRooms, setMyRooms] = useState<GroupRoom[]>([]);
   const [discoverRooms, setDiscoverRooms] = useState<GroupRoom[]>([]);
+  // BUG-04: loadRooms' catch used to swallow the error, so a failed fetch looked
+  // exactly like "no groups" — an empty list with no explanation and no way
+  // forward. This message (Hinglish, like the rest of the app) is what the retry
+  // button below clears.
+  const [roomsError, setRoomsError] = useState<string | null>(null);
   const [activeRoom, setActiveRoom] = useState<GroupRoom | null>(null);
   // The room AI Assist belongs to, captured when the autoOpenUniversal effect
   // resolves it. This exists because `aiAllowed` used to be decided by the
@@ -392,6 +434,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // called a bare setTimeout in four inline handlers with no stored handle, so it
   // could neither be cleared on unmount nor coalesced between rapid touches.
   const resumeTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // BUG-23: unmount cleanup for both strip timers. The auto-scroll effect's own
+  // return only runs when THAT effect re-runs or unmounts, which is not
+  // guaranteed to cover every teardown path of this (huge) component; a
+  // standalone mount/unmount effect makes the guarantee unconditional.
+  useEffect(() => () => {
+    if (autoScrollTimer.current) clearTimeout(autoScrollTimer.current);
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+  }, []);
   const [loadingBuilderProjects, setLoadingBuilderProjects] = useState(false);
   // Share sheet. ShareModal needs a real `Project` (it reads id / name / slug /
   // brochureUrl and mints a tracked token), but a builder card only carries the
@@ -407,6 +458,30 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [groupMedia, setGroupMedia] = useState<{ media: GroupMedia[]; links: GroupLink[] } | null>(null);
   const [loadingGroupMedia, setLoadingGroupMedia] = useState(false);
+
+  // Group Info redesign state (Group Info UI, Oct 2026).
+  // Active tab in the new Group Info full-screen sheet.
+  const [groupInfoTab, setGroupInfoTab] = useState<'members' | 'media' | 'settings'>('members');
+  // Member search text inside the Members tab.
+  const [memberSearch, setMemberSearch] = useState('');
+  // Which member's role-assignment bottom sheet is open (long-press).
+  const [roleSheetMember, setRoleSheetMember] = useState<{ id: string; name: string; phone?: string } | null>(null);
+  // Optimistic groupRole map: memberId → role string | null.
+  const [memberRoles, setMemberRoles] = useState<Record<string, string | null>>({});
+  // QR code modal (Part 5).
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [groupInvite, setGroupInvite] = useState<{ inviteCode: string; inviteUrl: string } | null>(null);
+  const [loadingInvite, setLoadingInvite] = useState(false);
+  // Site Visit bottom sheet from the 4-action-button row (Part 3).
+  const [showGroupInfoSiteVisit, setShowGroupInfoSiteVisit] = useState(false);
+  const [siteVisitForm, setSiteVisitForm] = useState({ date: '', time: '', address: '', notes: '' });
+  const [savingSiteVisit, setSavingSiteVisit] = useState(false);
+  // Support Team bottom sheet (Part 4).
+  const [showSupportTeam, setShowSupportTeam] = useState(false);
+  // Notification preference for the group (AsyncStorage key: notif_pref_{roomId}).
+  const [notifPref, setNotifPref] = useState<'all' | 'mute8h' | 'mute1w' | 'alwaysMute'>('all');
+  // Add to Favourites local toggle.
+  const [isFavourite, setIsFavourite] = useState(false);
   
   // Property ACTIONS drawer (bottom sheet) for project rooms — replaces the blue
   // banner that was removed. Opened by the ⋮ button in the thread header.
@@ -543,9 +618,40 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // messages stay in the room and render in full in every OTHER view of it
   // (Groups tab, property groups). Scoped strictly to `headerless && isAiRoom`,
   // so normal groups and 1:1 chats keep their complete thread.
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  // Feed-only = Lead Match's AI room. A property room opened from the feed is a
+  // normal group chat again (full composer), so this is gated on isAiRoom.
+  const feedOnly = readOnly && isAiRoom;
+  const composerHidden = feedOnly && !showComposer;
+  // Height of the host's floating header pill / footer nav (0 outside the
+  // dashboard tabs). Previously screens added no clearance, so the first and
+  // last rows slid under the floating chrome.
+  const floatTop = useFloatTop();
+  const floatBottom = useFloatBottom();
   const threadMessages = useMemo(
-    () => (headerless && isAiRoom ? messages.filter(m => m.messageType === 'inventory_card') : messages),
-    [headerless, isAiRoom, messages],
+    () => {
+      if (!(headerless && isAiRoom)) return messages;
+      let cards = messages.filter(m => m.messageType === 'inventory_card');
+      // Lead Match feed reads top-down, newest first, so the banner (list
+      // header) sits above the latest properties and scrolls away with them.
+      if (readOnly) cards = [...cards].reverse();
+      const q = feedQuery.trim().toLowerCase();
+      // Lead Match chat box: what the user typed shows at the END of the feed.
+      const mine = (readOnly && showComposer)
+        ? messages.filter(m => m.messageType === 'text' && !!user?.id && m.sender?.id === user.id)
+        : [];
+      if (!q) return mine.length ? [...cards, ...mine] : cards;
+      const matched = cards.filter(m => {
+        const c: any = m.inventoryCard || {};
+        const proj: any = typeof c.project === 'object' && c.project ? c.project : {};
+        const hay = [c.projectName, proj.projectName, c.propertyType, (c.bhkOptions || []).join(' '), c.area, c.city, c.description, m.sender?.name]
+          .filter(Boolean).join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+      return mine.length ? [...matched, ...mine] : matched;
+    },
+    [headerless, isAiRoom, messages, feedQuery, readOnly, showComposer, user?.id],
   );
 
   // Safety net: if the active room changes to one where AI Assist doesn't belong,
@@ -561,18 +667,23 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   }, [aiMode, aiAllowed]);
 
   const role = user?.role ?? '';
-  const canRequirement = ['agent', 'admin', 'captain'].includes(role);
-  const canInventory = ['builder', 'admin', 'captain', 'agent'].includes(role);
+  // BUG-18: role checks used inline arrays that drifted from server truth; now
+  // delegated to can() in permissions.ts, which is the single source of truth.
+  // Previously: ['agent','admin','captain'].includes(role) / ['builder','admin','captain','agent'].includes(role).
+  // captain→builder, employee→agent after DB migration.
+  const canRequirement = can(user, 'groupChat.requirement');
+  const canInventory = can(user, 'groupChat.inventory');
   /**
    * Who may publish (and remove) media in the room on screen.
    *
-   * Admins and captains anywhere; beyond that a builder owns the media in THEIR
+   * Admins and builders anywhere; beyond that a builder owns the media in THEIR
    * rooms — their company group and the groups of properties they own. Mirrors
    * the server's canPublishMedia exactly, so the paperclip is only hidden where
    * the request would have been refused anyway.
+   * PREVIOUS BEHAVIOUR: checked ['admin', 'captain'] — captain→builder after DB migration.
    */
   const canUploadMedia = useMemo(() => {
-    if (['admin', 'captain'].includes(role)) return true;
+    if (['admin', 'builder'].includes(role)) return true;
     if (!activeRoom || !user?.id) return false;
     if (activeRoom.builder?.id && activeRoom.builder.id === user.id) return true;
     const ownerId = activeRoom.project?.owner?.id;
@@ -584,6 +695,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Any member may use them (every allowed role may share their own card), so
   // this is independent of canUploadMedia.
   const cardActionsAllowed = canUseGroupCardActions(activeRoom, isAiRoom);
+  // "Schedule site visit": project rooms only (see canScheduleSiteVisit).
+  const scheduleVisitAllowed = canScheduleSiteVisit(activeRoom, isAiRoom);
+  const [showScheduleVisit, setShowScheduleVisit] = useState(false);
 
   /**
    * Who may change the group's profile picture on screen.
@@ -644,18 +758,34 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Sequence guard: a slow earlier response must not overwrite a newer one.
   const roomsSeqRef = useRef(0);
 
-  const loadRooms = useCallback(async (query?: string) => {
+  const loadRooms = useCallback(async (query: string) => {
     const seq = ++roomsSeqRef.current;
     try {
-      const q = query !== undefined ? query : search;
+      // A successful (re)load clears any earlier error, so the empty state
+      // goes back to its honest "no groups" copy.
+      setRoomsError(null);
+      // BUG-09: previously `const q = query !== undefined ? query : search` —
+      // the `search` state was captured in the closure, so a stale value from
+      // an earlier render could win over the caller's explicit query. Now the
+      // signature requires a query string; every call site already passes one.
+      // The deps array drops `search` (now []) so the callback is stable and
+      // the roomsSeqRef guard handles response ordering.
+      const q = query ?? '';
       const data = await groupChatApi.getRooms(q ? { search: q } : undefined);
       if (seq !== roomsSeqRef.current) return; // a newer request already answered
       setMyRooms(data.myRooms);
       setDiscoverRooms(data.discoverRooms);
-    } catch { /* silent */ }
+    } catch (e: any) {
+      // BUG-04: previously `catch { /* silent */ }` — the user saw an empty list
+      // indistinguishable from "no groups yet". Surface the failure instead.
+      if (seq === roomsSeqRef.current) {
+        setRoomsError(e?.message || 'Groups load nahi ho paye');
+        setMyRooms([]);
+        setDiscoverRooms([]);
+      }
+    }
     finally { if (seq === roomsSeqRef.current) setLoading(false); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, []);
 
   // Debounced search. `search` is bound directly to the input, so this used to
   // fire one request per keystroke with no debounce and no ordering guarantee —
@@ -664,8 +794,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     if (!search) { loadRooms(''); return; }
     const t = setTimeout(() => loadRooms(search), 350);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, loadRooms]);
+
+  // BUG-04's retry: the "Dobara try karein" button in the error state. Loading
+  // goes true first so the spinner shows during the round-trip (loadRooms only
+  // clears it in its finally).
+  const retryLoadRooms = useCallback(() => {
+    setRoomsError(null);
+    setLoading(true);
+    loadRooms(search);
+  }, [search, loadRooms]);
 
   // Owner → published-project-count map, for the Property Groups chip only.
   //
@@ -1222,6 +1360,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    */
   const handleThreadBack = () => {
     const ai = aiRoomRef.current;
+    if (showGroupInfo) {
+      // Back press inside the Group Info modal should close the modal,
+      // not the room. Without this, Android back skipped the modal and
+      // called closeRoom() while the info sheet was still visible.
+      setShowGroupInfo(false);
+      setShowGroupMenu(false);
+      return;
+    }
     if (ai && activeRoom && activeRoom.id !== ai.id) {
       openRoom(ai);
       return;
@@ -1331,6 +1477,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     } finally {
       setSendingCard(false);
     }
+  };
+
+  const openScheduleVisit = () => {
+    setShowAttachMenu(false);
+    setShowGroupMenu(false);
+    setPropertyDrawerVisible(false);
+    setShowScheduleVisit(true);
   };
 
   const openCardSend = () => {
@@ -1618,15 +1771,22 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   };
 
   // Re-post an already-published project's card into the group (after cooldown).
+  // "Post to Group" in My Post uses these. Destination is the open room; with no
+  // open room (My Post sheet opened from the Lead Match pane) it falls back to the
+  // universal room instead of silently doing nothing, which is what the button did
+  // before it was wired.
+  const postTargetRoom = () =>
+    activeRoom || aiRoom || myRooms.find(r => r.isUniversal) || myRooms.find(r => /hit community/i.test(r.name)) || null;
+
   const repostProject = async (project: any, disp: any) => {
-    if (!activeRoom) return;
+    const room = postTargetRoom();
+    if (!room) { toast.show('Group nahi mila, pehle group kholein', 'error'); return; }
     try {
       const card: InventoryCard = {
         project: project.id,
         projectName: project.name || project.projectName || disp.title,
         propertyType: project.propertyType || project.type || '',
-        carpetAreaRange: project.carpetAreaRange || '',
-        bhkOptions: Array.isArray(project.bhkOptions) ? project.bhkOptions : [],
+        ...inventoryCardConfig(project),
         priceRange: { min: Math.round((project.startingPrice || 0) / 100000), max: 0 },
         area: project.location || '',
         city: project.city || '',
@@ -1637,8 +1797,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         callNumber: project.cta?.callNumber || project.cta?.whatsappNumber || '',
         description: disp.fields.map((f: any) => `${f.label}: ${f.value}`).join(' • '),
       };
-      const res = await groupChatApi.postMessage(activeRoom.id, { messageType: 'inventory_card', inventoryCard: card });
-      if (res?.message) appendMessage(normalizeMsg(res.message, activeRoom.id));
+      const res = await groupChatApi.postMessage(room.id, { messageType: 'inventory_card', inventoryCard: card });
+      if (res?.message && activeRoom && activeRoom.id === room.id) appendMessage(normalizeMsg(res.message, room.id));
       // Record a fresh cooldown timestamp for this project.
       const updated = await postedListStorage.add({
         title: disp.title, subtitle: disp.subtitle, price: disp.price,
@@ -1660,15 +1820,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Re-post a posted-list entry that has no backend project (create had failed),
   // rebuilding the inventory card from its saved AI fields, and refresh cooldown.
   const repostFromEntry = async (entry: any, disp: any) => {
-    if (!activeRoom) return;
+    const room = postTargetRoom();
+    if (!room) { toast.show('Group nahi mila, pehle group kholein', 'error'); return; }
     try {
       const built = buildProjectFromDraft(entry);
       const inventoryCard: InventoryCard = {
         ...built.card,
         project: entry.projectId || undefined,
       };
-      const res = await groupChatApi.postMessage(activeRoom.id, { messageType: 'inventory_card', inventoryCard });
-      if (res?.message) appendMessage(normalizeMsg(res.message, activeRoom.id));
+      const res = await groupChatApi.postMessage(room.id, { messageType: 'inventory_card', inventoryCard });
+      if (res?.message && activeRoom && activeRoom.id === room.id) appendMessage(normalizeMsg(res.message, room.id));
       const updated = await postedListStorage.add({ ...entry, postedAt: Date.now() } as any);
       setPostedList(updated);
       // Same reason as repostProject: the cooldown changed, so My Posts must
@@ -1869,6 +2030,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             slug: p?.slug,
             startingPrice: p?.pricing?.startingPrice,
             bhkOptions: p?.configuration?.bhkOptions,
+            projectType: p?.projectType,
+            propertyType: p?.propertyType,
+            plotSizeRange: p?.configuration?.plotSizeRange,
             projectStatus: p?.projectStatus,
           };
           const existing = byProject.get(projectId);
@@ -1952,6 +2116,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * freshly joined room to it, which is what makes the row vanish instantly
    * rather than on the next refresh.
    */
+  // Every project that has an individual group (joined or still to discover).
+  const groupProjectIds = useMemo(
+    () => new Set([...myRooms, ...discoverRooms].map(r => String(r.project?.id || '')).filter(Boolean)),
+    [myRooms, discoverRooms],
+  );
   const joinedProjectIds = useMemo(
     () => new Set(myRooms.map(r => String(r.project?.id || '')).filter(Boolean)),
     [myRooms],
@@ -2065,6 +2234,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // queued and the drain effect below runs it as soon as the assistant is ready.
   const aiPost = useCallback(() => {
     if (aiModeRef.current && aiApiRef.current) { doPost(); return; }
+    // Feed-only room (Lead Match): open My Posts straight away without switching
+    // the room into AI chat mode (there is no composer there).
+    if (readOnlyRef.current) { doPost(); return; }
     pendingAiActionRef.current = 'post';
     setAiMode(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2287,13 +2459,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       pricing.push('Bank Loan', p.bankLoanAvailable ? 'Available' : '');
 
       const config = rows();
-      config.push('Configuration', p.bhkOptions?.length ? p.bhkOptions.join(' / ') : '');
+      // Plot projects: plot facts instead of BHK / carpet / floors (stale values can linger).
+      const plotProject = isPlotData(p);
+      if (plotProject) for (const [l, v] of plotRows(p)) config.push(l, v);
+      if (!plotProject) config.push('Configuration', p.bhkOptions?.length ? p.bhkOptions.join(' / ') : '');
       // Previous behaviour: push() dropped null/''/undefined but NOT the literal
       // string "undefined", so a stringified-undefined carpetAreaRange printed as
       // the Carpet Area value. cleanAreaText returns '' for it so push() skips it.
-      config.push('Carpet Area', cleanAreaText(p.carpetAreaRange));
-      config.push('Floor Range', p.floorRange);
-      config.push('Plot Size', p.plotSizeRange);
+      if (!plotProject) {
+        config.push('Carpet Area', cleanAreaText(p.carpetAreaRange));
+        config.push('Floor Range', p.floorRange);
+      }
+      // A plot with plotDetails already got its Plot Size row above.
+      if (!plotProject || !plotRows(p).some(([l]) => l === 'Plot Size')) config.push('Plot Size', plotProject ? plotSizeLabel(p) : p.plotSizeRange);
       config.push('Facing', p.facingOptions?.length ? p.facingOptions.join(', ') : '');
 
       const amenities = rows();
@@ -2392,12 +2570,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const handlePreviewMatch = useCallback((match: any) => {
     const p = match?.project || {};
     const group: MatchGroupInfo | null = match?.group || null;
-    const bhk = (p.configuration?.bhkOptions || []).filter(Boolean).join(' / ');
+    const matchIsPlot = isPlotData(p);
+    const bhk = matchIsPlot ? '' : (p.configuration?.bhkOptions || []).filter(Boolean).join(' / ');
     // Previous behaviour: a stringified-undefined carpetAreaRange/plotSizeRange
     // survived the `|| ''` chain (it is a non-empty string) and rendered as the
     // Area value. cleanAreaText collapses those placeholders to '' so the Area
     // row below is omitted.
-    const size = cleanAreaText(p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange);
+    const size = matchIsPlot ? plotSizeLabel(p) : cleanAreaText(p.configuration?.carpetAreaRange || p.configuration?.plotSizeRange);
 
     setViewProperty({
       compact: true,
@@ -2513,6 +2692,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     { mode: 'flat'; flat: UnitSetupDraft } | { mode: 'plot'; plot: PlotSetupDraft } | null
   >(null);
   const [unitSaving, setUnitSaving] = useState(false);
+
+  // Plot / land projects take booking status from the layout map, not from units.
+  const viewIsPlot = isPlotLike(viewProperty);
+  const viewUnits = useMemo(() => unitsForDisplay<ProjectUnit>(viewProperty, viewProperty?.units), [viewProperty]);
 
   const canEditViewUnits = useMemo(
     () => !!viewProperty?.shareProjectId && canEditUnits(user, viewProperty?.unitPerms),
@@ -2702,6 +2885,71 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [joiningId, toast]);
 
+  // Join Group page: shown when a card for a group the user has NOT joined is
+  // tapped. Previously the tap joined immediately with no look at the group
+  // first. The confirm still goes through handleJoinPropertyGroup (our direct
+  // join path, no request/approval), so "Join Group" semantics are unchanged.
+  const [propertyGroupSheet, setPropertyGroupSheet] = useState<{
+    projectId: string;
+    inv: InventoryCard;
+    joining: boolean;
+  } | null>(null);
+  // Group Info screen (View Group). Separate from the join page above.
+  const [groupInfoScreen, setGroupInfoScreen] = useState<{
+    projectId: string;
+    inv: InventoryCard;
+    joining: boolean;
+  } | null>(null);
+
+  /**
+   * Card tap. Already a member -> open the thread directly; otherwise show the
+   * Join Group page. A card with no linked project has no group, so it keeps the
+   * detail view (handlePropertyViewDetails) instead of a dead tap.
+   */
+  const handleOpenCard = useCallback((projectId: string, inv: InventoryCard, msgId: string) => {
+    if (!projectId) { handlePropertyViewDetails('', inv, msgId); return; }
+    const joinedRoom = myRooms.find(r => {
+      const rProj: any = r.project;
+      const rId = typeof rProj === 'string' ? rProj : String(rProj?._id || rProj?.id || '');
+      return rId === projectId;
+    });
+    if (joinedRoom) openRoom(joinedRoom);
+    else setPropertyGroupSheet({ projectId, inv, joining: false });
+  }, [myRooms, openRoom, handlePropertyViewDetails]);
+
+  const handleSheetJoin = useCallback(async () => {
+    if (!propertyGroupSheet) return;
+    const { projectId } = propertyGroupSheet;
+    if (!projectId) {
+      setPropertyGroupSheet(null);
+      toast.show('This card is not linked to a property group', 'error');
+      return;
+    }
+    setPropertyGroupSheet(prev => (prev ? { ...prev, joining: true } : prev));
+    const ok = await handleJoinPropertyGroup(projectId);
+    if (ok) setPropertyGroupSheet(null);
+    else setPropertyGroupSheet(prev => (prev ? { ...prev, joining: false } : prev));
+  }, [propertyGroupSheet, handleJoinPropertyGroup, toast]);
+
+  const handleInfoJoin = useCallback(async () => {
+    if (!groupInfoScreen?.projectId) {
+      toast.show('This card is not linked to a property group', 'error');
+      return;
+    }
+    const pid = groupInfoScreen.projectId;
+    setGroupInfoScreen(prev => prev ? { ...prev, joining: true } : prev);
+    const ok = await handleJoinPropertyGroup(pid);
+    if (ok) setGroupInfoScreen(null);
+    else setGroupInfoScreen(prev => prev ? { ...prev, joining: false } : prev);
+  }, [groupInfoScreen, handleJoinPropertyGroup, toast]);
+
+  const handleInfoOpenChat = useCallback(() => {
+    const pid = groupInfoScreen?.projectId;
+    const room = pid ? roomByProjectId.get(pid) : undefined;
+    setGroupInfoScreen(null);
+    if (room) openRoom(room);
+  }, [groupInfoScreen, roomByProjectId, openRoom]);
+
   /**
    * Long-press on a photo or file removes it. Confirmed first, because it also
    * deletes the stored file server-side and cannot be undone.
@@ -2840,6 +3088,95 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       toast.show('WhatsApp is not available on this device', 'error');
     }
   }, [toast]);
+
+  // ── Group Info redesign handlers (Group Info UI, Oct 2026) ───────────────────
+
+  // Load notification preference from AsyncStorage when group info opens.
+  const loadNotifPref = useCallback(async (roomId: string) => {
+    try {
+      const stored = await AsyncStorage.getItem(`notif_pref_${roomId}`);
+      if (stored === 'all' || stored === 'mute8h' || stored === 'mute1w' || stored === 'alwaysMute') {
+        setNotifPref(stored);
+      } else {
+        setNotifPref('all');
+      }
+    } catch {
+      setNotifPref('all');
+    }
+  }, []);
+
+  // Save notification preference to AsyncStorage.
+  const saveNotifPref = useCallback(async (roomId: string, pref: 'all' | 'mute8h' | 'mute1w' | 'alwaysMute') => {
+    setNotifPref(pref);
+    try {
+      await AsyncStorage.setItem(`notif_pref_${roomId}`, pref);
+    } catch { /* storage failure is non-fatal */ }
+  }, []);
+
+  // Open group info sheet and kick off media + notif pref load.
+  const openGroupInfo = useCallback(() => {
+    setShowGroupInfo(true);
+    setGroupInfoTab('members');
+    setMemberSearch('');
+    if (activeRoom?.id) {
+      loadNotifPref(activeRoom.id);
+      // Load favourite state. Previously only stored in memory, so it reset on
+      // every sheet open. Now persisted with the same AsyncStorage pattern as
+      // notif_pref_.
+      AsyncStorage.getItem(`fav_group_${activeRoom.id}`).then(val => {
+        setIsFavourite(val === 'true');
+      }).catch(() => {});
+    }
+  }, [activeRoom?.id, loadNotifPref]);
+
+  // Load the QR invite on demand.
+  const openQrModal = useCallback(async () => {
+    if (!activeRoom?.id) return;
+    setShowQrModal(true);
+    setGroupInvite(null);
+    setLoadingInvite(true);
+    try {
+      const inv = await groupInfoApi.getGroupInvite(activeRoom.id);
+      setGroupInvite(inv);
+    } catch (e: any) {
+      toast.show(e?.message || 'Could not load invite link', 'error');
+    } finally {
+      setLoadingInvite(false);
+    }
+  }, [activeRoom?.id, toast]);
+
+  // Assign a group role to a member (optimistic, reverts on error).
+  const handleAssignGroupRole = useCallback(async (userId: string, groupRole: string | null) => {
+    if (!activeRoom?.id) return;
+    const prev = memberRoles[userId] ?? null;
+    setMemberRoles(r => ({ ...r, [userId]: groupRole }));
+    setRoleSheetMember(null);
+    try {
+      await groupInfoApi.assignGroupRole(activeRoom.id, userId, groupRole);
+      toast.show(groupRole ? `Role assigned: ${groupRole.replace(/_/g, ' ')}` : 'Role removed', 'success');
+    } catch (e: any) {
+      setMemberRoles(r => ({ ...r, [userId]: prev }));
+      toast.show(e?.message || 'Could not assign role', 'error');
+    }
+  }, [activeRoom?.id, memberRoles, toast]);
+
+  // Schedule a site visit from the Group Info 4-action row.
+  const handleGroupInfoSiteVisit = useCallback(async () => {
+    if (!activeRoom?.id || savingSiteVisit) return;
+    const { date, time, address, notes } = siteVisitForm;
+    if (!date.trim() || !time.trim()) { toast.show('Date and time are required', 'error'); return; }
+    setSavingSiteVisit(true);
+    try {
+      await groupInfoApi.scheduleSiteVisit({ roomId: activeRoom.id, date: date.trim(), time: time.trim(), address: address.trim(), notes: notes.trim() });
+      toast.show('Site visit scheduled 📅', 'success');
+      setShowGroupInfoSiteVisit(false);
+      setSiteVisitForm({ date: '', time: '', address: '', notes: '' });
+    } catch (e: any) {
+      toast.show(e?.message || 'Could not schedule site visit', 'error');
+    } finally {
+      setSavingSiteVisit(false);
+    }
+  }, [activeRoom?.id, savingSiteVisit, siteVisitForm, toast]);
 
   // Group profile picture — the write path.
   //
@@ -3126,6 +3463,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onPropertyViewDetails={handlePropertyViewDetails}
         onPropertyCall={handlePropertyCall}
         onJoinPropertyGroup={handleJoinPropertyGroup}
+        onOpenCard={handleOpenCard}
+        groupProjectIds={groupProjectIds}
         onPreviewMatch={handlePreviewMatch}
         onDeleteMessage={handleDeleteMessage}
         canModerate={canUploadMedia}
@@ -3146,7 +3485,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // `expandedUnitDates` stays in the deps — the boolean above would otherwise
     // go stale. That recreates renderMessage on a toggle, but every bubble's own
     // props still compare equal, so the memo keeps blocking their re-renders.
-    [user?.id, handleInterested, handlePropertyViewDetails, handlePropertyCall, handleJoinPropertyGroup, handlePreviewMatch, handleDeleteMessage, canUploadMedia, activeRoom?.project, highlightedMessageId, unitDayGroups, unitDayKeyOf, expandedUnitDates, setExpandedUnitDates]
+    [user?.id, handleInterested, handlePropertyViewDetails, handlePropertyCall, handleJoinPropertyGroup, handleOpenCard, groupProjectIds, handlePreviewMatch, handleDeleteMessage, canUploadMedia, activeRoom?.project, highlightedMessageId, unitDayGroups, unitDayKeyOf, expandedUnitDates, setExpandedUnitDates]
   );
 
   // ── Project media menu ──
@@ -3434,11 +3773,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const renderSectionHeader = useCallback(
     ({ section }: { section: { title: string; data: GroupRoom[]; joined: boolean } }) => (
       <View style={s.sectionHeader}>
-        {!section.joined
-          ? <Globe size={13} color={colors.brand} />
+        {section.title === 'Property Groups'
+          ? <Landmark size={13} color={GL.green} />
+          : !section.joined
+          ? <Globe size={13} color={GL.green} />
           : section.title === 'Builders'
-            ? <Building2 size={13} color={colors.brand} />
-            : <MapPin size={13} color={colors.brand} />}
+            ? <Building2 size={13} color={GL.green} />
+            : <MapPin size={13} color={GL.green} />}
         <Text style={s.sectionTitle}>{section.title}</Text>
         <View style={s.sectionCountPill}>
           <Text style={s.sectionCountText}>{section.data.length}</Text>
@@ -3462,6 +3803,115 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     } catch (e: any) { toast.show(e?.message || 'Failed', 'error'); }
     finally { setCreating(false); }
   };
+
+  // "Your Matches" sheet, shared by the room LIST and the thread so My Group's
+  // Matching icon can open it straight from the Groups list. It used to render
+  // only inside the thread branch, so tapping Matching from the list did nothing.
+  const matchingSheet = (
+      <Modal visible={showMatching} transparent animationType="slide" onRequestClose={() => setShowMatching(false)}>
+        <Pressable style={pd.overlay} onPress={() => setShowMatching(false)}>
+          <Pressable style={[pd.sheet, { backgroundColor: GL.bg }]} onPress={() => {}}>
+            <View style={pd.head}>
+              <Search size={18} color={colors.brand} />
+              <View style={{ flex: 1 }}>
+                <Text style={pd.headTitle}>Your Matches</Text>
+                {/* No "0 matches" line: a zero in the header reads as a failure.
+                    An empty result is explained in the body instead. */}
+                {/* visibleMatches, not matchingResults: the subtitle, the pill's
+                    badge and the rows below are all derived from the one
+                    post-filter array, so the header can never claim a match the
+                    list does not show. */}
+                <Text style={pd.headSub}>
+                  {matchingLoading
+                    ? 'Searching…'
+                    : visibleMatches.length > 0
+                      ? `${visibleMatches.length} ${visibleMatches.length === 1 ? 'match' : 'matches'} across your requirements`
+                      : 'Lead → Inventory auto-match'}
+                </Text>
+              </View>
+              <Pressable onPress={() => setShowMatching(false)} hitSlop={8}><X size={20} color={colors.ink} /></Pressable>
+            </View>
+
+            {matchingLoading ? (
+              <View style={{ paddingVertical: 60, alignItems: 'center' }}>
+                <ActivityIndicator color={colors.brand} size="large" />
+                <Text style={{ fontSize: 12, color: colors.muted, marginTop: 12 }}>Loading your matches…</Text>
+              </View>
+            ) : matchingError ? (
+              /* A failed request must never look like "you have no matches", so it
+                 says what happened and offers a retry. */
+              <View style={{ paddingVertical: 40, alignItems: 'center', paddingHorizontal: 20, gap: 14 }}>
+                <Text style={{ fontSize: 13, color: colors.muted2, textAlign: 'center' }}>{matchingError}</Text>
+                <Pressable onPress={() => loadMyMatches()} style={ld.findBtn}>
+                  <Search size={14} color="#fff" />
+                  <Text style={ld.findText}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : visibleMatches.length > 0 ? (
+              /* flexShrink: 1, not a fixed maxHeight. This was `maxHeight: 500` —
+                 a dp constant that is dead white space below the last card on a
+                 tall phone and a crop through the middle of a card on a short
+                 one, because it is unrelated to the height pd.sheet actually got
+                 (the sheet is content-driven, clamped at maxHeight: '88%'). RN
+                 children default to flexShrink: 0, so without this the list sizes
+                 to ALL its rows and the sheet's own clamp does the cropping.
+                 Same reasoning as the group-info FlatList and the My Posts list. */
+              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 14, gap: 8 }} showsVerticalScrollIndicator={false}>
+                {visibleMatches.map(m => {
+                  const isJoined = joinedProjectIds.has(String(m.projectId));
+                  return (
+                    /* Dismiss the sheet BEFORE joining. handleJoinPropertyGroup
+                       ends in openRoom(), but nothing used to clear showMatching,
+                       so this full-screen modal stayed on top of the thread it had
+                       just opened and the tap read as a no-op apart from a toast —
+                       the same "kuch bhi nahi hua" symptom this feature exists to
+                       fix. The close is done HERE, not inside
+                       handleJoinPropertyGroup, because the AI Assist results
+                       bubble and the inventory cards share that handler and have
+                       no modal in play.
+
+                       Second round of the same report ("Join Group pe kuch nahi
+                       hota"): this wiring was NOT the cause and is deliberately
+                       left alone — there is one join path in this component and
+                       this is it. The room really did open; what was missing was
+                       its CHROME. In the AI Leads pane `aiAllowed` was decided by
+                       the autoOpenUniversal prop, so the freshly opened property
+                       room inherited the assistant's starter chips while
+                       `headerless` hid its title and back arrow, leaving a
+                       nameless thread that looked unchanged. Fixed at isAiRoom /
+                       showThreadHeader instead of here. */
+                    <MatchResultCard
+                      green
+                      key={m.projectId}
+                      match={m}
+                      isJoined={isJoined}
+                      onJoinGroup={(id) => { setShowMatching(false); handleJoinPropertyGroup(id); }}
+                    />
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              /* Honest empty state. The previous version reached
+                 "No matching properties available" through fabricated data that
+                 was always empty, so it was never telling the truth about the
+                 user's account. This says what is actually missing and what to do
+                 about it.
+
+                 This branch is also where "I joined my last remaining match"
+                 lands, because the chain above tests visibleMatches — so the
+                 sheet shows this copy instead of an empty scroll area, and the
+                 pill's badge disappears rather than rendering a 0. */
+              <View style={{ paddingVertical: 40, alignItems: 'center', paddingHorizontal: 24, gap: 12 }}>
+                <Search size={26} color={colors.muted} />
+                <Text style={{ fontSize: 13, color: colors.muted2, textAlign: 'center', lineHeight: 19 }}>
+                  Koi match nahi mila abhi. Apni requirement AI Assist me complete karein — match milte hi yahan dikh jayega.
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+  );
 
   // ═══════════ ROOM LIST ═══════════
   if (!activeRoom) {
@@ -3578,6 +4028,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     const nothingToShow = sections.length === 0;
 
+    // BUG-33: when the Property Groups chip is active but the publishedCountByOwner
+    // map hasn't loaded yet, the list renders with no filter applied and shows
+    // wrong content. Show a centred spinner instead until the map arrives.
+    // Previously: the unfiltered list was shown immediately on first tap.
+    const propertyCountsLoading = groupFilter === 'property' && publishedCountByOwner === null;
+
     // An active chip with no matches must explain ITSELF. The empty state used to
     // read "No groups yet" unconditionally, which under a chip was simply false —
     // the user may have plenty of groups and just none of this kind.
@@ -3601,12 +4057,60 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             ? 'Property groups you have joined show up here, along with single-property groups and builders without a complete profile.'
             : 'Groups you join appear here, and public groups show up under Discover Groups.';
 
+    // Equal-width slots: My Groups, Chats (in Discover's place), Property
+    // Groups, then the host's extra buttons, each a transparent icon with a small
+    // label. Single-select; tapping the ACTIVE one clears it (there is no "All"
+    // chip, so the chip itself is the way out). Previously a horizontal row of
+    // orange text pills.
+    const groupFilterRow = (
+      <View style={s.filterRowEven}>
+        {GROUP_FILTERS.map(f => {
+          // Discover's button is replaced by Chats (opens the 1-to-1 chat list).
+          // Discover groups still appear in the list itself.
+          if (f.key === 'discover') {
+            if (!onChatsPress) return null;
+            return (
+              <Pressable
+                key="chats"
+                onPress={onChatsPress}
+                style={({ pressed }) => [s.filterItem, pressed && { opacity: 0.6, transform: [{ scale: 0.94 }] }]}
+                accessibilityRole="button"
+                accessibilityLabel="Chats"
+              >
+                <View style={s.filterPill}>
+                  <MessageCircle size={20} color={GL.green} strokeWidth={2} />
+                </View>
+                <Text style={s.filterLabel} numberOfLines={1}>Chats</Text>
+              </Pressable>
+            );
+          }
+          const active = groupFilter === f.key;
+          const Icon = f.key === 'mine' ? Users : Landmark;
+          return (
+            <Pressable
+              key={f.key}
+              onPress={() => setGroupFilter(active ? null : f.key)}
+              style={({ pressed }) => [s.filterItem, pressed && { opacity: 0.6, transform: [{ scale: 0.94 }] }]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={active ? `${f.label} filter active, tap to clear` : `Filter by ${f.label}`}
+            >
+              <View style={[s.filterPill, active && s.filterPillActive]}>
+                <Icon size={20} color={GL.green} strokeWidth={active ? 2.8 : 2} />
+              </View>
+              <Text style={[s.filterLabel, active && s.filterLabelActive]} numberOfLines={1}>{f.label}</Text>
+            </Pressable>
+          );
+        })}
+        {filterRowExtra}
+      </View>
+    );
+
     return (
-      <View style={{ flex: 1 }}>
-        {/* Warm cream gradient + bottom wave + corner leaf behind the list
-            (reference). PageBackdrop is pointerEvents="none" and must be the
-            FIRST child so the header, chips and list sit above it. */}
-        <PageBackdrop />
+      <View style={{ flex: 1, backgroundColor: 'transparent' }}>
+        {/* Green theme: plain page. The warm orange PageBackdrop wave that used
+            to sit behind the list was removed. */}
+        {matchingSheet}
         {/* The header used to BE an always-visible search field next to a "New"
             (create group) button. Two reskin changes:
             1. The search field now only renders when the hub's search icon is on
@@ -3617,7 +4121,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                (handleCreate, the Create <Modal>, and the "Create a group" button
                in the empty state all still call setShowCreate(true)), so groups
                can still be created — just not from this header. */}
-        <View style={s.listHeaderWrap}>
+        <View style={[s.listHeaderWrap, showSearch && { marginTop: floatTop }]}>
+          {/* "+" create group button — always visible in the header */}
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingTop: showSearch ? 0 : 8 }}>
+            <Pressable onPress={() => setShowCreate(true)} hitSlop={8} accessibilityLabel="Create group" style={{ padding: 6 }}>
+              <Plus size={22} color={colors.brand} />
+            </Pressable>
+          </View>
           {showSearch && (
             <View style={s.listHeader}>
               <View style={s.searchInline}>
@@ -3641,35 +4151,27 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             </View>
           )}
 
-          {/* Single-select, and tapping the ACTIVE chip clears it. There is no
-              "All" chip to go back to, so the chip itself has to be the way out —
-              otherwise the first tap would be a one-way door. */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={s.filterBar}
-            contentContainerStyle={s.filterContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            {GROUP_FILTERS.map(f => {
-              const active = groupFilter === f.key;
-              return (
-                <Pressable
-                  key={f.key}
-                  onPress={() => setGroupFilter(active ? null : f.key)}
-                  style={[s.filterPill, active && s.filterPillActive]}
-                  accessibilityRole="button"
-                  accessibilityLabel={active ? `${f.label} filter active, tap to clear` : `Filter by ${f.label}`}
-                >
-                  <Text style={[s.filterPillText, active && s.filterPillTextActive]}>{f.label}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
         </View>
 
-        {loading ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : (
-          nothingToShow ? (
+        {/* While loading / empty there is no list to scroll, so the filter row
+            sits on top; otherwise it is the list's header and scrolls away. */}
+        {(loading || nothingToShow || propertyCountsLoading) && <View style={{ paddingTop: showSearch ? 0 : floatTop }}>{groupFilterRow}</View>}
+        {loading ? <ActivityIndicator color={GL.green} style={{ marginTop: 40 }} /> : (
+          propertyCountsLoading ? (
+            // BUG-33: Property Groups counts come from a lazy async fetch; before they
+            // arrive the filter logic can't apply and the list shows the wrong rooms.
+            // Show a spinner here so the first tap never shows unfiltered content.
+            <ActivityIndicator color={GL.green} style={{ marginTop: 40 }} />
+          ) : roomsError ? (
+            <View style={s.empty}>
+              <Users size={28} color={colors.muted} />
+              <Text style={s.emptyText}>Groups load nahi hue</Text>
+              <Text style={s.emptyHint}>{roomsError}. Network check karke dobara try karein.</Text>
+              <Pressable onPress={retryLoadRooms} style={s.joinBtn}>
+                <Text style={s.joinBtnText}>Dobara try karein</Text>
+              </Pressable>
+            </View>
+          ) : nothingToShow ? (
             <View style={s.empty}>
               <Users size={28} color={colors.muted} />
               <Text style={s.emptyText}>{emptyLabel}</Text>
@@ -3691,8 +4193,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               renderItem={renderGroupRow}
               renderSectionHeader={renderSectionHeader}
               ItemSeparatorComponent={RoomSeparator}
-              stickySectionHeadersEnabled
-              contentContainerStyle={{ paddingBottom: 24 }}
+              // Filter buttons scroll up with the groups (not pinned).
+              ListHeaderComponent={groupFilterRow}
+              // Not sticky under the floating header pill (they would pin behind
+              // it); sticky as before when there is no floating header.
+              stickySectionHeadersEnabled={!floatTop}
+              contentContainerStyle={{ paddingTop: showSearch ? 0 : floatTop, paddingBottom: FLOAT_NAV_SPACE }}
               keyboardShouldPersistTaps="handled"
             />
           )
@@ -3747,9 +4253,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     let context = '';
     if (activeRoom.roomType === 'builder') {
-      context = activeRoom.builder?.isVerified
-        ? 'Verified'
-        : (activeRoom.builder?.role === 'agent' ? 'Agent' : 'Builder');
+      // Was the word 'Verified' (replacing Agent/Builder). Verification is now a
+      // blue tick drawn after the subtitle, so the role label always shows.
+      context = activeRoom.builder?.role === 'agent' ? 'Agent' : 'Builder';
     } else if (activeRoom.roomType === 'project') {
       context = [proj?.location, proj?.city].filter(Boolean).join(', ') || 'Project group';
     } else {
@@ -3787,7 +4293,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const dGallery  = dSrc ? mediaUrls(dSrc.galleryImages) : mediaUrls(proj?.media?.galleryImages);
   const dVideos   = dSrc ? mediaUrls(dSrc.videos)        : mediaUrls(proj?.media?.videos);
   const dBrochure = dSrc ? oneUrl(dSrc.brochureUrl)      : oneUrl(proj?.media?.brochurePdf);
-  const dUnits    = dSrc?.units ?? [];
+  // Plots / lands: no flat units in the drawer, status comes from the layout map.
+  const dUnits    = unitsForDisplay<ProjectUnit>(dSrc, dSrc?.units);
 
   /**
    * The drawer's Details rows, in the order the suppressed `📋` server dump used
@@ -3822,18 +4329,20 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     const words = (v?: string) => (v ? String(v).replace(/[-_]/g, ' ') : '');
 
     push('Type', [p.category, p.propertyType || p.type].filter(Boolean).join(' · '));
-    push('Configuration', (p.bhkOptions || []).filter(Boolean).join(', '));
+    const drawerPlot = isPlotData(p);
+    if (!drawerPlot) push('Configuration', (p.bhkOptions || []).filter(Boolean).join(', '));
+    else for (const [l, v] of plotRows(p)) push(l, v);
     // Previous behaviour: `if (p.carpetAreaRange)` was true for a literal
     // "undefined" string, so the drawer's Area row showed "undefined". cleanAreaText
     // collapses those placeholders to '' — when carpet area is really empty we fall
     // through to plot size, also sanitised, and push() drops it if that is empty too.
-    const carpet = cleanAreaText(p.carpetAreaRange);
+    const carpet = drawerPlot ? '' : cleanAreaText(p.carpetAreaRange);
     if (carpet) push('Area', carpet);
-    else push('Plot Size', cleanAreaText(p.plotSizeRange));
+    else if (!drawerPlot || !plotRows(p).some(([l]) => l === 'Plot Size')) push('Plot Size', cleanAreaText(p.plotSizeRange));
     push('Price Range', p.totalPriceRange);
     push('Rate', p.pricePerSqFt ? `${fmtPrice(p.pricePerSqFt)}/sq.ft` : '');
     push('Possession', words(p.projectStatus));
-    push('Floors', p.floorRange);
+    if (!drawerPlot) push('Floors', p.floorRange);
     push('Facing', (p.facingOptions || []).filter(Boolean).join(', '));
     if (p.gatedCommunity === true) push('Gated Community', 'Yes');
     if (p.bankLoanAvailable === true) push('Bank Loan', 'Available');
@@ -3917,7 +4426,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // deleted openingGroupId note above.
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, paddingTop: topInset }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, paddingTop: topInset + (feedOnly ? 0 : floatTop), paddingBottom: feedOnly && showComposer ? floatBottom : 0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Thread header — hidden in headerless mode ONLY for the AI room, where the
           AI Leads hub supplies the single Groups · Chats · My Post · Matching tab
           row instead (it used to supply only Groups · Chats).
@@ -3947,7 +4456,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             Exit (canLeave === false), a member list that grows with every signup,
             and member numbers that must never be shown there. */}
         <Pressable
-          onPress={canOpenGroupInfo ? () => setShowGroupInfo(true) : undefined}
+          onPress={canOpenGroupInfo ? () => openGroupInfo() : undefined}
           disabled={!canOpenGroupInfo}
           style={s.threadIdentity}
           accessibilityRole="button"
@@ -3984,9 +4493,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 ? `${activeRoom.members.length} members`
                 : roomDisplayName(activeRoom)}
             </Text>
-            <Text style={s.threadSub} numberOfLines={1}>
-              {threadSubtitle}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={[s.threadSub, { flexShrink: 1 }]} numberOfLines={1}>
+                {threadSubtitle}
+              </Text>
+              {activeRoom.roomType === 'builder' && !!activeRoom.builder?.isVerified && (
+                <BadgeCheck size={14} color={colors.verifiedBlue} />
+              )}
+            </View>
           </View>
         </Pressable>
 
@@ -4273,7 +4787,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             ref={flatRef}
             data={threadMessages}
             keyExtractor={m => m.id}
-            contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 12, gap: 12 }}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingTop: feedOnly ? Math.max(floatTop - 6, 0) : 4, paddingBottom: feedOnly && !showComposer ? FLOAT_NAV_SPACE : 12, gap: feedOnly ? 8 : 12 }}
+            // Lead Match feed: the banner scrolls with the cards (not sticky), inside
+            // the same 12px list padding so both are exactly the same width.
+            ListHeaderComponent={feedOnly && feedHeader ? <View style={{ alignSelf: 'stretch' }}>{feedHeader}</View> : undefined}
             // Scroll to the bottom only on the FIRST content settle after a room
             // opens. Previous behaviour: this scrolled on every content-size
             // change, so each background `messages` update (socket delivery,
@@ -4284,6 +4801,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             onContentSizeChange={() => {
               if (didInitialScrollRef.current) return;
               didInitialScrollRef.current = true;
+              // The Lead Match feed starts at the top (banner + newest card).
+              if (feedOnly) return;
               flatRef.current?.scrollToEnd({ animated: false });
             }}
             onScrollToIndexFailed={(info) => {
@@ -4331,7 +4850,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           Sits right above the input on the AI Lead Matching landing page, so a
           new user immediately sees what this section does. Tapping one opens the
           assistant with that intent already answered, continuing the flow. ── */}
-      {!aiActive && aiAllowed && (
+      {!feedOnly && !aiActive && aiAllowed && (
         <View style={ip.stripWrap}>
           {/* Warm-port had a "Shuru Karein — Tap Karein" promo banner card (Target
               icon + HeaderPhoto + subtitle) above these three option cards. The
@@ -4362,13 +4881,17 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         </View>
       )}
 
+      {feedOnly && showComposer && !!composerTop && (
+        <View style={s.composerTop}>{composerTop}</View>
+      )}
+
       {/* Composer — the SINGLE input box. Routes to the group when in normal
           mode, and to the AI assistant when AI mode is active.
           Hidden while the assistant question renders its OWN input (option
           chips, the amount + unit picker, city/locality search) or is in a
           locked state. Without this gate the rich control and this composer both
           showed, giving two stacked input rows. */}
-      {!(aiActive && aiOwnsInput({ inputType: aiInputType })) && (
+      {!composerHidden && !(aiActive && aiOwnsInput({ inputType: aiInputType })) && (
       <View style={s.composer}>
         {/* Attachment options: Camera / Gallery / Files (group mode only) */}
         {/* Previously the whole row (and the paperclip) needed canUploadMedia,
@@ -4402,6 +4925,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 <Pressable onPress={openQuotationForRoom} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button">
                   <View style={[s.attachIcon, { backgroundColor: '#FFF8F0' }]}><FileText size={17} color={colors.brand} /></View>
                   <Text style={[s.attachLabel, { textAlign: 'center' }]}>Quotation banao</Text>
+                </Pressable>
+                {/* Project rooms only: the visit belongs to this room's project and
+                    its card is posted into this room. */}
+                {scheduleVisitAllowed && (
+                  <Pressable onPress={openScheduleVisit} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button" accessibilityLabel="Schedule site visit">
+                    <View style={[s.attachIcon, { backgroundColor: colors.brandTint }]}><CalendarIcon size={17} color={colors.brand} /></View>
+                    <Text style={[s.attachLabel, { textAlign: 'center' }]}>Schedule site visit</Text>
+                  </Pressable>
+                )}
+                {/* Support Team: show members with groupRole === 'support_team' */}
+                <Pressable onPress={() => { setShowAttachMenu(false); setShowSupportTeam(true); }} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button" accessibilityLabel="Support team">
+                  <View style={[s.attachIcon, { backgroundColor: '#EFF6FF' }]}><Phone size={17} color={colors.blue} /></View>
+                  <Text style={[s.attachLabel, { textAlign: 'center' }]}>Support Team</Text>
                 </Pressable>
               </>
             )}
@@ -4551,8 +5087,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     posting={false}
                     onPost={() => {
                       // Re-post this property's card into the group (after cooldown).
-                      if (backend) repostProject(backend, disp);
-                      else repostFromEntry({ ...(local || {}), leadId: disp.id, title: disp.title, subtitle: disp.subtitle, price: disp.price, fields: disp.fields, isSellable: true, intent: 'sell' }, disp);
+                      if (backend) return repostProject(backend, disp);
+                      return repostFromEntry({ ...(local || {}), leadId: disp.id, title: disp.title, subtitle: disp.subtitle, price: disp.price, fields: disp.fields, isSellable: true, intent: 'sell' }, disp);
                     }}
                     onView={() => setViewProperty(disp)}
                   />
@@ -4587,13 +5123,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 <Pressable
                   onPress={() => {
                     // Was sales.homeintown.in — now shows unrelated PreSold CRM page.
+                    // Edit still opens the website (no native edit screen), so the
+                    // label says so.
                     const editUrl = `https://www.homeintown.in/dashboard/projects/${viewProperty.shareProjectId}/edit`;
                     Linking.openURL(editUrl).catch(() => toast.show('Could not open edit page', 'error'));
                   }}
                   style={[pd.shareBtn, { marginRight: 8 }]}
                   hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel="Edit property"
+                  accessibilityLabel="Edit · website par khulega"
                 >
                   <Edit3 size={16} color={colors.brand} />
                 </Pressable>
@@ -4659,21 +5197,35 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 </View>
               ) : (
                 <>
-                  {(viewProperty?.units || []).length > 0 ? (
+                  {/* Booking status split. Plots / lands show NO flat units: their
+                      status comes only from the published layout plot map
+                      (PlotBookingStatusRow). Previous behaviour: the flat grid and
+                      "Setup Units" were offered for any project, so a plot with stale
+                      flat units showed a floor/flat grid. Legacy kind:'plot' units
+                      (rooms set up before the Layout Editor) stay readable. */}
+                  {viewIsPlot ? (
+                    <PlotBookingStatusRow
+                      slug={viewProperty?.slug}
+                      propertyType={viewProperty?.propertyType}
+                      projectType={viewProperty?.projectType}
+                      style={{ paddingHorizontal: 0, paddingBottom: 0 }}
+                    />
+                  ) : null}
+                  {viewUnits.length > 0 ? (
                     <UnitGrid
-                      units={viewProperty.units}
+                      units={viewUnits}
                       canEdit={canEditViewUnits}
                       onChangeStatus={handleUnitStatusChange}
                       busyUnitId={unitBusyId}
                     />
                   ) : null}
-                  {canEditViewUnits ? (
+                  {canEditViewUnits && (!viewIsPlot || viewUnits.length > 0) ? (
                     <Pressable style={pd.actionRow} onPress={handleOpenUnitSetup} accessibilityRole="button">
                       <Building2 size={18} color={colors.brand} />
                       <Text style={pd.actionLabel}>
                         {unitMode === 'plot'
-                          ? ((viewProperty?.units || []).length ? 'Edit Plots (blocks / numbers)' : 'Setup Plots (vacant / booked grid)')
-                          : ((viewProperty?.units || []).length ? 'Edit Units (towers / floors)' : 'Setup Units (vacant / booked grid)')}
+                          ? (viewUnits.length ? 'Edit Plots (blocks / numbers)' : 'Setup Plots (vacant / booked grid)')
+                          : (viewUnits.length ? 'Edit Units (towers / floors)' : 'Setup Units (vacant / booked grid)')}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -4755,6 +5307,21 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   </Pressable>
                 )}
 
+                {/* Plot Map entry for a plot project that has a live map. Previous
+                    behaviour: a broker browsing another builder's property here had
+                    no way to open the map, so could never press Book. Hidden unless
+                    the project is a plot project AND E1 answers 200 (cached per
+                    slug); the group row above is untouched. */}
+                {!!vpPid && (
+                  <PlotMapEntry
+                    slug={viewProperty?.slug}
+                    projectId={vpPid}
+                    propertyType={viewProperty?.propertyType}
+                    projectType={viewProperty?.projectType}
+                    onBeforeNavigate={handleClosePropertyDetail}
+                    style={pd.actionRow}
+                  />
+                )}
                 {/* Quotation for this property. Unlike the group row it is also
                     shown when this property's room is the one on screen. The
                     sheet and the host's Modal (onBeforeNavigate) are closed first,
@@ -4880,7 +5447,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     }}
                   >
                     <Pencil size={18} color={colors.brand} />
-                    <Text style={pd.actionLabel}>Edit Project</Text>
+                    <Text style={pd.actionLabel}>Edit · website par khulega</Text>
                     <ExternalLink size={14} color={colors.muted} style={{ marginLeft: 'auto' }} />
                   </Pressable>
                 )}
@@ -4899,222 +5466,459 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         </Pressable>
       </Modal>
 
-      {/* ── Group info (WhatsApp-style) ──
-          Opened by tapping the thread header. Before this there was no way to see
-          who is in a group, who runs it, or what has been shared in it — and Exit
-          Group / Delete Group were buried in the 3-dot menu, which is where the
-          user did not expect them. Both actions live here now, and ONLY here.
+      {/* ── Group info (WhatsApp-style full-screen sheet, Group Info UI Oct 2026) ──
+          Full-screen slide-up sheet replacing the old bottom-sheet modal.
+          Structure: top bar → header section → 4 action buttons → 3 tabs
+          (Members | Media | Settings). Exit/Delete Group moved to Settings tab.
 
-          The root scroller is a FlatList over the members, with everything above
-          them in ListHeaderComponent and the group actions in ListFooterComponent.
-          A .map() of members inside a ScrollView would render every row of a large
-          group up front; nesting a FlatList inside a ScrollView would warn and
-          defeat virtualization outright. ── */}
-      <Modal visible={showGroupInfo} transparent animationType="slide" onRequestClose={() => setShowGroupInfo(false)}>
-        <Pressable style={pd.overlay} onPress={() => setShowGroupInfo(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
-            <View style={pd.head}>
-              <Users size={18} color={colors.brand} />
-              <View style={{ flex: 1 }}>
-                <Text style={pd.headTitle}>Group info</Text>
-                <Text style={pd.headSub} numberOfLines={1}>{roomDisplayName(activeRoom)}</Text>
+          The root scroller is a FlatList over the members in the Members tab,
+          with everything above them in ListHeaderComponent. ── */}
+      <Modal visible={showGroupInfo} transparent animationType="slide" onRequestClose={() => { setShowGroupInfo(false); setShowGroupMenu(false); }}>
+        <View style={gi2.fullScreen}>
+          {/* ── Top bar ── */}
+          <View style={gi2.topBar}>
+            <Pressable onPress={() => { setShowGroupInfo(false); setShowGroupMenu(false); }} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close group info">
+              <ChevronLeft size={22} color={colors.ink} />
+            </Pressable>
+            <Text style={gi2.topBarTitle} numberOfLines={1}>Group Info</Text>
+            <View style={gi2.topBarRight}>
+              <Pressable onPress={openQrModal} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Show QR code">
+                <QrCode size={20} color={colors.ink} />
+              </Pressable>
+              {/* 3-dot menu: Edit, Exit, Delete */}
+              <Pressable onPress={() => setShowGroupMenu(v => !v)} style={gi2.topBarBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="More options">
+                <MoreVertical size={20} color={colors.ink} />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* 3-dot dropdown for group info */}
+          {showGroupMenu && (
+            <>
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowGroupMenu(false)} />
+              <View style={gi2.infoMenu}>
+                {canManageRoomAvatar && (
+                  <Pressable style={gi2.infoMenuItem} onPress={() => { setShowGroupMenu(false); setShowProfilePicModal(true); }} accessibilityRole="button">
+                    <Edit3 size={15} color={colors.brand} />
+                    <Text style={gi2.infoMenuText}>Edit Group</Text>
+                  </Pressable>
+                )}
+                {canLeave && (
+                  <Pressable style={gi2.infoMenuItem} onPress={() => { setShowGroupMenu(false); handleLeave(); }} accessibilityRole="button">
+                    <LogOut size={15} color={colors.muted2} />
+                    <Text style={gi2.infoMenuText}>Exit Group</Text>
+                  </Pressable>
+                )}
+                {canDelete && (
+                  <Pressable style={gi2.infoMenuItem} onPress={() => { setShowGroupMenu(false); handleDelete(); }} accessibilityRole="button">
+                    <Trash2 size={15} color={colors.red} />
+                    <Text style={[gi2.infoMenuText, { color: colors.red }]}>Delete Group</Text>
+                  </Pressable>
+                )}
               </View>
-              <Pressable onPress={() => setShowGroupInfo(false)} hitSlop={8}><X size={20} color={colors.ink} /></Pressable>
+            </>
+          )}
+
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {/* ── Header section ── */}
+            <View style={gi2.headerSection}>
+              {canManageRoomAvatar ? (
+                <Pressable style={gi2.avatarWrap} onPress={() => setShowProfilePicModal(true)} accessibilityRole="button" accessibilityLabel="Change group photo">
+                  {groupInfoAvatar}
+                  <View style={gi2.avatarEditBadge}><Edit3 size={10} color="#fff" /></View>
+                </Pressable>
+              ) : (
+                <View style={gi2.avatarWrap}>{groupInfoAvatar}</View>
+              )}
+              <View style={gi2.nameRow}>
+                <Text style={gi2.groupName} numberOfLines={2}>{roomDisplayName(activeRoom)}</Text>
+                {activeRoom.builder?.isVerified && <BadgeCheck size={18} color={colors.verifiedBlue} />}
+              </View>
+              <Text style={gi2.groupSubtitle}>
+                {'Group · '}
+                {infoMembers.length}{' '}
+                {infoMembers.length === 1 ? 'member' : 'members'}
+              </Text>
+              {/* Description placeholder — editable by admin */}
+              {canManageRoomAvatar ? (
+                <Pressable style={gi2.descRow} onPress={() => toast.show('Edit description — coming soon', 'info')}>
+                  <Text style={gi2.descText}>Add description</Text>
+                  <Edit3 size={12} color={colors.muted} />
+                </Pressable>
+              ) : null}
             </View>
 
-            <FlatList
-              // flexShrink (not a percentage maxHeight): pd.sheet is already
-              // capped at 88% of the overlay, and RN children default to
-              // flexShrink: 0 — without this the list would size to ALL its rows
-              // and get clipped by the sheet instead of scrolling inside it.
-              style={{ flexShrink: 1 }}
-              data={infoMembers}
-              keyExtractor={(m, i) => `${m.user.id || 'member'}-${i}`}
-              contentContainerStyle={{ paddingBottom: 12 }}
-              showsVerticalScrollIndicator
-              ListHeaderComponent={(
-                <View style={gi.header}>
-                  {/* The only entry point to the profile-picture sheet, the way
-                      WhatsApp does it: tap the group's avatar in group info.
+            {/* ── 4 Action buttons ── */}
+            <View style={gi2.actionRow}>
+              <Pressable style={gi2.actionBtn} onPress={() => {
+                // Previously called members[0]?.user?.phone, which is insertion-order
+                // arbitrary and may be the current user's own number. Now uses the
+                // builder contact (available on builder/project rooms), or falls back
+                // to the first non-self member who has a phone number.
+                const builderPhone = (activeRoom.builder as any)?.phone;
+                const fallbackPhone = activeRoom.members.find(
+                  m => m.user.id !== user?.id && m.user.phone
+                )?.user?.phone;
+                setShowGroupInfo(false);
+                handleMemberCall(builderPhone || fallbackPhone);
+              }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><Phone size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Call</Text>
+              </Pressable>
+              <Pressable style={gi2.actionBtn} onPress={() => { setShowGroupInfoSiteVisit(true); setSiteVisitForm({ date: '', time: '', address: (activeRoom.project as any)?.location || '', notes: '' }); }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><CalendarIcon size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Site Visit</Text>
+              </Pressable>
+              <Pressable style={gi2.actionBtn} onPress={() => { setShowGroupInfo(false); handleShareLink(); }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><Share2 size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Share</Text>
+              </Pressable>
+              <Pressable style={gi2.actionBtn} onPress={() => { setGroupInfoTab('members'); setMemberSearch(''); }} accessibilityRole="button">
+                <View style={gi2.actionIcon}><Search size={20} color={colors.brand} /></View>
+                <Text style={gi2.actionLabel}>Search</Text>
+              </Pressable>
+            </View>
 
-                      It is a Pressable ONLY for a caller who may actually change
-                      the picture; everyone else gets a plain View with the same
-                      style. Deliberately not a Pressable with no onPress — that
-                      still announces itself as a button to TalkBack, which is a
-                      lie to exactly the users who cannot see that nothing
-                      happened. Same reasoning the Project-map card body records.
-
-                      To be clear about what this is NOT: hiding the tap target
-                      is not the permission check. The server refuses a
-                      non-admin with 403 regardless, and would still refuse if
-                      this branch were deleted.
-
-                      Both branches render the SAME groupInfoAvatar element (a
-                      shared RoomAvatar, built above). They each used to carry
-                      their own copy of the image/emoji markup, and neither copy
-                      had an onError or a localUri hop — so a 70×70 blank circle
-                      was the normal offline outcome right where the user goes to
-                      change the picture. */}
-                  {canManageRoomAvatar ? (
-                    <Pressable
-                      style={gi.avatar}
-                      onPress={() => setShowProfilePicModal(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Change group profile picture"
-                    >
-                      {groupInfoAvatar}
-                    </Pressable>
-                  ) : (
-                    <View style={gi.avatar}>{groupInfoAvatar}</View>
-                  )}
-                  <View style={gi.nameRow}>
-                    <Text style={gi.name} numberOfLines={2}>{roomDisplayName(activeRoom)}</Text>
-                    {/* Green stays the verification colour everywhere in the app. */}
-                    {activeRoom.builder?.isVerified && <BadgeCheck size={16} color={colors.greenText} />}
-                  </View>
-                  <Text style={gi.counts}>
-                    {[
-                      `${infoMembers.length} member${infoMembers.length !== 1 ? 's' : ''}`,
-                      // Builder rooms only: a project room IS one property, so
-                      // "18 projects" there would be nonsense.
-                      activeRoom.roomType === 'builder' && builderProjects.length > 0
-                        ? `${builderProjects.length} project${builderProjects.length !== 1 ? 's' : ''}`
-                        : '',
-                      activeRoom.builder?.isVerified ? 'Verified' : '',
-                    ].filter(Boolean).join(' · ')}
+            {/* ── 3 Tabs ── */}
+            <View style={gi2.tabRow}>
+              {(['members', 'media', 'settings'] as const).map(tab => (
+                <Pressable key={tab} style={[gi2.tabBtn, groupInfoTab === tab && gi2.tabBtnActive]} onPress={() => setGroupInfoTab(tab)} accessibilityRole="tab" accessibilityState={{ selected: groupInfoTab === tab }}>
+                  <Text style={[gi2.tabLabel, groupInfoTab === tab && gi2.tabLabelActive]}>
+                    {tab.charAt(0).toUpperCase() + tab.slice(1)}
                   </Text>
+                </Pressable>
+              ))}
+            </View>
 
-                  {infoAdmins.length > 0 && (
-                    <View style={gi.block}>
-                      <Text style={gi.blockTitle}>{infoAdmins.length === 1 ? 'Admin' : 'Admins'}</Text>
-                      {infoAdmins.map((m, i) => (
-                        <Text key={`${m.user.id || 'admin'}-${i}`} style={gi.adminLine} numberOfLines={1}>
-                          {m.user.name || 'Member'}
-                          {m.user.companyName ? ` · ${m.user.companyName}` : ''}
-                        </Text>
-                      ))}
-                    </View>
-                  )}
-
-                  {/* Media & Links. The endpoint ships in the backend phase, so a
-                      failure resolves to an empty list — this section is never an
-                      error, and it never invents data it does not have. */}
-                  <View style={gi.block}>
-                    <Text style={gi.blockTitle}>Media & Links</Text>
-                    {loadingGroupMedia ? (
-                      <ActivityIndicator color={colors.brand} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
-                    ) : !groupMedia || (groupMedia.media.length === 0 && groupMedia.links.length === 0) ? (
-                      <Text style={gi.emptyText}>Nothing shared in this group yet.</Text>
-                    ) : (
-                      <>
-                        {groupMedia.media.length > 0 && (
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                            {groupMedia.media.map(item => (
-                              item.messageType === 'image' ? (
-                                // P6-04: media url is message content from any member; web links only, same as MessageBubble.
-                                <Pressable key={item.id} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
-                                  <Image source={{ uri: item.url }} style={pd.mediaThumb} resizeMode="cover" />
-                                </Pressable>
-                              ) : (
-                                <Pressable key={item.id} style={pd.mediaBtn} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
-                                  <FileText size={13} color={colors.brand} />
-                                  <Text style={pd.mediaBtnText} numberOfLines={1}>{item.name || 'Document'}</Text>
-                                </Pressable>
-                              )
-                            ))}
-                          </ScrollView>
-                        )}
-                        {groupMedia.links.length > 0 && (
-                          <View style={gi.linkList}>
-                            {groupMedia.links.map(link => (
-                              <Pressable key={link.id} onPress={() => Linking.openURL(link.url).catch(() => {})}>
-                                <Text style={gi.linkText} numberOfLines={1}>{link.url}</Text>
-                              </Pressable>
-                            ))}
-                          </View>
-                        )}
-                      </>
-                    )}
-                  </View>
-
-                  <Text style={gi.blockTitle}>
-                    {infoMembers.length === 1 ? 'Member' : 'Members'}
-                  </Text>
+            {/* ── Members Tab ── */}
+            {groupInfoTab === 'members' && (
+              <View style={gi2.tabContent}>
+                {/* Search bar */}
+                <View style={gi2.memberSearch}>
+                  <Search size={14} color={colors.muted} />
+                  <TextInput
+                    value={memberSearch}
+                    onChangeText={setMemberSearch}
+                    placeholder="Search members…"
+                    placeholderTextColor={colors.muted}
+                    style={gi2.memberSearchInput}
+                  />
+                  {!!memberSearch && <Pressable onPress={() => setMemberSearch('')} hitSlop={8}><X size={14} color={colors.muted2} /></Pressable>}
                 </View>
-              )}
-              renderItem={({ item: m }) => {
-                const isMe = !!user?.id && m.user.id === user.id;
-                const phone = m.user.phone;
-                return (
-                  <View style={gi.memberRow}>
-                    <View style={gi.memberAvatar}>
-                      <Text style={gi.memberInitial}>{(m.user.name || '?').charAt(0).toUpperCase()}</Text>
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={gi.memberName} numberOfLines={1}>
-                        {m.user.name || 'Member'}{isMe ? ' (You)' : ''}
-                      </Text>
-                      <Text style={gi.memberMeta} numberOfLines={1}>
-                        {[m.user.role, m.user.companyName].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    {m.role === 'admin' && (
-                      <View style={gi.adminPill}><Text style={gi.adminPillText}>Admin</Text></View>
-                    )}
-                    {/* Call / WhatsApp appear only when the server actually sent a
-                        number for this member — it strips phone outside builder and
-                        project rooms. Never gate these on roomType here instead:
-                        that would hide the UI while still shipping the numbers. */}
-                    {!!phone && !isMe && (
-                      <>
-                        <Pressable
-                          onPress={() => handleMemberCall(phone)}
-                          style={gi.contactBtn}
-                          hitSlop={6}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Call ${m.user.name || 'member'}`}
-                        >
-                          <Phone size={13} color={colors.brand} />
-                        </Pressable>
-                        <Pressable
-                          onPress={() => handleMemberWhatsApp(phone)}
-                          style={[gi.contactBtn, gi.contactBtnWa]}
-                          hitSlop={6}
-                          accessibilityRole="button"
-                          accessibilityLabel={`WhatsApp ${m.user.name || 'member'}`}
-                        >
-                          <MessageCircle size={13} color={colors.greenText} />
-                        </Pressable>
-                      </>
-                    )}
-                  </View>
-                );
-              }}
-              ListEmptyComponent={<Text style={gi.emptyText}>No members to show.</Text>}
-              ListFooterComponent={(
-                // Exactly the same canLeave / canDelete derivations the 3-dot menu
-                // used, and the same handleLeave / handleDelete. Moving where an
-                // action lives must not change who is allowed to perform it.
-                (canLeave || canDelete) ? (
-                  <View style={gi.actions}>
-                    {canLeave && (
-                      <Pressable style={gi.actionRow} onPress={handleLeave} accessibilityRole="button">
-                        <LogOut size={16} color={colors.muted2} />
-                        <Text style={gi.actionText}>Exit Group</Text>
+
+                {/* Add Members button */}
+                <Pressable style={gi2.addMemberBtn} onPress={() => toast.show('Add members — search by phone or browse HIT users. Coming soon!', 'info')} accessibilityRole="button">
+                  <Plus size={16} color={colors.brand} />
+                  <Text style={gi2.addMemberText}>Add Members</Text>
+                </Pressable>
+
+                {/* Member list */}
+                {infoMembers
+                  .filter(m => !memberSearch || `${m.user.name || ''} ${m.user.phone || ''}`.toLowerCase().includes(memberSearch.toLowerCase()))
+                  .map((m, i) => {
+                    const isMe = !!user?.id && m.user.id === user.id;
+                    const phone = m.user.phone;
+                    const resolvedRole = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : m.groupRole || null;
+                    const isCreator = !!activeRoom.createdBy?.id && activeRoom.createdBy.id === user?.id;
+                    // Promoted admins can also assign roles: previously only the original
+                    // creator could long-press. Now matches the same set who can manage the
+                    // room elsewhere (canManageRoomAvatar: creator or any room admin).
+                    const isGroupAdmin = infoAdmins.some(a => a.user.id === user?.id);
+                    const isSupportTeam = resolvedRole === 'support_team';
+                    return (
+                      <Pressable
+                        key={`${m.user.id || 'member'}-${i}`}
+                        style={gi2.memberRow}
+                        onLongPress={() => {
+                          // Long press: only if current user is creator or a group admin, and not on own row.
+                          if (!isMe && (isCreator || isGroupAdmin)) {
+                            setRoleSheetMember({ id: m.user.id, name: m.user.name || 'Member', phone: m.user.phone });
+                          }
+                        }}
+                        delayLongPress={500}
+                        accessibilityRole="button"
+                      >
+                        <View style={gi2.memberAvatar}>
+                          <Text style={gi2.memberInitial}>{(m.user.name || '?').charAt(0).toUpperCase()}</Text>
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={gi2.memberName} numberOfLines={1}>
+                            {m.user.name || 'Member'}{isMe ? ' (You)' : ''}
+                          </Text>
+                          {resolvedRole ? (
+                            <Text style={gi2.memberRole} numberOfLines={1}>{resolvedRole.replace(/_/g, ' ')}</Text>
+                          ) : (
+                            <Text style={gi2.memberMeta} numberOfLines={1}>
+                              {[m.user.role, m.user.companyName].filter(Boolean).join(' · ')}
+                            </Text>
+                          )}
+                        </View>
+                        {m.role === 'admin' && (
+                          <View style={gi.adminPill}><Text style={gi.adminPillText}>Admin</Text></View>
+                        )}
+                        {/* Support team: WhatsApp + Call; others: Call + Chat */}
+                        {!!phone && !isMe && isSupportTeam && (
+                          <>
+                            <Pressable onPress={() => handleMemberWhatsApp(phone)} style={[gi.contactBtn, gi.contactBtnWa]} hitSlop={6} accessibilityRole="button" accessibilityLabel={`WhatsApp ${m.user.name || 'member'}`}>
+                              <MessageCircle size={13} color={colors.greenText} />
+                            </Pressable>
+                            <Pressable onPress={() => handleMemberCall(phone)} style={gi.contactBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Call ${m.user.name || 'member'}`}>
+                              <Phone size={13} color={colors.brand} />
+                            </Pressable>
+                          </>
+                        )}
+                        {!!phone && !isMe && !isSupportTeam && (
+                          <>
+                            <Pressable onPress={() => handleMemberCall(phone)} style={gi.contactBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Call ${m.user.name || 'member'}`}>
+                              <Phone size={13} color={colors.brand} />
+                            </Pressable>
+                            <Pressable onPress={() => handleMemberWhatsApp(phone)} style={[gi.contactBtn, gi.contactBtnWa]} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Chat ${m.user.name || 'member'}`}>
+                              <MessageCircle size={13} color={colors.greenText} />
+                            </Pressable>
+                          </>
+                        )}
                       </Pressable>
+                    );
+                  })}
+                {infoMembers.length === 0 && <Text style={gi.emptyText}>No members to show.</Text>}
+              </View>
+            )}
+
+            {/* ── Media Tab ── */}
+            {groupInfoTab === 'media' && (
+              <View style={gi2.tabContent}>
+                {loadingGroupMedia ? (
+                  <ActivityIndicator color={colors.brand} style={{ paddingVertical: 32 }} />
+                ) : !groupMedia || (groupMedia.media.length === 0 && groupMedia.links.length === 0) ? (
+                  <Text style={gi.emptyText}>Nothing shared in this group yet.</Text>
+                ) : (
+                  <>
+                    {groupMedia.media.length > 0 && (
+                      <View style={{ gap: 8 }}>
+                        <Text style={gi.blockTitle}>Media</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                          {groupMedia.media.map(item => (
+                            item.messageType === 'image' ? (
+                              <Pressable key={item.id} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
+                                <Image source={{ uri: item.url }} style={pd.mediaThumb} resizeMode="cover" />
+                              </Pressable>
+                            ) : (
+                              <Pressable key={item.id} style={pd.mediaBtn} onPress={() => { if (isSafeHttpUrl(item.url)) Linking.openURL(item.url.trim()).catch(() => {}); }}>
+                                <FileText size={13} color={colors.brand} />
+                                <Text style={pd.mediaBtnText} numberOfLines={1}>{item.name || 'Document'}</Text>
+                              </Pressable>
+                            )
+                          ))}
+                        </ScrollView>
+                      </View>
                     )}
-                    {canDelete && (
-                      <Pressable style={gi.actionRow} onPress={handleDelete} accessibilityRole="button">
-                        <Trash2 size={16} color={colors.red} />
-                        <Text style={[gi.actionText, { color: colors.red }]}>Delete Group</Text>
+                    {groupMedia.links.length > 0 && (
+                      <View style={gi.linkList}>
+                        <Text style={gi.blockTitle}>Links</Text>
+                        {groupMedia.links.map(link => (
+                          <Pressable key={link.id} onPress={() => Linking.openURL(link.url).catch(() => {})}>
+                            <Text style={gi.linkText} numberOfLines={1}>{link.url}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                )}
+              </View>
+            )}
+
+            {/* ── Settings Tab ── */}
+            {groupInfoTab === 'settings' && (
+              <View style={gi2.tabContent}>
+                {/* Notifications */}
+                <View style={gi2.settingsSection}>
+                  <Text style={gi2.settingsSectionTitle}>Notifications</Text>
+                  {(['all', 'mute8h', 'mute1w', 'alwaysMute'] as const).map(opt => {
+                    const labels = { all: 'All', mute8h: 'Mute 8h', mute1w: 'Mute 1 week', alwaysMute: 'Always mute' };
+                    return (
+                      <Pressable key={opt} style={gi2.settingsRow} onPress={() => { if (activeRoom?.id) saveNotifPref(activeRoom.id, opt); }} accessibilityRole="button">
+                        <Text style={gi2.settingsLabel}>{labels[opt]}</Text>
+                        {notifPref === opt && <Check size={16} color={colors.brand} />}
                       </Pressable>
-                    )}
-                  </View>
-                ) : null
-              )}
-            />
+                    );
+                  })}
+                </View>
+
+                {/* Add to Favourites */}
+                <View style={gi2.settingsSection}>
+                  <Pressable style={gi2.settingsRow} onPress={() => {
+                    // Previously only updated in-memory — the toggle reset every sheet open.
+                    // Now persisted to AsyncStorage with the same key pattern as notif_pref_.
+                    const next = !isFavourite;
+                    setIsFavourite(next);
+                    if (activeRoom?.id) {
+                      AsyncStorage.setItem(`fav_group_${activeRoom.id}`, String(next)).catch(() => {});
+                    }
+                  }} accessibilityRole="button">
+                    <Text style={gi2.settingsLabel}>{isFavourite ? '★ Remove from Favourites' : '☆ Add to Favourites'}</Text>
+                    {isFavourite && <Check size={16} color={colors.brand} />}
+                  </Pressable>
+                  {/* Export Chat */}
+                  <Pressable style={gi2.settingsRow} onPress={() => toast.show('Export chat — coming soon', 'info')} accessibilityRole="button">
+                    <Text style={gi2.settingsLabel}>Export Chat</Text>
+                    <ChevronRight size={16} color={colors.muted} />
+                  </Pressable>
+                </View>
+
+                {/* Danger zone */}
+                <View style={gi2.settingsSection}>
+                  {canLeave && (
+                    <Pressable style={gi2.settingsRow} onPress={() => { setShowGroupInfo(false); handleLeave(); }} accessibilityRole="button">
+                      <LogOut size={16} color={colors.red} />
+                      <Text style={[gi2.settingsLabel, { color: colors.red }]}>Leave Group</Text>
+                    </Pressable>
+                  )}
+                  <Pressable style={gi2.settingsRow} onPress={() => toast.show('Report group — coming soon', 'info')} accessibilityRole="button">
+                    <Text style={[gi2.settingsLabel, { color: colors.red }]}>Report Group</Text>
+                  </Pressable>
+                  {canDelete && (
+                    <Pressable style={gi2.settingsRow} onPress={() => { setShowGroupInfo(false); handleDelete(); }} accessibilityRole="button">
+                      <Trash2 size={16} color={colors.red} />
+                      <Text style={[gi2.settingsLabel, { color: colors.red }]}>Delete Group</Text>
+                    </Pressable>
+                  )}
+                </View>
+
+                {/* Footer */}
+                {activeRoom.createdBy && (
+                  <Text style={gi2.settingsFooter}>
+                    {'Created by '}{activeRoom.createdBy.name || 'Unknown'}
+                  </Text>
+                )}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* ── Role assignment bottom sheet (long-press on member row) ── */}
+      <Modal visible={!!roleSheetMember} transparent animationType="slide" onRequestClose={() => setRoleSheetMember(null)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setRoleSheetMember(null)}>
+          <Pressable style={gi2.roleSheet} onPress={() => {}}>
+            <Text style={gi2.roleSheetTitle}>{roleSheetMember?.name}</Text>
+            {([
+              { role: 'sales_manager', label: 'Sales Manager' },
+              { role: 'picker_site_visit', label: 'Picker / Site Visit' },
+              { role: 'support_team', label: 'Support Team' },
+            ] as const).map(opt => (
+              <Pressable key={opt.role} style={gi2.roleOption} onPress={() => handleAssignGroupRole(roleSheetMember!.id, opt.role)} accessibilityRole="button">
+                <Text style={gi2.roleOptionText}>{opt.label}</Text>
+              </Pressable>
+            ))}
+            <Pressable style={gi2.roleOption} onPress={() => handleAssignGroupRole(roleSheetMember!.id, null)} accessibilityRole="button">
+              <Text style={[gi2.roleOptionText, { color: colors.muted2 }]}>Remove Role</Text>
+            </Pressable>
+            <Pressable style={[gi2.roleOption, { borderTopWidth: 1, borderTopColor: colors.line }]} onPress={() => setRoleSheetMember(null)} accessibilityRole="button">
+              <Text style={[gi2.roleOptionText, { color: colors.muted2 }]}>Cancel</Text>
+            </Pressable>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* ── Site Visit bottom sheet (from Group Info 4-action row, Part 3) ── */}
+      <Modal visible={showGroupInfoSiteVisit} transparent animationType="slide" onRequestClose={() => setShowGroupInfoSiteVisit(false)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setShowGroupInfoSiteVisit(false)}>
+          <Pressable style={gi2.siteVisitSheet} onPress={() => {}}>
+            <View style={gi2.siteVisitHeader}>
+              <CalendarIcon size={18} color={colors.brand} />
+              <Text style={gi2.siteVisitTitle}>Schedule Site Visit</Text>
+              <Pressable onPress={() => setShowGroupInfoSiteVisit(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20, gap: 10 }} keyboardShouldPersistTaps="handled">
+              <Text style={gi2.siteVisitLabel}>Date (YYYY-MM-DD)</Text>
+              <TextInput style={gi2.siteVisitInput} value={siteVisitForm.date} onChangeText={v => setSiteVisitForm(f => ({ ...f, date: v }))} placeholder="e.g. 2026-11-15" placeholderTextColor={colors.muted} autoCapitalize="none" />
+              <Text style={gi2.siteVisitLabel}>Time</Text>
+              <TextInput style={gi2.siteVisitInput} value={siteVisitForm.time} onChangeText={v => setSiteVisitForm(f => ({ ...f, time: v }))} placeholder="e.g. 11:00 AM" placeholderTextColor={colors.muted} />
+              <Text style={gi2.siteVisitLabel}>Address</Text>
+              <TextInput style={gi2.siteVisitInput} value={siteVisitForm.address} onChangeText={v => setSiteVisitForm(f => ({ ...f, address: v }))} placeholder="Site address" placeholderTextColor={colors.muted} />
+              <Text style={gi2.siteVisitLabel}>Notes</Text>
+              <TextInput style={[gi2.siteVisitInput, { height: 72, textAlignVertical: 'top' }]} value={siteVisitForm.notes} onChangeText={v => setSiteVisitForm(f => ({ ...f, notes: v }))} placeholder="Any notes…" placeholderTextColor={colors.muted} multiline />
+              <Pressable style={[gi2.siteVisitBtn, savingSiteVisit && { opacity: 0.6 }]} onPress={handleGroupInfoSiteVisit} disabled={savingSiteVisit} accessibilityRole="button">
+                {savingSiteVisit ? <ActivityIndicator size="small" color={colors.white} /> : <Text style={gi2.siteVisitBtnText}>Schedule Visit</Text>}
+              </Pressable>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── Support Team bottom sheet (Part 4) ── */}
+      <Modal visible={showSupportTeam} transparent animationType="slide" onRequestClose={() => setShowSupportTeam(false)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setShowSupportTeam(false)}>
+          <Pressable style={gi2.supportSheet} onPress={() => {}}>
+            <View style={gi2.siteVisitHeader}>
+              <Phone size={18} color={colors.blue} />
+              <Text style={gi2.siteVisitTitle}>Support Team</Text>
+              <Pressable onPress={() => setShowSupportTeam(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
+            </View>
+            {(() => {
+              const supportMembers = infoMembers.filter(m => {
+                const resolved = memberRoles[m.user.id] !== undefined ? memberRoles[m.user.id] : m.groupRole || null;
+                return resolved === 'support_team';
+              });
+              if (supportMembers.length === 0) {
+                return <Text style={[gi.emptyText, { padding: 20, textAlign: 'center' }]}>No support team members assigned yet.</Text>;
+              }
+              return supportMembers.map((m, i) => (
+                <View key={`${m.user.id}-${i}`} style={gi2.supportRow}>
+                  <View style={gi.memberAvatar}>
+                    <Text style={gi.memberInitial}>{(m.user.name || '?').charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={gi2.memberName} numberOfLines={1}>{m.user.name || 'Member'}</Text>
+                  </View>
+                  {!!m.user.phone && (
+                    <>
+                      <Pressable onPress={() => handleMemberWhatsApp(m.user.phone)} style={[gi.contactBtn, gi.contactBtnWa]} hitSlop={6} accessibilityRole="button" accessibilityLabel="WhatsApp">
+                        <MessageCircle size={13} color={colors.greenText} />
+                      </Pressable>
+                      <Pressable onPress={() => handleMemberCall(m.user.phone)} style={gi.contactBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="Call">
+                        <Phone size={13} color={colors.brand} />
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+              ));
+            })()}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── QR Code Modal (Part 5) ── */}
+      <Modal visible={showQrModal} transparent animationType="fade" onRequestClose={() => setShowQrModal(false)}>
+        <View style={gi2.qrOverlay}>
+          <View style={gi2.qrSheet}>
+            <Pressable style={gi2.qrClose} onPress={() => setShowQrModal(false)} hitSlop={8}><X size={22} color={colors.ink} /></Pressable>
+            <Text style={gi2.qrHeading}>Scan to join</Text>
+            {loadingInvite ? (
+              <ActivityIndicator color={colors.brand} style={{ marginVertical: 40 }} />
+            ) : groupInvite?.inviteUrl ? (
+              <>
+                <View style={gi2.qrBox}>
+                  <QRCode value={groupInvite.inviteUrl} size={200} color={colors.night} backgroundColor={colors.white} quietZone={12} />
+                </View>
+              </>
+            ) : (
+              <Text style={gi2.qrFallback}>{groupInvite?.inviteUrl || 'Could not load invite link'}</Text>
+            )}
+            <Text style={gi2.qrGroupName} numberOfLines={1}>{roomDisplayName(activeRoom)}</Text>
+            <Text style={gi2.qrMemberCount}>{infoMembers.length} {infoMembers.length === 1 ? 'member' : 'members'}</Text>
+            <View style={gi2.qrActions}>
+              <Pressable style={gi2.qrBtn} onPress={async () => { if (!groupInvite?.inviteUrl) return; try { await Share.share({ message: groupInvite.inviteUrl, url: groupInvite.inviteUrl }); } catch { await Clipboard.setStringAsync(groupInvite.inviteUrl); toast.show('Link copied', 'success'); } }} accessibilityRole="button">
+                <Share2 size={16} color={colors.white} />
+                <Text style={gi2.qrBtnText}>Share Link</Text>
+              </Pressable>
+              <Pressable style={[gi2.qrBtn, gi2.qrBtnOutline]} onPress={async () => { if (!groupInvite?.inviteUrl) return; await Clipboard.setStringAsync(groupInvite.inviteUrl); toast.show('Link copied', 'success'); }} accessibilityRole="button">
+                <LinkIcon size={16} color={colors.brand} />
+                <Text style={[gi2.qrBtnText, { color: colors.brand }]}>Copy Link</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* Share sheet (tracked link, QR, brochure) for a builder's property —
@@ -5122,6 +5926,40 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           Join Group button appears only in property groups (roomType === 'project'),
           not in builder or area rooms, because property groups are the discussion space
           for a specific property's interested buyers. */}
+      {/* Join Group page (opened by tapping a card for a group not yet joined). */}
+      <JoinGroupPage
+        visible={!!propertyGroupSheet}
+        inv={propertyGroupSheet?.inv ?? null}
+        room={propertyGroupSheet
+          ? (roomByProjectId.get(propertyGroupSheet.projectId)
+            ?? discoverRooms.find(r => String(r.project?.id || '') === propertyGroupSheet.projectId)
+            ?? null)
+          : null}
+        requestSent={false}
+        joining={!!propertyGroupSheet?.joining}
+        onRequest={handleSheetJoin}
+        onCancel={() => setPropertyGroupSheet(null)}
+      />
+
+      {/* Property Group Info screen (View Group). Direct join only, no request step. */}
+      <PropertyGroupInfo
+        visible={!!groupInfoScreen}
+        onClose={() => setGroupInfoScreen(null)}
+        inv={groupInfoScreen?.inv ?? null}
+        projectId={groupInfoScreen?.projectId ?? ''}
+        room={groupInfoScreen
+          ? roomByProjectId.get(groupInfoScreen.projectId)
+            ?? discoverRooms.find(r => String(r.project?.id || '') === groupInfoScreen.projectId)
+            ?? null
+          : null}
+        joinState={groupInfoScreen && roomByProjectId.has(groupInfoScreen.projectId) ? 'member' : 'none'}
+        isPrivate={false}
+        joining={!!groupInfoScreen?.joining}
+        onJoin={handleInfoJoin}
+        onRequestJoin={handleInfoJoin}
+        onOpenChat={handleInfoOpenChat}
+      />
+
       {shareProject && (
         <ShareModal
           project={shareProject}
@@ -5142,6 +5980,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onClose={() => setShowCardSend(false)}
         onConfirm={sendVisitingCard}
         onEditCard={openMyCardFromSheet}
+      />
+
+      {/* "Schedule site visit" sheet. Same gate as the attach entry, so it can never
+          open over a builder, area or AI room. */}
+      <ScheduleSiteVisitSheet
+        visible={showScheduleVisit && !!activeRoom && scheduleVisitAllowed}
+        projectId={activeRoom?.project?.id}
+        projectName={(activeRoom?.project as any)?.name || (activeRoom?.project as any)?.projectName}
+        onClose={() => setShowScheduleVisit(false)}
       />
 
       {/* ── Disappearing messages options (WhatsApp-style) ── */}
@@ -5337,6 +6184,25 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   the label twice. The length guard is belt-and-braces — UnitGrid
                   already returns null for an empty array — and keeps the empty
                   section wrapper and its margin out of the tree. */}
+              {/* Plot Map entry (thread header building icon -> this drawer). Same
+                  gate as the property sheet: plot project and E1 200. */}
+              {!!drawerProject?.slug && (
+                <View style={pd.drawerSection}>
+                  <PlotMapEntry
+                    slug={drawerProject.slug}
+                    projectId={drawerProject.id}
+                    propertyType={drawerProject.propertyType}
+                    projectType={drawerProject.type}
+                    onBeforeNavigate={() => setPropertyDetailsVisible(false)}
+                  />
+                  <PlotBookingStatusRow
+                    slug={drawerProject.slug}
+                    propertyType={drawerProject.propertyType}
+                    projectType={drawerProject.type}
+                    style={{ paddingHorizontal: 0, paddingBottom: 0, marginTop: 8 }}
+                  />
+                </View>
+              )}
               {dUnits.length > 0 && (
                 <View style={pd.drawerSection}>
                   <UnitGrid
@@ -5658,108 +6524,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           `void`, which is not a valid ReactNode, so it was the source of the
           file's only TypeScript error (TS2769 reported on the enclosing
           KeyboardAvoidingView) and it logged on every single render. */}
-      <Modal visible={showMatching} transparent animationType="slide" onRequestClose={() => setShowMatching(false)}>
-        <Pressable style={pd.overlay} onPress={() => setShowMatching(false)}>
-          <Pressable style={pd.sheet} onPress={() => {}}>
-            <View style={pd.head}>
-              <Search size={18} color={colors.brand} />
-              <View style={{ flex: 1 }}>
-                <Text style={pd.headTitle}>Your Matches</Text>
-                {/* No "0 matches" line: a zero in the header reads as a failure.
-                    An empty result is explained in the body instead. */}
-                {/* visibleMatches, not matchingResults: the subtitle, the pill's
-                    badge and the rows below are all derived from the one
-                    post-filter array, so the header can never claim a match the
-                    list does not show. */}
-                <Text style={pd.headSub}>
-                  {matchingLoading
-                    ? 'Searching…'
-                    : visibleMatches.length > 0
-                      ? `${visibleMatches.length} ${visibleMatches.length === 1 ? 'match' : 'matches'} across your requirements`
-                      : 'Lead → Inventory auto-match'}
-                </Text>
-              </View>
-              <Pressable onPress={() => setShowMatching(false)} hitSlop={8}><X size={20} color={colors.ink} /></Pressable>
-            </View>
-
-            {matchingLoading ? (
-              <View style={{ paddingVertical: 60, alignItems: 'center' }}>
-                <ActivityIndicator color={colors.brand} size="large" />
-                <Text style={{ fontSize: 12, color: colors.muted, marginTop: 12 }}>Loading your matches…</Text>
-              </View>
-            ) : matchingError ? (
-              /* A failed request must never look like "you have no matches", so it
-                 says what happened and offers a retry. */
-              <View style={{ paddingVertical: 40, alignItems: 'center', paddingHorizontal: 20, gap: 14 }}>
-                <Text style={{ fontSize: 13, color: colors.muted2, textAlign: 'center' }}>{matchingError}</Text>
-                <Pressable onPress={() => loadMyMatches()} style={ld.findBtn}>
-                  <Search size={14} color="#fff" />
-                  <Text style={ld.findText}>Retry</Text>
-                </Pressable>
-              </View>
-            ) : visibleMatches.length > 0 ? (
-              /* flexShrink: 1, not a fixed maxHeight. This was `maxHeight: 500` —
-                 a dp constant that is dead white space below the last card on a
-                 tall phone and a crop through the middle of a card on a short
-                 one, because it is unrelated to the height pd.sheet actually got
-                 (the sheet is content-driven, clamped at maxHeight: '88%'). RN
-                 children default to flexShrink: 0, so without this the list sizes
-                 to ALL its rows and the sheet's own clamp does the cropping.
-                 Same reasoning as the group-info FlatList and the My Posts list. */
-              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 14, gap: 8 }} showsVerticalScrollIndicator={false}>
-                {visibleMatches.map(m => {
-                  const isJoined = joinedProjectIds.has(String(m.projectId));
-                  return (
-                    /* Dismiss the sheet BEFORE joining. handleJoinPropertyGroup
-                       ends in openRoom(), but nothing used to clear showMatching,
-                       so this full-screen modal stayed on top of the thread it had
-                       just opened and the tap read as a no-op apart from a toast —
-                       the same "kuch bhi nahi hua" symptom this feature exists to
-                       fix. The close is done HERE, not inside
-                       handleJoinPropertyGroup, because the AI Assist results
-                       bubble and the inventory cards share that handler and have
-                       no modal in play.
-
-                       Second round of the same report ("Join Group pe kuch nahi
-                       hota"): this wiring was NOT the cause and is deliberately
-                       left alone — there is one join path in this component and
-                       this is it. The room really did open; what was missing was
-                       its CHROME. In the AI Leads pane `aiAllowed` was decided by
-                       the autoOpenUniversal prop, so the freshly opened property
-                       room inherited the assistant's starter chips while
-                       `headerless` hid its title and back arrow, leaving a
-                       nameless thread that looked unchanged. Fixed at isAiRoom /
-                       showThreadHeader instead of here. */
-                    <MatchResultCard
-                      key={m.projectId}
-                      match={m}
-                      isJoined={isJoined}
-                      onJoinGroup={(id) => { setShowMatching(false); handleJoinPropertyGroup(id); }}
-                    />
-                  );
-                })}
-              </ScrollView>
-            ) : (
-              /* Honest empty state. The previous version reached
-                 "No matching properties available" through fabricated data that
-                 was always empty, so it was never telling the truth about the
-                 user's account. This says what is actually missing and what to do
-                 about it.
-
-                 This branch is also where "I joined my last remaining match"
-                 lands, because the chain above tests visibleMatches — so the
-                 sheet shows this copy instead of an empty scroll area, and the
-                 pill's badge disappears rather than rendering a 0. */
-              <View style={{ paddingVertical: 40, alignItems: 'center', paddingHorizontal: 24, gap: 12 }}>
-                <Search size={26} color={colors.muted} />
-                <Text style={{ fontSize: 13, color: colors.muted2, textAlign: 'center', lineHeight: 19 }}>
-                  Koi match nahi mila abhi. Apni requirement AI Assist me complete karein — match milte hi yahan dikh jayega.
-                </Text>
-              </View>
-            )}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {matchingSheet}
 
       {/* ── Profile Picture Upload Modal ────────────────────────────────────────── */}
       <Modal visible={showProfilePicModal} transparent animationType="slide" onRequestClose={() => setShowProfilePicModal(false)}>
@@ -6036,9 +6801,18 @@ const s = StyleSheet.create({
   // screen so the two screens do not drift apart: white fill with a neutral
   // border when inactive, brand fill when active.
   filterBar: { flexGrow: 0 },
-  filterContent: { gap: 8, paddingHorizontal: 14, paddingBottom: 8, alignItems: 'center' },
-  filterPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  filterPillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  filterContent: { gap: 10, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, alignItems: 'center' },
+  // Transparent icon buttons (no fill); the active one is a bolder icon and an
+  // underlined label instead of a solid orange pill.
+  filterPill: { width: 40, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  filterPillActive: { backgroundColor: 'transparent' },
+  // Rounded translucent floating pill holding all the buttons (same look as the
+  // floating footer); the buttons inside have no boxes of their own.
+  filterRowEven: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: 12, marginTop: 6, marginBottom: 4, paddingHorizontal: 4, paddingTop: 7, paddingBottom: 6, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
+  filterItem: { flex: 1, alignItems: 'center', gap: 4 },
+  filterLabel: { fontSize: 9.5, fontWeight: '700', color: GL.green, textAlign: 'center' },
+  filterLabelActive: { fontWeight: '800', textDecorationLine: 'underline' },
+  filterDivider: { width: 1, height: 24, backgroundColor: GL.line, marginHorizontal: 2 },
   filterPillText: { fontSize: 11.5, fontWeight: '700', color: colors.muted2 },
   filterPillTextActive: { color: '#fff' },
   pinBadge: { backgroundColor: colors.brandTint, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
@@ -6050,10 +6824,10 @@ const s = StyleSheet.create({
   joinBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
 
   // Section headers for the single room SectionList (My Groups / Discover Groups).
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 7, backgroundColor: colors.cream },
-  sectionTitle: { fontSize: 12, fontWeight: '800', color: colors.muted2, letterSpacing: 0.3 },
-  sectionCountPill: { backgroundColor: colors.brandTint, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8 },
-  sectionCountText: { fontSize: 9.5, fontWeight: '800', color: colors.brand },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, backgroundColor: GL.bg },
+  sectionTitle: { fontSize: 12.5, fontWeight: '800', color: GL.green, letterSpacing: 0.3 },
+  sectionCountPill: { backgroundColor: GL.greenSoft, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8 },
+  sectionCountText: { fontSize: 10, fontWeight: '800', color: GL.green },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   modalTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   fieldLabel: { fontSize: 12, fontWeight: '700', color: colors.ink },
@@ -6062,7 +6836,7 @@ const s = StyleSheet.create({
   primaryBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
 
   // Warm-port: floating cream header card (was a flat white bar with a bottom border).
-  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 8, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#FFFDF9', borderRadius: 18, borderWidth: 1, borderColor: '#F3E8D8', shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2, zIndex: 20 },
+  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 8, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: 'transparent', borderRadius: 18, borderWidth: 1, borderColor: '#E3EBE5', zIndex: 20 },
   // Avatar + title/subtitle as ONE tap target that opens group info. It carries
   // the row layout the header itself used to provide for these two children.
   threadIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -6136,7 +6910,8 @@ const s = StyleSheet.create({
   // for fully transparent trees.
   qrExporter: { position: 'absolute', left: -1000, top: -1000, width: 352, height: 352, padding: 16, backgroundColor: '#fff' },
 
-  composer: { backgroundColor: '#FFF9F2', borderTopWidth: 1, borderTopColor: '#F0E3D0', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
+  composerTop: { backgroundColor: '#EAF8EE', paddingHorizontal: 12, paddingTop: 8 },
+  composer: { backgroundColor: '#EAF8EE', borderTopWidth: 1, borderTopColor: '#ECE5D8', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
   quickRow: { flexDirection: 'row', gap: 8 },
   aiInlineBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.brandTint, borderBottomWidth: 1, borderBottomColor: `${colors.brand}33` },
   aiBackBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: `${colors.brand}33` },
@@ -6159,12 +6934,12 @@ const s = StyleSheet.create({
   modeText: { fontSize: 10.5, fontWeight: '800', color: colors.muted2 },
   modeTextActive: { color: '#fff' },
   textRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  attachBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: '#F3E1C6', backgroundColor: '#FBEFDD', alignItems: 'center', justifyContent: 'center' },
+  attachBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: '#DCE5DE', backgroundColor: '#EEF3EE', alignItems: 'center', justifyContent: 'center' },
   attachRow: { flexDirection: 'row', gap: 10, paddingBottom: 8, paddingHorizontal: 2 },
   attachOpt: { alignItems: 'center', gap: 4 },
   attachIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   attachLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2 },
-  textInput: { flex: 1, borderWidth: 1, borderColor: '#F0E3D0', borderRadius: 23, paddingHorizontal: 18, paddingVertical: 11, fontSize: 14, color: colors.ink, backgroundColor: '#FFFDF9', maxHeight: 100, minHeight: 46 },
+  textInput: { flex: 1, borderWidth: 1, borderColor: '#ECE5D8', borderRadius: 23, paddingHorizontal: 18, paddingVertical: 11, fontSize: 14, color: colors.ink, backgroundColor: '#FFFFFF', maxHeight: 100, minHeight: 46 },
   sendBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   cardBox: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 9 },
   cardTitle: { fontSize: 12, fontWeight: '800' },
@@ -6537,6 +7312,89 @@ const gi = StyleSheet.create({
   actions: { paddingTop: 12, gap: 2 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
   actionText: { fontSize: 13, fontWeight: '800', color: colors.muted2 },
+});
+
+// gi2: Group Info redesign styles (Group Info UI, Oct 2026).
+// Full-screen WhatsApp-style sheet with top bar, header, action buttons, and tabs.
+const gi2 = StyleSheet.create({
+  // Full-screen container — fills the whole Modal.
+  fullScreen: { flex: 1, backgroundColor: colors.white },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
+  topBarTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: colors.ink, textAlign: 'center', marginHorizontal: 4 },
+  topBarBtn: { padding: 8 },
+  topBarRight: { flexDirection: 'row', alignItems: 'center' },
+  // 3-dot dropdown inside the full-screen sheet.
+  infoMenu: { position: 'absolute', right: 12, top: 52, backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.line, paddingVertical: 4, minWidth: 160, zIndex: 50, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 },
+  infoMenuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  infoMenuText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  // Header section.
+  headerSection: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
+  avatarWrap: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  avatarEditBadge: { position: 'absolute', bottom: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.white },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  groupName: { fontSize: 18, fontWeight: '800', color: colors.ink, textAlign: 'center', flexShrink: 1 },
+  groupSubtitle: { fontSize: 12, color: colors.muted2, fontWeight: '600' },
+  descRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  descText: { fontSize: 12.5, color: colors.muted, fontStyle: 'italic' },
+  // 4-action-button row.
+  actionRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 16, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  actionBtn: { alignItems: 'center', gap: 6, minWidth: 64 },
+  actionIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: `${colors.brand}33` },
+  actionLabel: { fontSize: 11, fontWeight: '700', color: colors.ink },
+  // 3-tab row.
+  tabRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.white },
+  tabBtn: { flex: 1, paddingVertical: 12, alignItems: 'center' },
+  tabBtnActive: { borderBottomWidth: 2, borderBottomColor: colors.brand },
+  tabLabel: { fontSize: 13, fontWeight: '700', color: colors.muted2 },
+  tabLabelActive: { color: colors.brand },
+  tabContent: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 24 },
+  // Members tab.
+  memberSearch: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 10 },
+  memberSearchInput: { flex: 1, fontSize: 13, color: colors.ink },
+  addMemberBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: colors.brandTint, borderRadius: 10, borderWidth: 1, borderColor: `${colors.brand}33`, marginBottom: 10 },
+  addMemberText: { fontSize: 13, fontWeight: '700', color: colors.brand },
+  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  memberAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
+  memberInitial: { fontSize: 14, fontWeight: '800', color: colors.brand },
+  memberName: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  memberMeta: { fontSize: 11, color: colors.muted2, textTransform: 'capitalize' },
+  memberRole: { fontSize: 11, color: colors.brand, fontWeight: '700', textTransform: 'capitalize' },
+  // Settings tab.
+  settingsSection: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, overflow: 'hidden', marginBottom: 14 },
+  settingsSectionTitle: { fontSize: 11, fontWeight: '800', color: colors.muted2, letterSpacing: 0.4, textTransform: 'uppercase', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 13, borderTopWidth: 1, borderTopColor: colors.line },
+  settingsLabel: { flex: 1, fontSize: 13.5, fontWeight: '600', color: colors.ink },
+  settingsFooter: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingTop: 8, paddingBottom: 4 },
+  // Role assignment bottom sheet.
+  roleOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  roleSheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 24 },
+  roleSheetTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  roleOption: { paddingHorizontal: 18, paddingVertical: 14 },
+  roleOptionText: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  // Site Visit bottom sheet.
+  siteVisitSheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '90%', paddingBottom: 8 },
+  siteVisitHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  siteVisitTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: colors.ink },
+  siteVisitLabel: { fontSize: 11.5, fontWeight: '700', color: colors.muted2, marginTop: 6 },
+  siteVisitInput: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.ink, backgroundColor: colors.white },
+  siteVisitBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 10 },
+  siteVisitBtnText: { color: colors.white, fontWeight: '800', fontSize: 14 },
+  // Support Team bottom sheet.
+  supportSheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '70%', paddingBottom: 16 },
+  supportRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 10, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.line },
+  // QR modal.
+  qrOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center' },
+  qrSheet: { backgroundColor: colors.white, borderRadius: 20, padding: 24, alignItems: 'center', width: '85%', gap: 10 },
+  qrClose: { alignSelf: 'flex-end', padding: 4 },
+  qrHeading: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  qrBox: { padding: 12, backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.line, marginVertical: 8 },
+  qrFallback: { fontSize: 12, color: colors.muted2, textAlign: 'center' },
+  qrGroupName: { fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'center' },
+  qrMemberCount: { fontSize: 12, color: colors.muted2 },
+  qrActions: { flexDirection: 'row', gap: 10, marginTop: 8, width: '100%' },
+  qrBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 12 },
+  qrBtnOutline: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.brand },
+  qrBtnText: { fontSize: 13, fontWeight: '700', color: colors.white },
 });
 
 const sh = StyleSheet.create({

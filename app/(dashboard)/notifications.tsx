@@ -4,9 +4,11 @@ import {
   RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import {
   Bell, CheckCheck, TrendingUp, MessageSquare, ShoppingBag,
   Zap, Users, Star, Settings, AlertCircle, ChevronRight,
+  MapPin, CheckCircle, XCircle, Clock, X,
 } from '../../src/icons';
 import { notificationsApi, AppNotification } from '../../src/lib/api';
 import { SkeletonRow } from '../../src/components/Skeleton';
@@ -24,9 +26,16 @@ const TYPE_CONFIG: Record<string, { icon: React.ReactNode; bg: string; accent: s
   marketplace_action: { icon: <ShoppingBag size={24} color={colors.purpleText} />, bg: colors.purpleBg, accent: colors.purpleText, label: 'Marketplace' },
   commission_update:  { icon: <Star size={24} color={colors.greenText} />,         bg: colors.greenBg, accent: colors.greenText,   label: 'Commission' },
   new_listing:        { icon: <ShoppingBag size={24} color={colors.pinkText} />,   bg: colors.pinkBg,  accent: colors.pinkText,    label: 'New Listing' },
-  lead_match:         { icon: <Zap size={26} color={colors.brand} />,              bg: '#FDEBDA', accent: '#7A3E0C',          label: 'Lead Match' },
+  lead_match:         { icon: <Zap size={26} color={colors.brand} />,              bg: '#E7F0EA', accent: '#173D2E',          label: 'Lead Match' },
   system:             { icon: <Settings size={24} color={colors.slateText} />,     bg: colors.slateBg,  accent: colors.slateText,  label: 'System' },
-};
+  // Plot booking. An older build without these keys fell back to `system`.
+  plot_booking_request:   { icon: <MapPin size={24} color={colors.amberText} />,      bg: colors.amberBg,  accent: colors.amberText,  label: 'Plot Request' },
+  plot_booking_approved:  { icon: <CheckCircle size={24} color={colors.greenText} />, bg: colors.greenBg,  accent: colors.greenText,  label: 'Plot Approved' },
+  plot_booking_rejected:  { icon: <XCircle size={24} color={colors.redText} />,       bg: colors.redBg,    accent: colors.redText,    label: 'Plot Rejected' },
+  plot_booking_cancelled: { icon: <X size={24} color={colors.slateText} />,           bg: colors.slateBg,  accent: colors.slateText,  label: 'Request Cancelled' },
+  plot_booking_expired:   { icon: <Clock size={24} color={colors.slateText} />,       bg: colors.slateBg,  accent: colors.slateText,  label: 'Request Expired' },
+  plot_booking_reminder:  { icon: <Clock size={24} color={colors.amberText} />,       bg: colors.amberBg,  accent: colors.amberText,  label: 'Plot Reminder' },
+  plot_booking_released:  { icon: <MapPin size={24} color={colors.blueText} />,       bg: colors.blueBg,   accent: colors.blueText,   label: 'Plot Released' },};
 
 function getTypeConfig(type: string) {
   return TYPE_CONFIG[type] || TYPE_CONFIG.system;
@@ -66,6 +75,7 @@ function groupByDate(items: AppNotification[]): { label: string; items: AppNotif
 
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -83,14 +93,33 @@ export default function NotificationsScreen() {
 
   useEffect(() => { load(); }, [load]);
 
-  const handlePress = async (n: AppNotification) => {
-    if (n.read) return;
-    setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
-    setUnread(u => Math.max(0, u - 1));
-    notificationsApi.markRead(n.id).catch(() => {
-      setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: false } : x));
-      setUnread(u => u + 1);
+  // Plot-booking notifications open the plot map on that plot (owner side with a
+  // bookingId lands on the request list). Previous behaviour: this handler only
+  // marked the item read and returned, and returned early for an already-read
+  // item, so no notification ever navigated anywhere.
+  const openPlot = (n: AppNotification) => {
+    if (!n.type.startsWith('plot_booking_') || !n.data?.projectId) return;
+    router.push({
+      pathname: '/(dashboard)/plot-map',
+      params: {
+        projectId: n.data.projectId,
+        slug: n.data.slug ?? '',
+        plotId: n.data.plotId ?? '',
+        bookingId: n.data.bookingId ?? '',
+      },
     });
+  };
+
+  const handlePress = async (n: AppNotification) => {
+    if (!n.read) {
+      setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x));
+      setUnread(u => Math.max(0, u - 1));
+      notificationsApi.markRead(n.id).catch(() => {
+        setItems(prev => prev.map(x => x.id === n.id ? { ...x, read: false } : x));
+        setUnread(u => u + 1);
+      });
+    }
+    openPlot(n);
   };
 
   const handleMarkAll = async () => {
@@ -119,7 +148,7 @@ export default function NotificationsScreen() {
         <Pressable onPress={handleMarkAll} disabled={unread === 0 || markingAll}
           style={[s.markAllBtn, unread === 0 && { opacity: 0.5 }]}>
           <CheckCheck size={18} color={unread === 0 ? colors.muted : colors.brand} />
-          <Text style={[s.markAllText, { color: unread === 0 ? colors.muted : '#7A3E0C' }]}>Mark all</Text>
+          <Text style={[s.markAllText, { color: unread === 0 ? colors.muted : '#173D2E' }]}>Mark all</Text>
         </Pressable>
       </PhotoHeader>
 
@@ -163,8 +192,8 @@ export default function NotificationsScreen() {
                       {/* Content */}
                       <View style={{ flex: 1 }}>
                         <View style={s.cardTop}>
-                          <View style={[s.typePill, { backgroundColor: '#FDEBDA' }]}>
-                            <Text style={[s.typeText, { color: '#7A3E0C' }]}>{cfg.label}</Text>
+                          <View style={[s.typePill, { backgroundColor: '#E7F0EA' }]}>
+                            <Text style={[s.typeText, { color: '#173D2E' }]}>{cfg.label}</Text>
                           </View>
                           <View style={s.timeWrap}>
                             <Text style={s.timeText}>{timeAgo(n.createdAt)}</Text>
@@ -193,13 +222,13 @@ export default function NotificationsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF9F2' },
+  root: { flex: 1, backgroundColor: '#EAF8EE' },
   title: { fontSize: 25, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 13.5, color: '#64718C', marginTop: 1 },
   markAllBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 11,
-    borderRadius: 22, borderWidth: 1, borderColor: '#F0DFC8', backgroundColor: '#FFFDF9',
-    shadowColor: '#B9803F', shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    borderRadius: 22, borderWidth: 1, borderColor: '#F0DFC8', backgroundColor: '#FFFFFF',
+    shadowColor: '#2B4A3C', shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   markAllText: { fontSize: 15, fontWeight: '800' },
 
@@ -211,11 +240,11 @@ const s = StyleSheet.create({
 
   // Card. Unread no longer tints the card; a warm dot in the time row marks it.
   card: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 14, backgroundColor: '#FFFDF9', borderRadius: 20,
+    flexDirection: 'row', alignItems: 'flex-start', gap: 14, backgroundColor: '#FFFFFF', borderRadius: 20,
     borderWidth: 1, borderColor: '#F3E8D8', paddingVertical: 16, paddingLeft: 16, paddingRight: 40,
-    shadowColor: '#B9803F', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
-  cardUnread: { backgroundColor: '#FFFDF9', borderColor: '#F3E8D8' },
+  cardUnread: { backgroundColor: '#FFFFFF', borderColor: '#F3E8D8' },
   iconBox: { width: 62, height: 62, borderRadius: 18, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   typePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 },
