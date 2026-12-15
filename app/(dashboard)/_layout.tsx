@@ -83,7 +83,7 @@ function DashboardShell() {
           // blank for a frame while the back slide starts.
         }}
       >
-        <Stack.Screen name="crm" />
+        <Stack.Screen name="crm" options={{ gestureEnabled: false }} />
         <Stack.Screen name="crm-leads" />
         <Stack.Screen name="projects" />
         <Stack.Screen name="add-project" />
