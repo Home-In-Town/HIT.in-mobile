@@ -1360,6 +1360,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    */
   const handleThreadBack = () => {
     const ai = aiRoomRef.current;
+    if (showGroupInfo) {
+      // Back press inside the Group Info modal should close the modal,
+      // not the room. Without this, Android back skipped the modal and
+      // called closeRoom() while the info sheet was still visible.
+      setShowGroupInfo(false);
+      setShowGroupMenu(false);
+      return;
+    }
     if (ai && activeRoom && activeRoom.id !== ai.id) {
       openRoom(ai);
       return;
