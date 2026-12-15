@@ -7,10 +7,10 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, Pressable, StyleSheet, BackHandler, Modal, TextInput, Animated, Easing, Keyboard,
+  View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import {
   Menu, Plus, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
   Building2, Target, UserPlus, GraduationCap, Upload,
@@ -58,7 +58,7 @@ function BottomNavItem({ active, icon, label, badge, onPress }: {
   const color = active ? HG.green : '#5E6661';
   return (
     <Pressable
-      style={({ pressed }) => [s.navItem, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+      style={({ pressed }) => [s.navItem, active && s.navItemActive, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
       hitSlop={4}
       onPress={onPress}
       accessibilityRole="tab"
@@ -134,11 +134,7 @@ export default function HomeDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapProject, mapNonce]);
 
-  // Agents can also list/upload projects (backend ProjectController.create allows
-  // builder/agent/admin/captain), so include 'agent' here to match permissions.
-  // Decided by can() (src/lib/permissions.ts), not an inline role list: the
-  // incoming snapshot hard-coded the four roles, which would drift from the
-  // permission table the rest of the app (and the server) follow.
+  // Decided by can() (src/lib/permissions.ts), not an inline role list.
   const canUpload = can(user, 'lead.upload');
 
   // Two requests, both for the chrome this screen owns: the welcome card's
@@ -171,6 +167,16 @@ export default function HomeDashboard() {
 
   useEffect(() => { load(); }, [load]);
 
+  // BUG-16: leaving this screen (sidebar → Projects etc.) and coming back kept
+  // the Lead Match hub's stale search/scroll state; the reset only fired on the
+  // tab's own tap. Re-focus now re-arms the same reset the tab tap uses.
+  // The hub's reset effect (lead-matching.tsx:423) skips signal 0, and the first
+  // focus bumps it to 1 returning the hub to its landing view — which is already
+  // the mount state, so no visible change on first open.
+  useFocusEffect(useCallback(() => {
+    setLeadMatchReset((k) => k + 1);
+  }, []));
+
   const crmHot = analytics?.hot ?? 0;
 
   // Map View and Ask AI are sub-screens of Home: the bottom nav keeps Home
@@ -199,15 +205,37 @@ export default function HomeDashboard() {
   };
 
   // Android back on any tab other than Lead Match returns to Lead Match (the
-  // landing tab) instead of leaving the app.
-  useEffect(() => {
-    if (tab === 'leadmatch') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setTab('leadmatch');
-      return true;
-    });
-    return () => sub.remove();
-  }, [tab]);
+  // landing tab) instead of leaving the app. On Lead Match itself, the
+  // handler used to be missing, so back exited the app with no warning;
+  // now it asks first. (User-facing text is Hinglish by design.)
+  //
+  // Previously this was a plain useEffect, which kept the BackHandler registered
+  // even when a sidebar screen (Projects, Notifications, My Card, etc.) was on
+  // top of the stack. Those screens are separate expo-router Stack screens; the
+  // crm screen stays MOUNTED but is not focused, so it must NOT intercept back —
+  // expo-router's stack should handle it and pop back to crm. Gating with
+  // useFocusEffect means the handler is only active when this screen is focused.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (tab === 'leadmatch') {
+          Alert.alert(
+            'App Band Karo?',
+            'Kya aap app band karna chahte hain?',
+            [
+              { text: 'Nahi', style: 'cancel' },
+              { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
+            ],
+            { cancelable: true }
+          );
+          return true; // prevent the default (immediate) exit
+        }
+        setTab('leadmatch');
+        return true;
+      });
+      return () => sub.remove();
+    }, [tab])
+  );
   const goUpload = () => router.push('/(dashboard)/add-project' as any);
   // My Post / Matching triggers + match count published by the Lead Match hub,
   // shown as boxless header icons next to HomeInTown.
@@ -218,7 +246,11 @@ export default function HomeDashboard() {
   // With an intent (Buy / Sell / Rent buttons, card Chat) the chat opens at once;
   // without one the Buy / Sell / Rent popup is shown.
   const startAiRef = useRef(startAi);
-  startAiRef.current = startAi;
+  // BUG-32: previously `startAiRef.current = startAi` was written directly in the
+  // render body, which is a mutation during render — a React rule violation that
+  // can cause tearing when Concurrent Mode / React 18 replays render phases.
+  // Moved into a useEffect so the ref is updated after the render commits.
+  useEffect(() => { startAiRef.current = startAi; }, [startAi]);
   const openAskAI = useCallback((intent?: 'buy' | 'sell' | 'rent') => {
     if (intent) startAiRef.current(intent);
     else setShowIntentPicker(true);
@@ -228,16 +260,17 @@ export default function HomeDashboard() {
   // the floating nav).
   const [groupRoomOpen, setGroupRoomOpen] = useState(false);
   // Floating header: measured height -> space the content leaves above it.
-  const [headerH, setHeaderH] = useState(58);
+  // BUG-10: the initial value used to be a hardcoded 58, so the first render's
+  // floatTop was wrong (too tall or too short) until onLayout fired. It starts
+  // at 0 now and the tab content below stays opacity 0 until the real height
+  // lands (see the wrapper on the Animated.View), so the user never sees the
+  // mis-measured frame.
+  const [headerH, setHeaderH] = useState(0);
   const floatTop = insets.top + 6 + headerH + 8;
   // Lead Match / My Group / CRM scroll behind the header (their lists add
   // floatTop as top padding); other tabs simply start below it.
   const usesFloatTop = tab === 'leadmatch' || tab === 'mygroup' || tab === 'crm';
-  // The footer is a normal full-width bar now (not floating), so the content
-  // area already ends above it and needs no extra bottom padding.
-  const contentPad = 0;
-  // Lead Match: the footer is a floating translucent pill (like the header) and
-  // hides while the keyboard is up so it never covers the chat box.
+  // Lead Match: its chat box is the bottom element; it keeps the safe area clear.
   const floatingFooter = tab === 'leadmatch';
   const [kbVisible, setKbVisible] = useState(false);
   useEffect(() => {
@@ -245,7 +278,17 @@ export default function HomeDashboard() {
     const b = Keyboard.addListener('keyboardDidHide', () => setKbVisible(false));
     return () => { a.remove(); b.remove(); };
   }, []);
-  const floatBottom = floatingFooter && !kbVisible ? 56 + Math.max(insets.bottom, 6) + 4 + 8 : 0;
+  // Nothing sits below the content any more (the nav bar moved to the top), so
+  // non-chat tabs only keep the safe area clear. 0 while the keyboard is up.
+  // BUG-27: groupRoomOpen was not included here, so an open group room's composer
+  // sat flush against the bottom edge with no safe-area inset — the same gap the
+  // Lead Match chat box gets. Added groupRoomOpen to both expressions so the
+  // composer clears the home indicator on devices that have one.
+  const contentPad = tab === 'leadmatch' || kbVisible || groupRoomOpen ? 0 : Math.max(insets.bottom, 0);
+  // Was the floating bottom pill's height (56 + gaps), so the chat box sat above it.
+  // The pill is gone; the chat box with the Buy/Sell/Rent bar above it only needs the safe area.
+  const floatBottom = (floatingFooter || groupRoomOpen) && !kbVisible ? Math.max(insets.bottom, 0) : 0;
+
 
   return (
     <View style={s.root}>
@@ -361,6 +404,38 @@ export default function HomeDashboard() {
       </View>
       )}
 
+      {/* ── Main tabs (Lead Match · My Group · CRM · Project) ──
+          Moved from the bottom bar to the top, inside the floating header, so the
+          measured header height (and floatTop) already includes them and no feed
+          slides under them. Previously they sat below the message input. ── */}
+      <View style={s.topTabs} accessibilityRole="tablist">
+          <BottomNavItem
+            active={tab === 'leadmatch'}
+            onPress={() => { setTab('leadmatch'); setLeadMatchReset((k) => k + 1); }}
+            icon={(c) => <Zap size={23} color={c} strokeWidth={tab === 'leadmatch' ? 2.5 : 1.9} />}
+            label="Lead Match"
+          />
+          <BottomNavItem
+            active={tab === 'mygroup'}
+            onPress={() => setTab('mygroup')}
+            icon={(c) => <Users size={23} color={c} strokeWidth={tab === 'mygroup' ? 2.5 : 1.9} />}
+            label="My Group"
+          />
+          <BottomNavItem
+            active={tab === 'crm'}
+            onPress={() => setTab('crm')}
+            icon={(c) => <BarChart3 size={23} color={c} strokeWidth={tab === 'crm' ? 2.5 : 1.9} />}
+            label="CRM"
+            badge={crmHot > 0}
+          />
+          <BottomNavItem
+            active={tab === 'marketplace'}
+            onPress={() => { setFocusProjectId(null); setTab('marketplace'); }}
+            icon={(c) => <MapIcon size={23} color={c} strokeWidth={tab === 'marketplace' ? 2.5 : 1.9} />}
+            label="Project"
+          />
+      </View>
+
       {/* Lead Match search field (opened by the header search icon). */}
       {tab === 'leadmatch' && lmSearchOpen && (
         <View style={s.lmSearchRow}>
@@ -393,20 +468,24 @@ export default function HomeDashboard() {
           floating pill. List tabs scroll behind it instead (see FLOAT_NAV_SPACE). */}
       <FloatTopContext.Provider value={usesFloatTop ? floatTop : 0}>
       <FloatBottomContext.Provider value={floatBottom}>
+      {/* BUG-10: invisible during the first layout pass (headerH 0), visible
+          the moment the header's real height is measured — the wrong-floatTop
+          first frame is never painted. */}
+      <View style={{ flex: 1, opacity: headerH === 0 ? 0 : 1 }}>
       <Animated.View style={{ flex: 1, opacity: tabFade, transform: [{ translateX: tabX }], paddingTop: usesFloatTop ? 0 : floatTop, paddingBottom: contentPad }}>
-      {/* ── CRM tab ── */}
-      {tab === 'crm' && (
-        <View style={{ flex: 1 }}>
-          <CrmLeadsScreen embedded searchVisible={crmSearch} addLeadSignal={crmAddSignal} learnSignal={crmLearnSignal} onModeChange={setCrmMode} />
-        </View>
-      )}
+      {/* ── CRM tab ──
+          BUG-06: every tab used to be conditionally rendered (`{tab === 'x' &&
+          ...}`), so a switch unmounted and remounted the screen and it refetched
+          everything. All data-bearing tabs stay mounted now and are hidden with
+          display: 'none' instead. */}
+      <View style={{ flex: 1, display: tab === 'crm' ? 'flex' : 'none' }}>
+        <CrmLeadsScreen embedded searchVisible={crmSearch} addLeadSignal={crmAddSignal} learnSignal={crmLearnSignal} onModeChange={setCrmMode} />
+      </View>
 
       {/* ── Project tab: full Google-map property view ── */}
-      {tab === 'marketplace' && (
-        <View style={{ flex: 1 }}>
-          <PropertyMap isAdmin={user?.role === 'admin'} focusProjectId={focusProjectId} />
-        </View>
-      )}
+      <View style={{ flex: 1, display: tab === 'marketplace' ? 'flex' : 'none' }}>
+        <PropertyMap isAdmin={user?.role === 'admin'} focusProjectId={focusProjectId} active={tab === 'marketplace'} />
+      </View>
 
       {/* ── Lead Match tab: the AI Lead Matching assistant chat, no sub-row. ── */}
       {/* Ask AI opens the existing HIT AI Assistant chat directly (its own
@@ -436,40 +515,37 @@ export default function HomeDashboard() {
           AI Lead Matching room (buyer requirements via Buy/Sell/Rent starters,
           auto property matching, match results) with My Post / Matching. Same
           component and backend APIs as before; nothing duplicated. ── */}
-      {tab === 'leadmatch' && (
-        <View style={{ flex: 1 }}>
-          <LeadMatchingHub
-            key="hub-leadmatch"
-            embedded
-            view="leadmatch"
-            onChatActiveChange={setChatActive}
-            resetSignal={leadMatchReset}
-            feedQuery={lmQuery}
-            onHostActions={handleLmActions}
-            onMatchCount={handleLmMatchCount}
-            onAskAI={openAskAI}
-            onViewPropertyMap={viewPropertyOnMap}
-          />
-        </View>
-      )}
+      <View style={{ flex: 1, display: tab === 'leadmatch' ? 'flex' : 'none' }}>
+        <LeadMatchingHub
+          key="hub-leadmatch"
+          embedded
+          view="leadmatch"
+          onChatActiveChange={setChatActive}
+          resetSignal={leadMatchReset}
+          feedQuery={lmQuery}
+          onHostActions={handleLmActions}
+          onMatchCount={handleLmMatchCount}
+          onAskAI={openAskAI}
+          onViewPropertyMap={viewPropertyOnMap}
+        />
+      </View>
 
       {/* ── My Group tab: the same hub opened on its Groups pane, with the
           Chats / My Post / Matching action pills in the sub-row. ── */}
-      {tab === 'mygroup' && (
-        <View style={{ flex: 1 }}>
-          <LeadMatchingHub
-            key="hub-mygroup"
-            embedded
-            view="mygroup"
-            groupSearchOpen={groupSearchOpen}
-            onGroupRoomOpenChange={setGroupRoomOpen}
-            onChatActiveChange={setChatActive}
-            onViewPropertyMap={viewPropertyOnMap}
-          />
-        </View>
-      )}
+      <View style={{ flex: 1, display: tab === 'mygroup' ? 'flex' : 'none' }}>
+        <LeadMatchingHub
+          key="hub-mygroup"
+          embedded
+          view="mygroup"
+          groupSearchOpen={groupSearchOpen}
+          onGroupRoomOpenChange={setGroupRoomOpen}
+          onChatActiveChange={setChatActive}
+          onViewPropertyMap={viewPropertyOnMap}
+        />
+      </View>
 
       </Animated.View>
+      </View>
       </FloatBottomContext.Provider>
       </FloatTopContext.Provider>
 
@@ -499,43 +575,6 @@ export default function HomeDashboard() {
           </Pressable>
         </Pressable>
       </Modal>
-
-      {/* ── Bottom navigation: full-width white bar, icon + label per tab, a
-          round "+" in the middle (same layout as the YouTube footer reference). */}
-      {!(floatingFooter && kbVisible) && (
-      <View
-        pointerEvents={floatingFooter ? 'box-none' : 'auto'}
-        style={floatingFooter ? [s.floatFootWrap, { bottom: Math.max(insets.bottom, 6) + 4 }] : [s.floatNavWrap, { paddingBottom: Math.max(insets.bottom, 4) }]}
-      >
-        <View style={[s.bottomNav, floatingFooter && s.bottomNavPill]} accessibilityRole="tablist">
-          <BottomNavItem
-            active={tab === 'leadmatch'}
-            onPress={() => { setTab('leadmatch'); setLeadMatchReset((k) => k + 1); }}
-            icon={(c) => <Zap size={23} color={c} strokeWidth={tab === 'leadmatch' ? 2.5 : 1.9} />}
-            label="Lead Match"
-          />
-          <BottomNavItem
-            active={tab === 'mygroup'}
-            onPress={() => setTab('mygroup')}
-            icon={(c) => <Users size={23} color={c} strokeWidth={tab === 'mygroup' ? 2.5 : 1.9} />}
-            label="My Group"
-          />
-          <BottomNavItem
-            active={tab === 'crm'}
-            onPress={() => setTab('crm')}
-            icon={(c) => <BarChart3 size={23} color={c} strokeWidth={tab === 'crm' ? 2.5 : 1.9} />}
-            label="CRM"
-            badge={crmHot > 0}
-          />
-          <BottomNavItem
-            active={tab === 'marketplace'}
-            onPress={() => { setFocusProjectId(null); setTab('marketplace'); }}
-            icon={(c) => <MapIcon size={23} color={c} strokeWidth={tab === 'marketplace' ? 2.5 : 1.9} />}
-            label="Project"
-          />
-        </View>
-      </View>
-      )}
 
     </View>
   );
@@ -682,7 +721,10 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', height: 56,
     backgroundColor: 'transparent', borderWidth: 0,
   },
-  navItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1 },
+  navItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 999 },
+  navItemActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
+  // Top tab row: same frosted pill as the header, directly under it.
+  topTabs: { flexDirection: 'row', alignItems: 'center', height: 50, marginTop: 6, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)', overflow: 'hidden' },
   navIconWrap: { position: 'relative', width: 46, height: 28, alignItems: 'center', justifyContent: 'center' },
   // Round "+" in the middle, like the reference footer.
   navPlusCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F3F2', borderWidth: 1, borderColor: '#D9DEDB' },

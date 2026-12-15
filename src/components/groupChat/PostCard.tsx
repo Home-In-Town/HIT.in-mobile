@@ -11,7 +11,12 @@ import PhotoCard from '../PhotoCard';
 // - Posted: shows a "LISTED" badge; "Post to Group" is faded/disabled during the
 //   8h cooldown (shows remaining time), then re-enables.
 function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView }: {
-  item: { title?: string; subtitle?: string; price?: string; tags?: string[]; image?: string; fields?: Array<{ label: string; value: string }> };
+  item: {
+    title?: string; subtitle?: string; price?: string; tags?: string[]; image?: string; fields?: Array<{ label: string; value: string }>;
+    // Present on cards built from a real project (projectToDisplay); drives the plot layout preview.
+    projectId?: string; slug?: string; propertyType?: string; projectType?: string;
+    owner?: { id?: string } | null; coCaptains?: string[]; assignedAgent?: { id?: string } | null;
+  };
   posted: boolean;
   cooldownLeftMs: number;
   posting: boolean;
@@ -49,6 +54,11 @@ function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView }: {
           title={item.title || 'Property'}
           location={item.subtitle || undefined}
           imageHeight={170}
+          plotImage={item.slug ? {
+            slug: item.slug, projectId: item.projectId, name: item.title,
+            propertyType: item.propertyType, projectType: item.projectType,
+            owner: item.owner, coCaptains: item.coCaptains, assignedAgent: item.assignedAgent,
+          } : undefined}
           onPress={onView}
           accessibilityLabel={`View ${item.title || 'property'} details`}
         />

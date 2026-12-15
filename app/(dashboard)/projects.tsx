@@ -65,18 +65,18 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, 
   // Role gate — the record of WHY, corrected. An earlier comment here claimed the
   // assignment rows were invisible because of role CASING ('Admin' vs 'admin'),
   // and commit c1f266c added .toLowerCase() on that theory. That was a no-op:
-  // HIT_Backend/models/User.js:15 declares the role enum
-  // ['admin','builder','agent','unassigned','user','employee','captain'] — already
-  // all lowercase — which is precisely why it fixed nothing. The normalisation is
-  // kept only as cheap defence against stray whitespace/casing from storage.
+  // HIT_Backend/models/User.js declares the role enum
+  // ['admin','builder','agent','user'] — already all lowercase — which is
+  // precisely why it fixed nothing. The normalisation is kept only as cheap
+  // defence against stray whitespace/casing from storage.
   // What the gate really does: a `builder` (the role that can create projects) sees
   // NEITHER row, and that is correct — GET /projects/captains is restrictTo('admin')
-  // and GET /projects/my-agents is restrictTo('captain'), so a builder has nothing
-  // to pick from. This gate is PRESENTATION ONLY; restrictTo in
+  // and GET /projects/my-agents is restrictTo('builder'), so only the matching
+  // role has candidates to pick from. This gate is PRESENTATION ONLY; restrictTo in
   // HIT_Backend/middleware/auth.js is the actual boundary.
   // Now decided by can() (src/lib/permissions.ts); previously three inline role
   // comparisons here. Same rows, same roles: assign captain / co-captain = admin,
-  // assign agent = captain.
+  // assign agent = builder.
   const isAdmin = can(user, 'project.assignCaptain');
   const isCaptain = can(user, 'project.assignAgent');
   // Owner side = admin, project owner or co-captain. The assigned agent is NOT owner
@@ -106,11 +106,10 @@ function ProjectMenuBody({ project, user, onClose, onEdit, onLayout, onPlotMap, 
   // An admin's getAll returns EVERY project, and admin is the only role this row is
   // shown to, so reading `owner.name` unconditionally — which is what this line did
   // first — printed `Captain: <builder name> · Change` on projects that have never
-  // had a captain, asserting an assignment the database does not contain. `role` is
-  // already on the populated owner (ProjectRepository.js:17 populates
-  // 'name role companyName phone') so the gate costs no extra request. `assignedAgent`
-  // needs no equivalent: nothing but assign-agent ever writes it.
-  const captainName = project.owner?.role === 'captain' ? project.owner.name : undefined;
+  // The owner's role is set by the backend. After DB migration captain→builder,
+  // so project owners will have role 'builder'. We show the assigned-builder name
+  // in the "Assign Captain" row label.
+  const captainName = (project.owner?.role === 'builder' || project.owner?.role === 'captain') ? project.owner.name : undefined;
   const agentName = project.assignedAgent?.name;
   // Co-captain count comes from `coCaptains` (ids), NOT coCaptainDetails: the ids
   // are present on every response shape, while the populated details are only
@@ -527,30 +526,39 @@ export default function ProjectsScreen() {
 
   const canCreate = can(user, 'project.create');
 
+  // BUG-24: extracted so load() can call it directly after setProjects(data),
+  // avoiding the extra render round-trip the old [projects] effect introduced.
+  // projectsApiExtended.matchCounts already has its own in-flight+cache layer
+  // in api.ts (lines 1766-2012) — no second wrapper is needed here.
+  const fetchMatchCounts = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    projectsApiExtended.matchCounts(ids)
+      .then((counts) => setMatchCounts((prev) => ({ ...prev, ...counts })))
+      .catch(() => {});
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const data = await projectsApiExtended.getAll();
       setProjects(data);
+      // BUG-24: fetch match counts in the same tick as the project list lands,
+      // so card badges appear with the first render instead of after a second one.
+      // Previously a standalone useEffect on [projects] caused a second render
+      // before counts were available.
+      fetchMatchCounts(data.map(p => p.id).filter(Boolean));
     } catch (e: any) {
+      // BUG-11: toast was captured at definition time (deps []); on the first
+      // render toast is a no-op stub until the context resolves, so errors
+      // during the initial load were silently swallowed. Adding toast to deps
+      // ensures the live toast reference is used.
       toast.show(e?.message || 'Failed to load projects', 'error');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [toast, fetchMatchCounts]);
 
   useEffect(() => { load(); }, [load]);
-
-  // Live buyer-match counts for the card badge (same source as marketplace).
-  useEffect(() => {
-    const ids = projects.map(p => p.id).filter(Boolean);
-    if (ids.length === 0) return;
-    let cancelled = false;
-    projectsApiExtended.matchCounts(ids)
-      .then(counts => { if (!cancelled) setMatchCounts(prev => ({ ...prev, ...counts })); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [projects]);
 
   // Delete confirmation — previously the delete was immediate with no safeguard,
   // which is dangerous for a destructive action that also deactivates the project's
@@ -712,13 +720,12 @@ export default function ProjectsScreen() {
       // that junk used to be written straight into `projects` state.
       setProjects(prev => prev.map(p => (p.id === updated.id ? {
         ...updated,
-        // role is the known role of each endpoint's candidates: /projects/captains
-        // lists captains, and getMyAgents selects role 'employee' users.
+        // role reflects post-migration values: builder owns projects, agent is assignable.
         owner: mode === 'captain'
-          ? { id: u.id, name: u.name, role: 'captain', companyName: u.companyName }
+          ? { id: u.id, name: u.name, role: 'builder', companyName: u.companyName }
           : p.owner,
         assignedAgent: mode === 'agent'
-          ? { id: u.id, name: u.name, role: 'employee' }
+          ? { id: u.id, name: u.name, role: 'agent' }
           : p.assignedAgent,
       } : p)));
       toast.show(mode === 'captain' ? 'Captain assigned' : 'Agent assigned', 'success');
@@ -756,8 +763,8 @@ export default function ProjectsScreen() {
             coCaptains: ids.includes(u.id) ? ids : [...ids, u.id],
             coCaptainDetails: details.some(d => d.id === u.id)
               ? details
-              // role is known, not guessed: /projects/captains only lists captains.
-              : [...details, { id: u.id, name: u.name, role: 'captain', companyName: u.companyName }],
+              // role reflects post-migration: /projects/captains returns builders.
+              : [...details, { id: u.id, name: u.name, role: 'builder', companyName: u.companyName }],
           };
         }
         return {

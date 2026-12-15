@@ -85,19 +85,32 @@ export default function LayoutEditorScreen() {
   draftRef.current = draft;
   const publishConflict = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // BUG-36: successive showToast() calls overwrote the current message, so only
+  // the last toast in a burst was ever visible. toastQueueRef holds pending
+  // messages; drainToast() shows the head and waits 4000 ms before the next one.
+  // Previously: `setToast(msg); clearTimeout(timer); timer = setTimeout(clear, 4000)`.
+  const toastQueueRef = useRef<string[]>([]);
   const lockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
 
   useEffect(() => () => {
     alive.current = false;
+    toastQueueRef.current = [];
     if (toastTimer.current) clearTimeout(toastTimer.current);
     if (lockTimer.current) clearTimeout(lockTimer.current);
   }, []);
 
   const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 4000);
+    // BUG-36: push to queue; only start draining if no toast is currently shown.
+    toastQueueRef.current.push(msg);
+    if (toastTimer.current) return; // already draining
+    const drain = () => {
+      const next = toastQueueRef.current.shift();
+      if (!next) { setToast(null); return; }
+      setToast(next);
+      toastTimer.current = setTimeout(() => { toastTimer.current = null; drain(); }, 4000);
+    };
+    drain();
   }, []);
 
   const lock = useCallback((ms: number) => {

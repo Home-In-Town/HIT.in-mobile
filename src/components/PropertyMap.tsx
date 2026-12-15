@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapPropertiesApi, MapProperty } from '../lib/mapProperties';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
+import PlotCardImage from './plotmap/PlotCardImage';
 import GroupChatEmbedded from './GroupChatEmbedded';
 import { PageBackdrop, PhotoHeader } from './AuthDecor';
 import MapLayersSheet, { MapTapMode } from './MapLayersSheet';
@@ -57,7 +58,7 @@ const CATEGORY_TABS = [
   { name: 'Rent', icon: '💰' },
 ];
 
-export default function PropertyMap({ isAdmin = false, focusProjectId = null }: { isAdmin?: boolean; focusProjectId?: string | null }) {
+export default function PropertyMap({ isAdmin = false, focusProjectId = null, active = false }: { isAdmin?: boolean; focusProjectId?: string | null; active?: boolean }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const myId = user?.id ? String(user.id) : '';
@@ -129,6 +130,12 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
     else if (tapMode === 'streetview') openStreetView(c);
   }, [tapMode, openStreetView]);
 
+  // BUG-03: fetchProperties' useCallback has an empty dep array, so reading the
+  // focusProjectId prop directly there would capture the mount-time value. A ref
+  // kept in sync lets the gate below see the CURRENT focus target.
+  const focusProjectIdRef = useRef(focusProjectId);
+  useEffect(() => { focusProjectIdRef.current = focusProjectId; }, [focusProjectId]);
+
   const fitMapToProperties = (data: MapProperty[]) => {
     if (data.length > 0 && mapRef.current) {
       const coords = data.map((p) => ({ latitude: p.lat, longitude: p.lng }));
@@ -148,7 +155,16 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
       const { properties: data, incompleteProperties: incomplete } = await mapPropertiesApi.getAll(force);
       setIncompleteProperties(incomplete);
       setProperties(data);
-      fitMapToProperties(data);
+      // BUG-03: when the host sent us here to focus a specific property
+      // (View Property), the fit-all below raced the focus effect (which waits
+      // 650ms past this one's 500ms timeout). The focus effect owns the map
+      // position exclusively — but only when the focus target actually exists
+      // in the map list. projects.tsx offers View Project on drafts too, while
+      // the map list holds only published, resolvable projects; if the target
+      // is absent the focus effect bails and the map would be stranded on
+      // DEFAULT_REGION, so fit-all in that case as well.
+      const focus = focusProjectIdRef.current;
+      if (!focus || !data.some((p) => p.id === focus)) fitMapToProperties(data);
     } catch (e: any) {
       setError(e?.message || 'Could not load properties');
       setProperties([]);
@@ -166,7 +182,26 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
     catch { /* the map still works from the default region */ }
   };
 
-  useEffect(() => { fetchProperties(); requestLocation(); }, [fetchProperties]);
+  // B1 (review follow-up, revised): the always-mount change means this
+  // component never remounts, so a mount-time fetch can't refresh the list
+  // either. Fetch on EVERY activation of the tab so projects created/published
+  // after the session's first map open still appear; mapPropertiesApi.getAll
+  // sits on the shared 60s fetchPublicProjectsRaw cache, so re-entry within a
+  // minute is served from cache and the "don't refetch on every tab switch"
+  // goal still holds at the cache layer. The location-permission prompt stays
+  // first-activation-only so the dialog doesn't reappear on every tab switch.
+  // (The earlier activatedRef latch ran fetchProperties exactly once per
+  // session — new projects never appeared and View Project on them silently
+  // did nothing; that was the review blocker.)
+  const permissionAskedRef = useRef(false);
+  useEffect(() => {
+    if (!active) return;
+    fetchProperties();
+    if (!permissionAskedRef.current) {
+      permissionAskedRef.current = true;
+      requestLocation();
+    }
+  }, [active, fetchProperties]);
 
   // Derived, not state. The previous version filtered into state and then read
   // that state back in the same tick, which is why searching animated the map to
@@ -197,7 +232,13 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
 
   // The selected index addresses the filtered list, so it points at a different
   // property once that list changes. Clear it rather than highlight a random card.
-  useEffect(() => { setSelectedIndex(-1); }, [activeCategory, searchQuery]);
+  // BUG-07: the carousel itself must also go back to the first card — without
+  // the scroll the map re-framed but the bottom strip stayed parked on a card
+  // that is no longer in the filtered set.
+  useEffect(() => {
+    setSelectedIndex(-1);
+    cardListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [activeCategory, searchQuery]);
 
   // Re-frame the map when the chip changes. Without this, picking Favourites
   // could leave every one of the user's pins off-screen and the filter would
@@ -216,7 +257,10 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
   const [trackMarkers, setTrackMarkers] = useState(true);
   useEffect(() => {
     setTrackMarkers(true);
-    const t = setTimeout(() => setTrackMarkers(false), 800);
+    // BUG-31: was 800 ms, which cut off re-rasterisation while the 500 ms
+    // delayed fitToCoordinates + its animation could still be moving. 1200 ms
+    // gives the fit + animation enough room to finish before tracking stops.
+    const t = setTimeout(() => setTrackMarkers(false), 1200);
     return () => clearTimeout(t);
   }, [filteredProperties, selectedIndex]);
 
@@ -229,14 +273,30 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
   // active category/search filter can still be centred; the marker/carousel
   // highlight only applies when the target is in the filtered set.
   const lastFocusedRef = useRef<string | null>(null);
+  // B1: at most one force refresh per focusProjectId, so a target that stays
+  // absent (draft / unresolvable coords) can't cause a fetch loop.
+  const focusFetchDoneRef = useRef<string | null>(null);
   useEffect(() => {
     // The host clears focusProjectId before setting it again; forget the last one
-    // then, so pressing View Property on the same property twice re-focuses.
-    if (!focusProjectId) { lastFocusedRef.current = null; return; }
-    if (properties.length === 0) return;
+    // then, so pressing View Project on the same property twice re-focuses.
+    if (!focusProjectId) { lastFocusedRef.current = null; focusFetchDoneRef.current = null; return; }
     if (lastFocusedRef.current === focusProjectId) return;
     const target = properties.find((p) => p.id === focusProjectId);
-    if (!target) return;
+    if (!target) {
+      // B1: the target may be a project published after the list was fetched
+      // (the 60s shared cache can serve a stale list). One forced refresh
+      // bypasses the cache; if the target appears, this effect re-runs on the
+      // new properties and focuses. If it's still absent it's a draft (or has
+      // no resolvable coords) and fetchProperties' fit-all already framed the
+      // map, matching the pre-B1 behaviour for absent targets. The old code
+      // just returned, so View Project on a newly published project did
+      // nothing for the whole session.
+      if (focusFetchDoneRef.current !== focusProjectId) {
+        focusFetchDoneRef.current = focusProjectId;
+        fetchProperties(true);
+      }
+      return;
+    }
     lastFocusedRef.current = focusProjectId;
     // Delay past fitMapToProperties' own 500ms setTimeout so this focus wins on
     // first open instead of being overwritten by the fit-all.
@@ -255,11 +315,16 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusProjectId, properties]);
 
+  // BUG-20: previously always animated to the FIRST result only, so a query
+  // matching many properties left the others off-screen. Now: exactly one hit →
+  // animate to it; multiple hits → fit the map to show them all.
   const handleSearch = () => {
-    const first = filteredProperties[0];
-    if (first && mapRef.current) {
-      mapRef.current.animateToRegion({ latitude: first.lat, longitude: first.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 }, 500);
+    if (filteredProperties.length === 1) {
+      const first = filteredProperties[0];
+      mapRef.current?.animateToRegion({ latitude: first.lat, longitude: first.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 }, 500);
+      return;
     }
+    if (filteredProperties.length > 0) fitMapToProperties(filteredProperties);
   };
 
   const handleMyLocation = async () => {
@@ -495,12 +560,19 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
             keyExtractor={(item) => `card-${item.id}`}
             // Cards are a fixed CARD_WIDTH with a 12 gap, so the layout is exact
             // and worth declaring: without getItemLayout, scrollToIndex silently
-            // no-ops for any index outside the rendered window (and
-            // onScrollToIndexFailed below swallows it). That never showed up
+            // no-ops for any index outside the rendered window (the
+            // onScrollToIndexFailed below now recovers via scrollToOffset). That
+            // never showed up
             // before because the pin tap also pushed the detail route, which
             // covered the map; now the scroll IS the whole pin-tap feature.
             getItemLayout={(_, index) => ({ length: CARD_WIDTH + 12, offset: (CARD_WIDTH + 12) * index, index })}
-            onScrollToIndexFailed={() => {}}
+            // BUG-14: this was an empty `() => {}`, so a scrollToIndex landing
+            // outside the rendered window silently no-oped. Recover by scrolling
+            // to the equivalent offset (cards are CARD_WIDTH + 12 apart), which
+            // also mounts the missed window.
+            onScrollToIndexFailed={({ index }) => {
+              cardListRef.current?.scrollToOffset({ offset: (CARD_WIDTH + 12) * index, animated: true });
+            }}
             onMomentumScrollEnd={(e) => {
               const index = Math.round(e.nativeEvent.contentOffset.x / (CARD_WIDTH + 12));
               if (index >= 0 && index < filteredProperties.length) {
@@ -529,13 +601,25 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null }: 
                     via.placeholder.com domain this used to point at no longer
                     resolves, so every image-less property fired a failing
                     request and still showed nothing. */}
-                {item.image ? (
-                  <Image source={{ uri: item.image }} style={styles.cardImage} />
-                ) : (
-                  <View style={[styles.cardImage, styles.imgFallback]}>
-                    <Building2 size={22} color={colors.muted} />
-                  </View>
-                )}
+                {/* Plot / land: layout preview, tap opens the Plot Map. The card body stays
+                    inert (see above); only this image is a target. Flats keep the photo. */}
+                <PlotCardImage
+                  slug={item.slug}
+                  projectId={item.id}
+                  name={item.property_name}
+                  propertyType={item.propertyType}
+                  projectType={item.projectType}
+                  owner={item.ownerId ? { id: item.ownerId } : null}
+                  boxStyle={styles.cardImage}
+                >
+                  {item.image ? (
+                    <Image source={{ uri: item.image }} style={StyleSheet.absoluteFill} />
+                  ) : (
+                    <View style={[StyleSheet.absoluteFill, styles.imgFallback]}>
+                      <Building2 size={22} color={colors.muted} />
+                    </View>
+                  )}
+                </PlotCardImage>
                 <View style={styles.cardInfo}>
                   <Text style={styles.cardName} numberOfLines={1}>{item.property_name}</Text>
                   <Text style={styles.cardLocation} numberOfLines={1}>📍 {item.property_location}</Text>

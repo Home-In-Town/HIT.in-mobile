@@ -20,6 +20,7 @@ import React from 'react';
 import { View, Text, Pressable, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { MapPin, Eye, MessageCircle, BedDouble, Ruler, Home as HomeIcon, BadgeCheck } from '../icons';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
+import PlotCardImage from './plotmap/PlotCardImage';
 import { colors } from '../theme';
 
 export const CARD_GREEN = '#1F4D3A';
@@ -44,7 +45,7 @@ export default function PhotoCard({
   image, seed, price, chips = [], title, location,
   onPress, onViewProperty, onChat,
   style, accessibilityLabel, footer,
-  status, pricePerSqft, listingLabel,
+  status, pricePerSqft, listingLabel, plotImage,
   // Accepted for compatibility with existing callers; not drawn on this card.
   actions, broker, tag: _tag, imageHeight: _imageHeight,
 }: {
@@ -58,6 +59,11 @@ export default function PhotoCard({
   status?: string;
   /** "For Sale" / "For Rent" badge on the photo */
   listingLabel?: string;
+  /**
+   * Set for a project-backed card. A plot / land project then shows its layout preview
+   * instead of the photo, and tapping the image opens the Plot Map (PlotCardImage).
+   */
+  plotImage?: Omit<React.ComponentProps<typeof PlotCardImage>, 'boxStyle' | 'children' | 'overlay'>;
   broker?: string;
   /** [BHK, area, type] — each optional */
   chips?: string[];
@@ -86,16 +92,25 @@ export default function PhotoCard({
       {!!actions && <View style={s.corner}>{actions}</View>}
       <View style={s.row}>
         {/* Photo: inset, rounded, stretches to the info column's height */}
-        <View style={s.photoBox}>
-          {image
+        {(() => {
+          const cover = image
             ? <Image source={{ uri: image }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-            : <PropertyCoverPlaceholder seed={seed || title} style={StyleSheet.absoluteFill} />}
-          {!!listingLabel && (
+            : <PropertyCoverPlaceholder seed={seed || title} style={StyleSheet.absoluteFill} />;
+          const badge = !!listingLabel && (
             <View style={s.badge}>
               <Text style={s.badgeTxt} numberOfLines={1}>{listingLabel}</Text>
             </View>
-          )}
-        </View>
+          );
+          // Plot / land cards swap the cover for the layout preview (see PlotCardImage);
+          // flats and callers that pass no `plotImage` keep the plain photo box.
+          return plotImage ? (
+            <PlotCardImage {...plotImage} name={plotImage.name ?? title} boxStyle={s.photoBox} overlay={badge || undefined}>
+              {cover}
+            </PlotCardImage>
+          ) : (
+            <View style={s.photoBox}>{cover}{badge}</View>
+          );
+        })()}
 
         {/* Info */}
         <View style={s.info}>

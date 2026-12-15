@@ -727,7 +727,7 @@ export default function LeadMatchingHub({
             readOnly={view === 'leadmatch'}
             showComposer={view === 'leadmatch'}
             feedQuery={view === 'leadmatch' ? feedQuery : ''}
-            feedHeader={leadMatchBanner}
+            composerTop={leadMatchBanner}
             onRoomOpenChange={setGroupOpen}
             topInset={0}
             autoOpenUniversal

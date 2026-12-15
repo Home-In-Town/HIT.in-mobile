@@ -38,5 +38,5 @@ export async function commitAuthenticatedUser<U extends { id: string }>(
  * then, so no screen can mount — and read per-user storage — mid-resolution.
  */
 export function isSessionReady(status: string, user: { id?: string } | null | undefined): boolean {
-  return !!user?.id && (status === 'authenticated' || status === 'unassigned');
+  return !!user?.id && status === 'authenticated';
 }

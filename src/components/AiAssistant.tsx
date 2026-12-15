@@ -294,7 +294,10 @@ export default function AiAssistant({
   const [redoStack, setRedoStack] = useState<Snap[]>([]);
 
   const snapshot = useCallback(() => {
-    setUndoStack(prev => [...prev, { messages, flowState }]);
+    // BUG-13: the stack used to grow without bound; a long conversation
+    // snapshots the whole transcript on every action, so memory ballooned.
+    // Cap at 20: keep the newest 19 and make this the 20th (oldest is dropped).
+    setUndoStack(prev => [...prev.slice(-19), { messages, flowState }]);
     setRedoStack([]); // any new action invalidates the redo history
   }, [messages, flowState]);
 
@@ -302,7 +305,7 @@ export default function AiAssistant({
     setUndoStack(prev => {
       if (prev.length === 0) { toast.show('Kuch undo karne ko nahi hai', 'info'); return prev; }
       const last = prev[prev.length - 1];
-      setRedoStack(r => [...r, { messages, flowState }]);
+      setRedoStack(r => [...r.slice(-19), { messages, flowState }]);
       setMessages(last.messages);
       setFlowState(last.flowState);
       return prev.slice(0, -1);
@@ -313,7 +316,7 @@ export default function AiAssistant({
     setRedoStack(prev => {
       if (prev.length === 0) { toast.show('Kuch redo karne ko nahi hai', 'info'); return prev; }
       const next = prev[prev.length - 1];
-      setUndoStack(u => [...u, { messages, flowState }]);
+      setUndoStack(u => [...u.slice(-19), { messages, flowState }]);
       setMessages(next.messages);
       setFlowState(next.flowState);
       return prev.slice(0, -1);
@@ -345,12 +348,22 @@ export default function AiAssistant({
     later(() => scrollRef.current?.scrollToEnd({ animated: true }), delay);
   }, [later]);
 
+  // BUG-05: two rapid open() calls (e.g. the mount effect firing before the
+  // previous call resolved) each started a fresh session and appended a second
+  // Step-1 question, so the transcript got duplicate "What do you want?" bubbles.
+  // Now the in-flight promise is shared: the second caller awaits the same run.
+  const openInFlightRef = useRef<Promise<void> | null>(null);
+
   // ── Open — ALWAYS start a fresh session ──
   // We never show the previous AI Q&A / answers. We only keep the LATEST match
   // result (if one exists) so the user still sees their last matched property,
   // then we reset the flow to Step 1 so every open begins a brand-new session.
   // The backend history/match data is preserved (nothing is deleted).
   const open = useCallback(async () => {
+    // BUG-05: return the in-flight promise so a concurrent caller waits on the
+    // same setup rather than racing into a second newLead step-1 call.
+    if (openInFlightRef.current) return openInFlightRef.current;
+    const p = (async () => {
     setLoading(true);
     // Bulk history load — reset the scroll marker to -1 so the length-driven
     // effect treats the restored transcript as a history pass and does not yank
@@ -415,6 +428,9 @@ export default function AiAssistant({
       // a history pass and does not auto-scroll.
       setLoading(false);
     }
+    })(); // end of p = (async () => { ... })()
+    openInFlightRef.current = p;
+    try { await p; } finally { openInFlightRef.current = null; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -629,7 +645,14 @@ export default function AiAssistant({
   // post anything to the group.
   const runMatching = useCallback(async () => {
     const sid = sessionIdRef.current;
-    if (!sid || sending) return;
+    // BUG-35: previously only `sending` guarded against double-tap. `sending`
+    // is async state — two rapid taps in the same tick both read the old `false`
+    // value, so two confirm() calls raced. confirmingRef (a ref, synchronously
+    // updated) now blocks the second tap immediately. The catch resets it so a
+    // backend rejection (e.g. "answer more questions first") is retryable;
+    // success leaves it true, like confirm(), until newLead/edit/reset clear it.
+    if (!sid || sending || confirmingRef.current) return;
+    confirmingRef.current = true;
     setSending(true);
     try {
       const res = await leadChatApi.confirm(sid);
@@ -650,7 +673,10 @@ export default function AiAssistant({
         toast.show(`${matches.length} matching ${matches.length === 1 ? 'property' : 'properties'} mili 🎯`, 'success');
       }
     } catch (e: any) {
-      // Backend rejects confirm when the conversation isn't complete yet.
+      // Backend rejected (e.g. incomplete flow). Reset the ref so the user can
+      // answer the remaining question and try again — without it they'd be
+      // permanently blocked from matching in this session.
+      confirmingRef.current = false;
       toast.show(e?.message || 'Pehle kuch aur sawaalon ke jawab dein, phir match karein.', 'info');
     } finally {
       setSending(false);
@@ -768,9 +794,19 @@ export default function AiAssistant({
   const [nowTick, setNowTick] = useState(Date.now());
   useEffect(() => {
     if (!disappearMs) return;
-    const id = setInterval(() => setNowTick(Date.now()), 30000);
-    return () => clearInterval(id);
-  }, [disappearMs]);
+    // BUG-25: a 30 s interval re-rendered the transcript on a fixed schedule
+    // regardless of when messages actually expire. For a 7-day window this fired
+    // 20 160 times before the first message vanished. Now one setTimeout wakes
+    // exactly at the next message's expiry timestamp, so renders only happen
+    // when something is actually about to disappear. The effect re-schedules on
+    // every message change — append-heavy but cheap (Math.min over a small array).
+    const next = Math.min(...messages.map((m) => {
+      const t = new Date(m.createdAt).getTime();
+      return isNaN(t) ? Infinity : t + disappearMs;
+    }));
+    const id = setTimeout(() => setNowTick(Date.now()), Math.max(1000, next - Date.now()));
+    return () => clearTimeout(id);
+  }, [disappearMs, messages]);
 
   // Add a picked photo / PDF to the transcript as the user's own message.
   const addAttachment = useCallback((a: { kind: 'image' | 'pdf'; uri: string; name: string }) => {
@@ -1958,6 +1994,10 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
         title={m.projectName || 'Project'}
         location={where || undefined}
         imageHeight={170}
+        plotImage={m.slug ? {
+          slug: m.slug, projectId: m.projectId, name: m.projectName,
+          propertyType: m.propertyType, projectType: m.projectType,
+        } : undefined}
         style={{ marginBottom: 12 }}
         onPress={() => onJoinGroup?.(m.projectId)}
         footer={
@@ -2040,10 +2080,40 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
   const hasMatches = matches.length > 0 || inventory.length > 0;
   const totalCount = matches.length + inventory.length;
 
+  // Backend PR #69 adds direction/matchCount/inventoryMatchCount to
+  // template.options so we can branch the heading and card label correctly.
+  // Falls back to computed lengths for older messages that pre-date the backend
+  // change.
+  const direction: string = msg.template?.options?.direction || '';
+  const matchCount: number = msg.template?.options?.matchCount ?? matches.length;
+  const inventoryMatchCount: number = msg.template?.options?.inventoryMatchCount ?? inventory.length;
+
   // Long match lists buried the conversation, so only the strongest few show
   // until the user asks for the rest.
   const [showAllMatches, setShowAllMatches] = useState(false);
   const shownMatches = showAllMatches ? matches : matches.slice(0, MATCH_PREVIEW_COUNT);
+
+  // Previous behaviour: headTitle was always `${totalCount} Matches Found`, which
+  // is wrong for a sell/rent post — the seller wants buyer leads, not other
+  // projects to buy. Now we branch on direction so the label describes what was
+  // actually found.
+  const headTitle = (() => {
+    if (!hasMatches) return 'Koi match nahi mila abhi — nayi leads aane par notify karenge';
+    if (direction === 'sell' || direction === 'rent') {
+      if (inventoryMatchCount > 0) return `Khareedne wale mile — ${inventoryMatchCount} buyer ${inventoryMatchCount === 1 ? 'lead' : 'leads'}`;
+      return 'Koi match nahi mila abhi — nayi leads aane par notify karenge';
+    }
+    // buy direction: project matches
+    return `${totalCount} ${totalCount === 1 ? 'Match' : 'Matches'} Found`;
+  })();
+
+  const headSub = (() => {
+    if (direction === 'sell' || direction === 'rent') {
+      return hasMatches ? 'Buyer leads from matching posts' : '';
+    }
+    return hasMatches ? 'Lead → Inventory auto-match' : (msg.content || '');
+  })();
+
   return (
     <View style={[mb.row, mb.rowThem]}>
       <View style={mb.avatar}><Text style={mb.avatarText}>H</Text></View>
@@ -2056,10 +2126,10 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={rs.headTitle} numberOfLines={1}>
-              {hasMatches ? `${totalCount} ${totalCount === 1 ? 'Match' : 'Matches'} Found` : 'No matches yet'}
+              {headTitle}
             </Text>
             <Text style={rs.headSub} numberOfLines={1}>
-              {hasMatches ? 'Lead → Inventory auto-match' : msg.content}
+              {headSub}
             </Text>
           </View>
           {hasMatches && (
@@ -2088,50 +2158,114 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
           </View>
         )}
 
-        {/* Properties posted by other users through the Sell flow. Labelled so it
-            is obvious these are member listings rather than builder projects. */}
+        {/* Sell direction: these are buyer leads (people wanting to buy), not
+            other properties for sale. Buy direction: member-posted sell listings.
+            The label and card body differ so the broker always knows which is which. */}
         {inventory.length > 0 && (
           <Text style={rs.sectionLabel}>
-            Also posted by members ({inventory.length})
+            {(direction === 'sell' || direction === 'rent')
+              ? `Khareedne wale — ${inventory.length} buyer ${inventory.length === 1 ? 'lead' : 'leads'}`
+              : `Also posted by members (${inventory.length})`}
           </Text>
         )}
-        {inventory.map((m) => (
-          <View key={m.leadId} style={[rs.cardCol, rs.cardColLead]}>
-            <View style={rs.cardTop}>
-              <View style={[rs.icon, { backgroundColor: '#F0FDF4' }]}>
-                <UsersIcon size={20} color={colors.greenText} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={rs.name} numberOfLines={1}>{m.projectName || 'Property'}</Text>
-                <Text style={rs.loc} numberOfLines={1}>
-                  📍 {[m.location, m.city].filter(Boolean).join(', ') || '—'}
-                </Text>
-                <Text style={rs.loc} numberOfLines={1}>
-                  {[
-                    m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
-                    // Previous behaviour: `m.area ? `${m.area} ${m.areaUnit || 'sqft'}``
-                    // printed "undefined sqft" whenever m.area was the *string*
-                    // "undefined" (a stringified-undefined snapshot) — the truthiness
-                    // guard passed on that non-empty string. cleanAreaText treats those
-                    // placeholder strings as empty, so the whole 📐 segment is dropped.
-                    (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
-                    m.builderName ? `👤 ${m.builderName}` : '',
-                  ].filter(Boolean).join('  ')}
-                </Text>
-              </View>
-              <ScoreRing score={m.score} />
-            </View>
+        {inventory.map((m) => {
+          // Sell/rent direction: these cards are buyer leads (people who want to buy).
+          // Show lead name big, requirement compact, contact below.
+          // Previously showed property type as title (wrong — that's what the SELLER has,
+          // not meaningful for identifying the buyer lead).
+          const isBuyerCard = direction === 'sell' || direction === 'rent';
+          const reqParts = [
+            m.projectName || '',
+            m.location ? `📍 ${[m.location, m.city].filter(Boolean).join(', ')}` : '',
+            m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
+            (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
+          ].filter(Boolean);
 
-            {/* Member listings live as leads, not projects, so details come from
-                the card itself rather than a project page. */}
-            <View style={rs.actionRow}>
-              <Pressable onPress={() => onViewInventoryMatch?.(m)} style={[rs.actionBtn, rs.actionBtnGhost]}>
-                <Eye size={13} color={colors.brand} />
-                <Text style={[rs.actionText, { color: colors.brand }]}>View Details</Text>
-              </Pressable>
+          return (
+            <View key={m.leadId} style={[rs.cardCol, isBuyerCard ? rs.buyerLeadCard : rs.cardColLead]}>
+              {isBuyerCard ? (
+                // Compact buyer lead card: name big, requirement + contact below
+                <View style={rs.buyerLeadInner}>
+                  <View style={rs.buyerLeadTop}>
+                    <View style={[rs.buyerLeadAvatar]}>
+                      <UsersIcon size={16} color={colors.greenText} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      {/* Lead name — primary identifier */}
+                      <Text style={rs.buyerLeadName} numberOfLines={1}>
+                        {m.builderName || 'Buyer'}
+                      </Text>
+                      {/* Requirement summary */}
+                      {reqParts.length > 0 && (
+                        <Text style={rs.buyerLeadReq} numberOfLines={2}>
+                          {reqParts.join('  ·  ')}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={rs.buyerBadge}>
+                      <Text style={rs.buyerBadgeText}>Buyer</Text>
+                    </View>
+                  </View>
+                  {/* Contact buttons: phone + WhatsApp — only when phone is available */}
+                  {!!(m as any).postedByPhone && (
+                    <View style={rs.buyerLeadActions}>
+                      <Pressable
+                        style={rs.buyerLeadBtn}
+                        onPress={() => {
+                          const ph = ((m as any).postedByPhone as string).replace(/\D/g, '');
+                          import('react-native').then(({ Linking }) => Linking.openURL(`tel:${ph}`));
+                        }}
+                      >
+                        <Text style={rs.buyerLeadBtnText}>📞 Call</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[rs.buyerLeadBtn, rs.buyerLeadBtnWa]}
+                        onPress={() => {
+                          const ph = ((m as any).postedByPhone as string).replace(/\D/g, '');
+                          const wa = ph.startsWith('91') ? ph : `91${ph}`;
+                          import('react-native').then(({ Linking }) => Linking.openURL(`https://wa.me/${wa}`));
+                        }}
+                      >
+                        <Text style={[rs.buyerLeadBtnText, { color: '#fff' }]}>💬 WhatsApp</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+              ) : (
+                // Buy direction: same as before — seller's inventory listing
+                <View style={rs.cardTop}>
+                  <View style={[rs.icon, { backgroundColor: '#F0FDF4' }]}>
+                    <UsersIcon size={20} color={colors.greenText} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={rs.name} numberOfLines={1}>{m.projectName || 'Property'}</Text>
+                    <Text style={rs.loc} numberOfLines={1}>
+                      📍 {[m.location, m.city].filter(Boolean).join(', ') || '—'}
+                    </Text>
+                    <Text style={rs.loc} numberOfLines={1}>
+                      {[
+                        m.startingPrice ? `💰 ${fmtPrice(m.startingPrice)}` : '',
+                        (() => { const a = cleanAreaText(m.area, m.areaUnit); return a ? `📐 ${a}` : ''; })(),
+                        m.builderName ? `👤 ${m.builderName}` : '',
+                      ].filter(Boolean).join('  ')}
+                    </Text>
+                  </View>
+                  <ScoreRing score={m.score} />
+                </View>
+              )}
+
+              {/* Buy direction only: member sell-listings have a project page to open */}
+              {!isBuyerCard && (
+                <View style={rs.actionRow}>
+                  <Pressable onPress={() => onViewInventoryMatch?.(m)} style={[rs.actionBtn, rs.actionBtnGhost]}>
+                    <Eye size={13} color={colors.brand} />
+                    <Text style={[rs.actionText, { color: colors.brand }]}>View Details</Text>
+                  </Pressable>
+                </View>
+              )}
             </View>
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
@@ -2329,6 +2463,22 @@ const rs = StyleSheet.create({
   actionBtnSecondary: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CFE0D6', shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   actionBtnWhatsapp: { backgroundColor: '#25D366' },
   actionText: { fontSize: 11.5, fontWeight: '800' },
+  // Buyer-lead badge (sell/rent direction inventory cards). Replaces the
+  // ScoreRing + View Details button — there is no group room for a raw lead,
+  // so a pressable with no destination would have been dead UI.
+  buyerBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: colors.greenBorder },
+  buyerBadgeText: { fontSize: 10, fontWeight: '800', color: colors.greenText },
+  // Compact buyer lead card styles (sell/rent direction)
+  buyerLeadCard: { paddingVertical: 10, paddingHorizontal: 12 },
+  buyerLeadInner: { gap: 2 },
+  buyerLeadTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  buyerLeadAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F0FDF4', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  buyerLeadName: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  buyerLeadReq: { fontSize: 11, color: colors.muted2, marginTop: 2, lineHeight: 16 },
+  buyerLeadActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  buyerLeadBtn: { flex: 1, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: colors.greenBorder, backgroundColor: '#F0FDF4', alignItems: 'center' },
+  buyerLeadBtnWa: { backgroundColor: '#25D366', borderColor: '#25D366' },
+  buyerLeadBtnText: { fontSize: 12, fontWeight: '700', color: colors.greenText },
 });
 
 const ab = StyleSheet.create({

@@ -568,6 +568,19 @@ export function validateCreateForm(v: ProjectFormValues): string | null {
   if (!v.city.trim()) return 'City is required';
   if (!v.location.trim()) return 'Location is required';
   if (!v.googleMapLink.trim()) return 'Google Map link is required';
+
+  // BUG-30: coordinate validation — both-or-neither, valid ranges. The old
+  // code mapped invalid input to 0, so the map couldn't place the pin.
+  const latS = v.latitude.trim();
+  const lngS = v.longitude.trim();
+  if (latS || lngS) {
+    if (!latS || !lngS) return 'Enter both latitude and longitude';
+    const lat = parseFloat(latS);
+    const lng = parseFloat(lngS);
+    if (isNaN(lat) || lat < -90 || lat > 90) return 'Enter a valid latitude (-90 to 90)';
+    if (isNaN(lng) || lng < -180 || lng > 180) return 'Enter a valid longitude (-180 to 180)';
+  }
+
   if (v.reraApproved && !v.reraNumber.trim()) return 'RERA number is required when RERA approved';
   const price = Number(v.startingPrice);
   if (!price || price <= 0) return 'Enter a valid starting price';

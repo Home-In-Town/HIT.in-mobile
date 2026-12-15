@@ -1,13 +1,11 @@
 // D9: role landing + Chats 403 copy.
+// DB migration (roles): captain→builder, employee→agent, unassigned→user.
+// 4 roles remain: admin, builder, agent, user. All go to /(dashboard)/crm.
 import { homeRouteForRole, OVERVIEW_ROLES, chatsErrorMessage, isChatsForbidden } from '../roleRouting';
 
 describe('roleRouting (D9)', () => {
-  it('employee → /(dashboard)/field', () => {
-    expect(homeRouteForRole('employee')).toBe('/(dashboard)/field');
-  });
-
-  it('user / unassigned / admin / builder / agent / captain → /(dashboard)/crm', () => {
-    for (const r of ['user', 'unassigned', 'admin', 'builder', 'agent', 'captain']) {
+  it('every role → /(dashboard)/crm', () => {
+    for (const r of ['admin', 'builder', 'agent', 'user']) {
       expect(homeRouteForRole(r)).toBe('/(dashboard)/crm');
     }
   });
@@ -17,9 +15,11 @@ describe('roleRouting (D9)', () => {
     expect(homeRouteForRole(null)).toBe('/(dashboard)/crm');
   });
 
-  it('OVERVIEW_ROLES includes user and unassigned, excludes employee', () => {
-    expect(OVERVIEW_ROLES).toEqual(expect.arrayContaining(['user', 'unassigned', 'admin', 'builder', 'captain', 'agent']));
+  it('OVERVIEW_ROLES includes all 4 roles', () => {
+    expect(OVERVIEW_ROLES).toEqual(expect.arrayContaining(['admin', 'builder', 'agent', 'user']));
+    expect(OVERVIEW_ROLES as readonly string[]).not.toContain('captain');
     expect(OVERVIEW_ROLES as readonly string[]).not.toContain('employee');
+    expect(OVERVIEW_ROLES as readonly string[]).not.toContain('unassigned');
   });
 
   it('403 → role-assignment message', () => {

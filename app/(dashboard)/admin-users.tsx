@@ -29,8 +29,8 @@ import { colors } from '../../src/theme';
 import { PageBackdrop, PhotoHeader, GradientCircle } from '../../src/components/AuthDecor';
 
 const ROLE_C: Record<string, string> = {
-  admin: colors.redText, builder: colors.brand, captain: colors.purpleText,
-  agent: colors.blueText, employee: colors.greenText, user: colors.slateText, unassigned: colors.muted,
+  admin: colors.redText, builder: colors.brand,
+  agent: colors.blueText, user: colors.slateText,
 };
 
 export default function AdminUsersScreen() {

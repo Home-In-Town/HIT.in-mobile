@@ -398,6 +398,12 @@ export default function AddProjectScreen() {
     const err = validate();
     if (err) { toast.show(err, 'error'); return; }
     setSubmitting(true);
+    // BUG-21: Keyboard.dismiss() must fire here, right after setSubmitting, so
+    // the keyboard is dismissed on every submit path — including publish retries
+    // after a media-upload failure. Previously Keyboard.dismiss() was only inside
+    // the plan.create branch, so a retry (where plan.create is false) never
+    // dismissed the keyboard.
+    Keyboard.dismiss();
     // Names the step that failed in the error toast (R28). Previously every
     // failure read the same, so the user could not tell which file to fix.
     let failingLabel = 'Create project';
@@ -482,8 +488,9 @@ export default function AddProjectScreen() {
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 120 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + (submitting ? 240 : 120) }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         {/* Frozen once the project exists on the server (see `locked`).
             pointerEvents on a wrapper rather than editable={false} on every
@@ -520,12 +527,12 @@ export default function AddProjectScreen() {
           <View style={s.row2}>
             <View style={{ flex: 1 }}>
               <Field label="Latitude">
-                <TextInput style={s.input} value={latitude} onChangeText={setLatitude} placeholder="18.5204" placeholderTextColor={colors.muted} keyboardType="numbers-and-punctuation" />
+                <TextInput style={s.input} value={latitude} onChangeText={setLatitude} placeholder="18.5204" placeholderTextColor={colors.muted} keyboardType="decimal-pad" />
               </Field>
             </View>
             <View style={{ flex: 1 }}>
               <Field label="Longitude">
-                <TextInput style={s.input} value={longitude} onChangeText={setLongitude} placeholder="73.8567" placeholderTextColor={colors.muted} keyboardType="numbers-and-punctuation" />
+                <TextInput style={s.input} value={longitude} onChangeText={setLongitude} placeholder="73.8567" placeholderTextColor={colors.muted} keyboardType="decimal-pad" />
               </Field>
             </View>
           </View>

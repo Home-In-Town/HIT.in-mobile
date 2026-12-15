@@ -16,7 +16,9 @@ export type Capability =
   | 'project.create' | 'listing.create' | 'lead.upload'
   // Two extra rows of the projects menu that used to compare user.role inline
   // (admin picks a captain / co-captain, captain picks an agent).
-  | 'project.assignCaptain' | 'project.assignAgent';
+  | 'project.assignCaptain' | 'project.assignAgent'
+  // BUG-18: group-chat capability checks used inline arrays; now centralized.
+  | 'groupChat.requirement' | 'groupChat.inventory';
 
 export type PermUser = { id?: string; role?: string | null } | null | undefined;
 export type ProjectCtx = { ownerSide?: boolean; assigned?: boolean };
@@ -32,18 +34,17 @@ export const POLICY = {
 
 const VIEW_CAPS: Capability[] = ['projectTab.view', 'project.view', 'plotmap.view'];
 
-type Role = 'admin' | 'builder' | 'captain' | 'agent' | 'employee' | 'user' | 'unassigned';
+// 4 roles after DB migration: admin, builder, agent, user.
+// captain→builder, employee→agent, unassigned→user (migration done).
+type Role = 'admin' | 'builder' | 'agent' | 'user';
 
 // Role-only capabilities. Project-scoped ones (decide, layout, edit, analytics)
 // are not here: they depend on the project, see can().
 const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
-  admin: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain']),
-  builder: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload']),
-  captain: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'listing.create', 'lead.upload', 'project.assignAgent']),
-  agent: new Set<Capability>([...VIEW_CAPS, 'nav.projects', 'plotmap.request', 'lead.upload']),
-  employee: new Set<Capability>([...VIEW_CAPS]),
+  admin: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain', 'groupChat.requirement', 'groupChat.inventory']),
+  builder: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent', 'groupChat.requirement', 'groupChat.inventory']),
+  agent: new Set<Capability>([...VIEW_CAPS, 'nav.marketplace', 'nav.projects', 'plotmap.request', 'lead.upload', 'groupChat.requirement', 'groupChat.inventory']),
   user: new Set<Capability>([...VIEW_CAPS]),
-  unassigned: new Set<Capability>([...VIEW_CAPS]),
 };
 
 const ROLE_KEYS = Object.keys(ROLE_CAPS) as Role[];
@@ -51,7 +52,7 @@ const ROLE_KEYS = Object.keys(ROLE_CAPS) as Role[];
 /** Unknown or missing role gets the most restricted row, never an error. */
 function roleRow(user: PermUser): { role: Role; caps: ReadonlySet<Capability> } {
   const r = normaliseRole(user?.role) as Role;
-  const role: Role = ROLE_KEYS.includes(r) ? r : 'unassigned';
+  const role: Role = ROLE_KEYS.includes(r) ? r : 'user';
   return { role, caps: ROLE_CAPS[role] };
 }
 
@@ -63,8 +64,7 @@ export function can(user: PermUser, cap: Capability, ctx?: ProjectCtx): boolean 
 
   if (SCOPED.has(cap)) {
     if (role === 'admin' || ctx?.ownerSide) return true;
-    // The assigned agent (an employee-role user) is not owner side, but the server's
-    // authorizeProjectAccess lets them edit and read analytics. Nothing else.
+    // The assigned agent can edit their project and read analytics. Nothing else.
     return !!ctx?.assigned && (cap === 'project.edit' || cap === 'project.analytics');
   }
   if (cap === 'nav.marketplace') return POLICY.marketplaceForAll || caps.has(cap);

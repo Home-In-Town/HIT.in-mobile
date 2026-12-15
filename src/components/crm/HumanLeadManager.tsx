@@ -107,8 +107,8 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
 } = {}) {
   const toast = useToast();
   const { user } = useAuth();
-  // Only captains can (re)assign leads to their team agents
-  const canAssign = user?.role === 'captain';
+  // Builders can (re)assign leads to their team agents (captain→builder after DB migration)
+  const canAssign = user?.role === 'builder';
 
   const [leads, setLeads] = useState<DemoLead[]>([]);
   const [loading, setLoading] = useState(true);

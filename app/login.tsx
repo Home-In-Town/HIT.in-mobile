@@ -13,10 +13,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import * as Location from 'expo-location';
 import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck, Home, Check, Eye, EyeOff, HardHat, Building2 } from '../src/icons';
-import { authApi, employeeApi } from '../src/lib/api';
-import { tokenStorage } from '../src/lib/storage';
+import { authApi } from '../src/lib/api';
 import { useAuth } from '../src/lib/authContext';
 import { useToast } from '../src/components/Toast';
 import { colors } from '../src/theme';
@@ -64,7 +62,7 @@ export default function LoginScreen() {
   const [mpin, setMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
   const [otpCode, setOtpCode] = useState('');
-  const [role, setRole] = useState<'user' | 'employee' | 'captain'>('user');
+  const [role, setRole] = useState<'agent' | 'builder' | 'user'>('agent');
   const [companyName, setCompanyName] = useState('');
   const [isResetFlow, setIsResetFlow] = useState(false);
   const [forgotPhone, setForgotPhone] = useState('');
@@ -111,36 +109,10 @@ export default function LoginScreen() {
     try {
       setLoading(true);
       const formatted = formatPhone(phone);
-      const { user } = await authApi.login(formatted, mpin);
-      if (user.role === 'employee') {
-        // P6-07: authApi.login has ALREADY stored the token by this point. The
-        // gate used to just return (deny) or fall into the outer catch (GPS /
-        // submitLocation failure) with the token still in SecureStore, so the
-        // next cold start's session check logged the employee straight in
-        // without the mandatory location check. Any gate failure now drops the
-        // token first. This is a UX gate only — the backend's own restrictTo
-        // on /employee/* is the authorization boundary.
-        try {
-          const { status } = await Location.requestForegroundPermissionsAsync();
-          if (status !== 'granted') {
-            await tokenStorage.clear();
-            toast.error('Location permission is mandatory for field workforce.');
-            setLoading(false);
-            return;
-          }
-          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-          await employeeApi.submitLocation(pos.coords.latitude, pos.coords.longitude);
-        } catch (gateErr: any) {
-          await tokenStorage.clear();
-          toast.error(gateErr?.message || 'Location is required for field workforce.');
-          setLoading(false);
-          return;
-        }
-      }
+      await authApi.login(formatted, mpin);
       toast.success('Welcome back!');
       await checkAuth();
-      // '/' (app/index.tsx) owns role routing: employee → Field, others →
-      // Overview. Hard-coding /(dashboard)/crm here sent employees to Overview.
+      // '/' (app/index.tsx) owns role routing: all roles → /(dashboard)/crm.
       router.replace('/');
     } catch (e: any) {
       toast.error(e?.message || 'Invalid phone or MPIN');
@@ -153,14 +125,14 @@ export default function LoginScreen() {
     if (!validatePhone(phone)) return toast.error('Enter a valid phone number');
     if (!validateMpin(mpin)) return toast.error('MPIN should be 4-6 digits');
     if (mpin !== confirmMpin) return toast.error('MPINs do not match');
-    if (role === 'captain' && !companyName.trim()) return toast.error('Company name is required for captain');
+    if (role === 'builder' && !companyName.trim()) return toast.error('Company name is required for builder');
     try {
       setLoading(true);
       const formatted = formatPhone(phone);
       setPhone(formatted);
       const res = await authApi.register({
         name, phone: formatted, mpin, email, role,
-        ...(role === 'captain' && { companyName: companyName.trim() }),
+        ...(role === 'builder' && { companyName: companyName.trim() }),
       });
       if ((res as any).bypassed) {
         toast.success('Registered successfully!');
@@ -354,9 +326,9 @@ export default function LoginScreen() {
               {/* Role cards */}
               <View style={o.roleRow}>
                 {([
-                  ['user', 'Investor', <User size={18} key="u" />],
-                  ['employee', 'Field', <HardHat size={18} key="f" />],
-                  ['captain', 'Builder', <Building2 size={18} key="b" />],
+                  ['agent',   'Agent',   <User size={18} key="a" />],
+                  ['builder', 'Builder', <HardHat size={18} key="b" />],
+                  ['user',    'User',    <Building2 size={18} key="u" />],
                 ] as const).map(([r, label, icon]) => {
                   const active = role === r;
                   return (
@@ -373,7 +345,7 @@ export default function LoginScreen() {
                 })}
               </View>
 
-              {role === 'captain' && (
+              {role === 'builder' && (
                 <>
                   <View style={{ height: 12 }} />
                   <OField icon={<User size={20} color={O.primary} />}>

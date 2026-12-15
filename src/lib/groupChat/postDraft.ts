@@ -146,6 +146,13 @@ export function projectToDisplay(p: any) {
     subtitle: [p.location, p.city].filter(Boolean).join(', '),
     price: fmtMoney(p.startingPrice),
     image: mediaUrl(p.coverImage),
+    // Carried so a plot card in Post-to-Group can show its layout preview (PlotCardImage).
+    slug: p.slug,
+    propertyType: p.propertyType,
+    projectType: p.type,
+    owner: p.owner,
+    coCaptains: p.coCaptains,
+    assignedAgent: p.assignedAgent,
     galleryImages: (p.galleryImages || []).map(mediaUrl).filter(Boolean),
     videos: (p.videos || []).map(mediaUrl).filter(Boolean),
     brochureUrl: mediaUrl(p.brochureUrl),

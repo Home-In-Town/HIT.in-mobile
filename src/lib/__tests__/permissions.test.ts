@@ -1,21 +1,21 @@
-﻿import { can, POLICY, projectCtx, type Capability } from '../permissions';
+import { can, POLICY, projectCtx, type Capability } from '../permissions';
 import { ROLE_ORDER } from '../adminUsers';
 
 const ALL: Capability[] = [
   'nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view',
   'plotmap.request', 'plotmap.decide', 'layout.edit', 'project.edit', 'project.analytics',
   'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain', 'project.assignAgent',
+  'groupChat.requirement', 'groupChat.inventory',
 ];
 
-// Role-only answers (no project context). Scoped caps are false without ctx except for admin.
+// DB migration (roles): captain→builder, employee→agent, unassigned→user.
+// 4 roles remain: admin, builder, agent, user.
+// builder now gets both project.assignAgent and groupChat.requirement (was captain-only).
 const TABLE: Record<string, Capability[]> = {
-  admin: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.decide', 'layout.edit', 'project.edit', 'project.analytics', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain'],
-  builder: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload'],
-  captain: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'listing.create', 'lead.upload', 'project.assignAgent'],
-  agent: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'lead.upload'],
-  employee: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
+  admin: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.decide', 'layout.edit', 'project.edit', 'project.analytics', 'project.create', 'listing.create', 'lead.upload', 'project.assignCaptain', 'groupChat.requirement', 'groupChat.inventory'],
+  builder: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'project.create', 'listing.create', 'lead.upload', 'project.assignAgent', 'groupChat.requirement', 'groupChat.inventory'],
+  agent: ['nav.marketplace', 'nav.projects', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request', 'lead.upload', 'groupChat.requirement', 'groupChat.inventory'],
   user: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
-  unassigned: ['nav.marketplace', 'projectTab.view', 'project.view', 'plotmap.view', 'plotmap.request'],
 };
 
 describe('can(): role x capability', () => {
@@ -35,12 +35,48 @@ describe('can(): role x capability', () => {
   it('null user and unknown role', () => {
     expect(ALL.some((c) => can(null, c))).toBe(false);
     expect(ALL.some((c) => can(undefined, c))).toBe(false);
-    expect(ALL.filter((c) => can({ role: 'wizard' }, c)).sort()).toEqual([...TABLE.unassigned].sort());
+    // Unknown role falls back to user caps
+    expect(ALL.filter((c) => can({ role: 'wizard' }, c)).sort()).toEqual([...TABLE.user].sort());
     expect(can({ role: ' Admin ' }, 'project.create')).toBe(true);
+  });
+  it('builder can create a project and assign agent; agent cannot create', () => {
+    expect(can({ role: 'builder' }, 'project.create')).toBe(true);
+    expect(can({ role: 'builder' }, 'project.assignAgent')).toBe(true);
+    for (const role of ['agent', 'user']) {
+      expect(can({ role }, 'project.create')).toBe(false);
+    }
+  });
+  it('builder edits only own / co-captain projects', () => {
+    expect(can({ id: 'b1', role: 'builder' }, 'project.edit', { ownerSide: true })).toBe(true);
+    expect(can({ id: 'b1', role: 'builder' }, 'project.edit', { ownerSide: false })).toBe(false);
   });
   it('policy switches are on in v1', () => {
     expect(POLICY.marketplaceForAll).toBe(true);
     expect(POLICY.requestForAll).toBe(true);
+  });
+  // BUG-18: group-chat capabilities were inline arrays; now centralized.
+  it('groupChat.requirement: admin, builder, agent true; user false', () => {
+    for (const role of ['admin', 'builder', 'agent'] as const) {
+      expect(can({ role }, 'groupChat.requirement')).toBe(true);
+    }
+    expect(can({ role: 'user' }, 'groupChat.requirement')).toBe(false);
+  });
+  it('groupChat.inventory: admin, builder, agent true; user false', () => {
+    for (const role of ['admin', 'builder', 'agent'] as const) {
+      expect(can({ role }, 'groupChat.inventory')).toBe(true);
+    }
+    expect(can({ role: 'user' }, 'groupChat.inventory')).toBe(false);
+  });
+  // BUG-38: agent nav.marketplace was policy-only; now explicit in ROLE_CAPS so
+  // it stays true even if POLICY.marketplaceForAll is flipped false.
+  it('agent nav.marketplace is true even with marketplaceForAll false', () => {
+    const saved = (POLICY as any).marketplaceForAll;
+    (POLICY as any).marketplaceForAll = false;
+    try {
+      expect(can({ role: 'agent' }, 'nav.marketplace')).toBe(true);
+    } finally {
+      (POLICY as any).marketplaceForAll = saved;
+    }
   });
 });
 
@@ -59,24 +95,24 @@ describe('project-scoped capabilities', () => {
     expect(can(owner, 'plotmap.request', { ownerSide: false })).toBe(true);
     expect(can({ role: 'admin' }, 'plotmap.request')).toBe(false);
   });
-  it('employee with ctx.assigned: analytics and edit true, layout and decide false', () => {
-    const emp = { id: 'e1', role: 'employee' };
+  it('assigned agent with ctx.assigned: analytics and edit true, layout and decide false', () => {
+    const agentUser = { id: 'a1', role: 'agent' };
     const ctx = { assigned: true };
-    expect(can(emp, 'project.analytics', ctx)).toBe(true);
-    expect(can(emp, 'project.edit', ctx)).toBe(true);
-    expect(can(emp, 'layout.edit', ctx)).toBe(false);
-    expect(can(emp, 'plotmap.decide', ctx)).toBe(false);
+    expect(can(agentUser, 'project.analytics', ctx)).toBe(true);
+    expect(can(agentUser, 'project.edit', ctx)).toBe(true);
+    expect(can(agentUser, 'layout.edit', ctx)).toBe(false);
+    expect(can(agentUser, 'plotmap.decide', ctx)).toBe(false);
   });
 });
 
 describe('projectCtx', () => {
   const project = { owner: { id: 'o1' }, coCaptains: ['c1', 'c2'], assignedAgent: { id: 'a1' } };
-  it('owner', () => expect(projectCtx({ id: 'o1', role: 'captain' }, project)).toEqual({ ownerSide: true, assigned: false }));
+  it('owner', () => expect(projectCtx({ id: 'o1', role: 'builder' }, project)).toEqual({ ownerSide: true, assigned: false }));
   it('builder who is the owner', () => expect(projectCtx({ id: 'o1', role: 'builder' }, project).ownerSide).toBe(true));
   it('builder who is not the owner', () => expect(projectCtx({ id: 'b9', role: 'builder' }, project).ownerSide).toBe(false));
-  it('co-captain', () => expect(projectCtx({ id: 'c2', role: 'captain' }, project).ownerSide).toBe(true));
-  it('employee assigned to the project', () => {
-    expect(projectCtx({ id: 'a1', role: 'employee' }, project)).toEqual({ ownerSide: false, assigned: true });
+  it('co-captain (builder)', () => expect(projectCtx({ id: 'c2', role: 'builder' }, project).ownerSide).toBe(true));
+  it('assigned agent', () => {
+    expect(projectCtx({ id: 'a1', role: 'agent' }, project)).toEqual({ ownerSide: false, assigned: true });
   });
   it('stranger', () => expect(projectCtx({ id: 'x', role: 'agent' }, project)).toEqual({ ownerSide: false, assigned: false }));
   it('admin is owner side everywhere', () => expect(projectCtx({ id: 'ad', role: 'admin' }, project).ownerSide).toBe(true));
