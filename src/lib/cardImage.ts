@@ -6,7 +6,8 @@
 // customer-facing one.
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
-import { captureRef } from 'react-native-view-shot';
+// react-native-view-shot removed: native module requires a full android rebuild.
+// shareCardPng stubbed — shareVCard and publicCardUrl unchanged.
 import type { VisitingCardData } from './api';
 
 export const PUBLIC_CARD_ORIGIN = 'https://homeintown.in';
@@ -86,12 +87,9 @@ export async function shareVCard(card: VisitingCardData): Promise<string> {
 }
 
 /**
- * Snapshot the on-screen card as a PNG and share it. On Android the captured
- * View needs collapsable={false}, or the native view is optimised away and
- * captureRef finds nothing to capture.
+ * Snapshot the on-screen card as a PNG and share it.
+ * Stubbed out — react-native-view-shot requires a native rebuild to link.
  */
-export async function shareCardPng(ref: Parameters<typeof captureRef>[0]): Promise<string> {
-  const uri = await captureRef(ref, { format: 'png', quality: 1, result: 'tmpfile' });
-  await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share visiting card' });
-  return uri;
+export async function shareCardPng(_ref: unknown): Promise<string> {
+  throw new Error('Card image sharing is not available yet.');
 }

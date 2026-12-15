@@ -1,5 +1,4 @@
 // jest does not transform node_modules, so the native modules are mocked.
-jest.mock('react-native-view-shot', () => ({ captureRef: jest.fn(async () => 'file:///tmp/card.png') }));
 jest.mock('expo-sharing', () => ({ shareAsync: jest.fn(async () => undefined) }));
 jest.mock('expo-file-system', () => ({
   cacheDirectory: 'file:///cache/',
@@ -9,7 +8,6 @@ jest.mock('expo-file-system', () => ({
 
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
-import { captureRef } from 'react-native-view-shot';
 import type { VisitingCardData } from '../api';
 import { buildVCard, publicCardUrl, shareCardPng, shareVCard, vcardEscape } from '../cardImage';
 
@@ -95,10 +93,8 @@ describe('sharing', () => {
     expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/rahul-sharma.vcf', expect.objectContaining({ mimeType: 'text/x-vcard' }));
   });
 
-  it('shareCardPng captures a png tmpfile and shares it', async () => {
+  it('shareCardPng rejects with not available', async () => {
     const ref = { current: {} } as any;
-    expect(await shareCardPng(ref)).toBe('file:///tmp/card.png');
-    expect(captureRef).toHaveBeenCalledWith(ref, { format: 'png', quality: 1, result: 'tmpfile' });
-    expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///tmp/card.png', expect.objectContaining({ mimeType: 'image/png' }));
+    await expect(shareCardPng(ref)).rejects.toThrow('Card image sharing is not available yet.');
   });
 });
