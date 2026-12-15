@@ -522,6 +522,7 @@ export default function HomeDashboard() {
           key="hub-leadmatch"
           embedded
           view="leadmatch"
+          onGroupRoomOpenChange={setGroupRoomOpen}
           onChatActiveChange={setChatActive}
           resetSignal={leadMatchReset}
           feedQuery={lmQuery}
