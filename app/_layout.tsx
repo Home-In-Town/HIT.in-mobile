@@ -68,7 +68,10 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cream } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="login" />
-      <Stack.Screen name="(dashboard)" />
+      {/* Dashboard is the app's permanent home — gesture swipe-back from here
+          closes the app (nothing to go back to). gestureEnabled/fullScreen both
+          disabled so Android gesture navigation does not trigger an app exit. */}
+      <Stack.Screen name="(dashboard)" options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
     </Stack>
   );
 }
