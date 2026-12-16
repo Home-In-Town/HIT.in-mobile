@@ -346,26 +346,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [roomForm, setRoomForm] = useState({ name: '', city: '', location: '' });
-  // Group type in the Create modal. 'area' is the original behaviour (three
-  // text fields → roomType 'area'). 'property' creates a roomType 'project'
-  // room linked to ONE of the user's own projects — the backend dedupes to a
-  // single active room per project and pins the property details message
-  // itself, so the client only has to send roomType + projectId.
-  const [roomKind, setRoomKind] = useState<'area' | 'property'>('area');
-  // The project chosen for a property group. Tap-to-select / tap-again-to-
-  // deselect, kept as the raw string id because myProjects rows are `any`.
-  const [createProjectId, setCreateProjectId] = useState<string | null>(null);
-  // Spinner for the picker's own load. myProjects is otherwise only fetched for
-  // the My Post sheet, so the picker needs its own busy flag.
-  const [createProjectsLoading, setCreateProjectsLoading] = useState(false);
   const [search, setSearch] = useState('');
   // Closing the search field also clears its text, so a hidden query can never
   // keep filtering the list behind the user's back.
   useEffect(() => { if (!showSearch) setSearch(''); }, [showSearch]);
-  // Closing the Create modal also resets the group-type choice and the picked
-  // property. Without this, reopening the modal silently kept the last
-  // session's "Property Group" mode with a stale selection.
-  useEffect(() => { if (!showCreate) { setRoomKind('area'); setCreateProjectId(null); } }, [showCreate]);
   // Active filter chip under the search bar. null = no chip, which is the
   // pre-chip behaviour (all three sections) — see GROUP_FILTERS above.
   const [groupFilter, setGroupFilter] = useState<GroupFilterKey>(null);
@@ -1911,21 +1895,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       setMyProjects([]);
     }
   }, []);
-
-  // Feed the Create modal's property picker. myProjects used to be loaded only
-  // when the My Post sheet opened (or right after a post), so switching Create
-  // to "Property Group" found an empty list every first time. Reuse the single
-  // loader above rather than adding a second fetch of the same list. The ref
-  // caches success, but a genuinely empty list retriggers on the next open so a
-  // project created meanwhile still shows up.
-  const createProjectsLoadedRef = useRef(false);
-  useEffect(() => {
-    if (!showCreate || roomKind !== 'property') return;
-    if (createProjectsLoadedRef.current && myProjects.length > 0) return;
-    createProjectsLoadedRef.current = true;
-    setCreateProjectsLoading(true);
-    loadMyProjects().finally(() => setCreateProjectsLoading(false));
-  }, [showCreate, roomKind, myProjects.length, loadMyProjects]);
 
   // Load the user's AI-posted properties from the BACKEND.
   //
@@ -3902,51 +3871,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     []
   );
 
-  // The row behind createProjectId, resolved fresh each render so the confirm
-  // line and the create payload read the same object the picker shows.
-  const createSelectedProject = roomKind === 'property' && createProjectId
-    ? (myProjects.find(p => String(p?.id) === String(createProjectId)) || null)
-    : null;
-
+  // The Area/Property Group selector was removed. Group creation is now always
+  // roomType 'area'. Properties are uploaded after group creation via the
+  // Upload Properties option in the group room (see below).
   const handleCreate = async () => {
-    // Property-group branch. Previous behaviour: this handler ALWAYS sent
-    // `roomType: 'area'`, so a property group could only ever come from the
-    // backend's auto-create on project publish. The room's identity is the
-    // projectId; the server derives the canonical name from projectGroupName,
-    // and the three area-only text fields do not apply, which is why they are
-    // not even rendered in this mode.
-    if (roomKind === 'property') {
-      if (!createSelectedProject) {
-        toast.show('Pehle ek property select karein', 'error');
-        return;
-      }
-      setCreating(true);
-      try {
-        const r = await groupChatApi.createRoom({
-          name: createSelectedProject.name || 'Property Group',
-          roomType: 'project',
-          projectId: String(createSelectedProject.id),
-        });
-        setMyRooms(prev => [r, ...prev]);
-        setShowCreate(false);
-        openRoom(r);
-      } catch (e: any) {
-        // 409 = this project already has an active room (uniq_active_project_room
-        // on GroupRoom). The raw backend message dead-ends the user, so the
-        // duplicate case is named in the user's language and offers the existing
-        // room instead — joinProjectRoom resolves-or-joins and returns the fully
-        // populated room, the same path the inventory cards' Join Group uses.
-        if (e?.status === 409) {
-          Alert.alert('Property Group', 'Is property ka group pehle se exist karta hai.', [
-            { text: 'Open existing group', onPress: () => { setShowCreate(false); handleJoinPropertyGroup(String(createSelectedProject.id)); } },
-            { text: 'Cancel', style: 'cancel' },
-          ]);
-        } else {
-          toast.show(e?.message || 'Failed', 'error');
-        }
-      } finally { setCreating(false); }
-      return;
-    }
     if (!roomForm.name || !roomForm.city || !roomForm.location) {
       toast.show('Name, city, location required', 'error'); return;
     }
@@ -4369,26 +4297,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               <Pressable onPress={() => setShowCreate(false)}><X size={20} color={colors.ink} /></Pressable>
             </View>
             <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-              {/* ── Group Type selector ── Area Group vs Property Group. The two
-                  pills mirror the existing filter pill style: neutral border /
-                  white fill when inactive, brand fill + white text when active. */}
-              <View style={s.createKindRow}>
-                <Pressable
-                  onPress={() => setRoomKind('area')}
-                  style={[s.createKindPill, roomKind === 'area' && s.createKindPillActive]}
-                >
-                  <Text style={[s.createKindText, roomKind === 'area' && s.createKindTextActive]}>Area Group</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setRoomKind('property')}
-                  style={[s.createKindPill, roomKind === 'property' && s.createKindPillActive]}
-                >
-                  <Text style={[s.createKindText, roomKind === 'property' && s.createKindTextActive]}>Property Group</Text>
-                </Pressable>
-              </View>
-
-              {/* ── Area fields — only shown when roomKind === 'area' ── */}
-              {roomKind === 'area' && [
+              {[
                 { k: 'name', lbl: 'Group Name *', ph: 'e.g. Baner Builders' },
                 { k: 'city', lbl: 'City *', ph: 'e.g. Pune' },
                 { k: 'location', lbl: 'Area / Location *', ph: 'e.g. Baner' },
@@ -4399,66 +4308,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 </View>
               ))}
 
-              {/* ── Property picker — only shown when roomKind === 'property' ──
-                  Source: myProjects (loaded by the useEffect above when the
-                  modal opens in this mode). One tap selects; tap again deselects.
-                  The backend enforces one active room per project (409 handled in
-                  handleCreate), so there is nothing wrong with showing every
-                  project — duplicates are caught server-side with a friendly
-                  "open existing" prompt. */}
-              {roomKind === 'property' && (
-                <View style={{ gap: 8 }}>
-                  <Text style={s.fieldLabel}>Select Property *</Text>
-                  {createProjectsLoading ? (
-                    <ActivityIndicator color={colors.brand} style={{ marginVertical: 24 }} />
-                  ) : myProjects.length === 0 ? (
-                    <Text style={s.createPickerEmpty}>Aapke koi projects nahi hain</Text>
-                  ) : (
-                    myProjects.map((p: any) => {
-                      const pid = String(p?.id ?? p?._id ?? '');
-                      const selected = createProjectId === pid;
-                      return (
-                        <Pressable
-                          key={pid}
-                          onPress={() => setCreateProjectId(selected ? null : pid)}
-                          style={[s.createProjectRow, selected && s.createProjectRowSelected]}
-                        >
-                          {/* Cover image — falls back to a neutral placeholder */}
-                          <View style={s.createProjectThumb}>
-                            {p?.coverImage ? (
-                              <Image source={{ uri: typeof p.coverImage === 'string' ? p.coverImage : (p.coverImage as any)?.url }} style={s.createProjectThumbImg} />
-                            ) : (
-                              <Building2 size={22} color={colors.muted} />
-                            )}
-                          </View>
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text style={s.createProjectName} numberOfLines={1}>{p?.name || 'Untitled'}</Text>
-                            {(p?.location || p?.city) ? (
-                              <Text style={s.createProjectLocation} numberOfLines={1}>
-                                {[p?.location, p?.city].filter(Boolean).join(', ')}
-                              </Text>
-                            ) : null}
-                          </View>
-                          {/* Checkmark for selected row */}
-                          {selected && <Check size={18} color={colors.brand} />}
-                        </Pressable>
-                      );
-                    })
-                  )}
-                  {/* Confirmation line below the list */}
-                  {createSelectedProject && (
-                    <Text style={s.createPickerConfirm}>
-                      {'✓ Selected: '}{(createSelectedProject as any)?.name || 'Property'}
-                    </Text>
-                  )}
-                </View>
-              )}
-
-              {/* ── Create button — disabled when property mode and nothing chosen ── */}
               <Pressable
                 onPress={handleCreate}
-                disabled={creating || (roomKind === 'property' && !createSelectedProject)}
-                style={[s.primaryBtn, (creating || (roomKind === 'property' && !createSelectedProject)) && { opacity: 0.45 }]}
+                disabled={creating}
+                style={[s.primaryBtn, creating && { opacity: 0.45 }]}
               >
                 {creating ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryBtnText}>Create Group</Text>}
               </Pressable>
@@ -4982,8 +4835,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             group card actions (decision 1c). It was removed earlier because the
             only items left for a builder room would have opened an empty sheet
             (see the note below). Project rooms get the same two items inside
-            the Actions drawer that their ⋮ above opens, not a second ⋮. */}
-        {activeRoom.roomType === 'builder' && cardActionsAllowed && (
+            the Actions drawer that their ⋮ above opens, not a second ⋮.
+            Area rooms also get a ⋮ now, to surface the Upload Properties option
+            added below — previously area rooms had no three-dot at all. */}
+        {(activeRoom.roomType === 'builder' || activeRoom.roomType === 'area') && !isAiRoom && (
           <Pressable
             onPress={() => setShowGroupMenu(v => !v)}
             style={s.headerAiDots}
@@ -5033,16 +4888,26 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           </>
         )}
 
-        {/* Builder room ⋮ dropdown — same pattern as the AI menu above. */}
-        {showGroupMenu && cardActionsAllowed && activeRoom.roomType === 'builder' && (
+        {/* Builder/area room ⋮ dropdown — same pattern as the AI menu above. */}
+        {showGroupMenu && (activeRoom.roomType === 'builder' || activeRoom.roomType === 'area') && !isAiRoom && (
           <>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowGroupMenu(false)} />
             <View style={s.menu}>
-              <Pressable style={s.menuItem} onPress={openCardSend} accessibilityRole="button">
-                <IdCard size={15} color={colors.brand} /><Text style={s.menuText}>Visiting Card bhejo</Text>
-              </Pressable>
-              <Pressable style={s.menuItem} onPress={openQuotationForRoom} accessibilityRole="button">
-                <FileText size={15} color={colors.brand} /><Text style={s.menuText}>Quotation banao</Text>
+              {cardActionsAllowed && (
+                <>
+                  <Pressable style={s.menuItem} onPress={openCardSend} accessibilityRole="button">
+                    <IdCard size={15} color={colors.brand} /><Text style={s.menuText}>Visiting Card bhejo</Text>
+                  </Pressable>
+                  <Pressable style={s.menuItem} onPress={openQuotationForRoom} accessibilityRole="button">
+                    <FileText size={15} color={colors.brand} /><Text style={s.menuText}>Quotation banao</Text>
+                  </Pressable>
+                </>
+              )}
+              {/* Previously only builders could upload properties and have them appear in groups;
+                  now all roles can upload properties from within any group via the standard
+                  property upload form. The backend auto-creates the property's group on upload. */}
+              <Pressable style={s.menuItem} onPress={() => { setShowGroupMenu(false); router.push('/(dashboard)/add-project' as any); }} accessibilityRole="button">
+                <Plus size={15} color={colors.brand} /><Text style={s.menuText}>Upload Properties</Text>
               </Pressable>
             </View>
           </>
@@ -6877,6 +6742,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     </Pressable>
                   </>
                 )}
+                {/* Previously only builders could upload properties and have them appear in groups;
+                    now all roles can upload properties from within any group via the standard
+                    property upload form. The backend auto-creates the property's group on upload. */}
+                <Pressable style={pd.drawerActionRow} onPress={() => { setPropertyDrawerVisible(false); router.push('/(dashboard)/add-project' as any); }} accessibilityRole="button">
+                  <Plus size={20} color={colors.brand} />
+                  <Text style={pd.drawerActionLabel}>Upload Properties</Text>
+                  <ChevronLeft size={16} color={colors.muted} style={{ transform: [{ rotate: '180deg' }], marginLeft: 'auto' }} />
+                </Pressable>
                 {/* Failed fetch, said out loud — the same banner-over-the-rows
                     treatment the Details section got, for the same reason.
                     Previous behaviour: `drawerError` is set for EITHER drawer by
