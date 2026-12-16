@@ -328,12 +328,21 @@ export default function HomeDashboard() {
   // scrolls away with its list header, so without this hand-off the header
   // button could not reach the sheet.
   const mygroupCreateRef = useRef<(() => void) | null>(null);
+  // pendingCreateRef: if the header "+" is tapped before the hub has published
+  // its createGroup action (i.e. mygroupCreateRef is still null), queue the
+  // intent here. handleMygroupGroupActionsReady drains it on first publish.
+  const pendingMygroupCreate = useRef(false);
   const handleLeadmatchGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void; createGroup: () => void }) => {
     leadmatchBackRef.current = a.back;
   }, []);
   const handleMygroupGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void; createGroup: () => void }) => {
     mygroupBackRef.current = a.back;
     mygroupCreateRef.current = a.createGroup;
+    // Drain any pending create tap that arrived before this hub was ready.
+    if (pendingMygroupCreate.current) {
+      pendingMygroupCreate.current = false;
+      a.createGroup();
+    }
   }, []);
   const [lmMatchCount, setLmMatchCount] = useState<number | null>(null);
   const handleLmMatchCount = useCallback((n: number | null) => setLmMatchCount(n), []);
@@ -489,7 +498,14 @@ export default function HomeDashboard() {
             <>
               <Pressable
                 style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
-                onPress={() => mygroupCreateRef.current?.()}
+                onPress={() => {
+                  if (mygroupCreateRef.current) {
+                    mygroupCreateRef.current();
+                  } else {
+                    // Hub not yet ready — queue the intent; drained in handleMygroupGroupActionsReady
+                    pendingMygroupCreate.current = true;
+                  }
+                }}
                 hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel="Create group"
