@@ -223,9 +223,19 @@ export default function HomeDashboard() {
   //   Any other tab → navigate to leadmatch tab  
   //   leadmatch tab + no group room → show exit confirmation
   //
-  // My Group reports when a group chat is open (its composer must stay above
-  // the floating nav).
-  const [groupRoomOpen, setGroupRoomOpen] = useState(false);
+  // My Group / Lead Match each report when a group chat is open (the composer
+  // must stay above the floating nav).
+  //
+  // Previously a single groupRoomOpen boolean was written by both hubs via the
+  // same onGroupRoomOpenChange callback. If a room was open in leadmatch and the
+  // user switched to mygroup, groupRoomOpen stayed true. beforeRemove then tried
+  // to close a room that wasn't visible — the back event was silently swallowed.
+  // Now each hub tracks its own open state; the combined value is used only where
+  // layout padding is needed.
+  const [leadmatchRoomOpen, setLeadmatchRoomOpen] = useState(false);
+  const [mygroupRoomOpen, setMygroupRoomOpen] = useState(false);
+  // Combined: still used for bottom-padding logic (contentPad / floatBottom).
+  const groupRoomOpen = leadmatchRoomOpen || mygroupRoomOpen;
   const groupRoomOpenRef = useRef(groupRoomOpen);
   useEffect(() => { groupRoomOpenRef.current = groupRoomOpen; }, [groupRoomOpen]);
   const tabRef = useRef(tab);
@@ -234,10 +244,20 @@ export default function HomeDashboard() {
   // beforeRemove: intercepts gesture nav + physical button at RN level.
   useEffect(() => {
     const unsub = navigation.addListener('beforeRemove', (e: any) => {
-      // If a group room is open, let GroupChatEmbedded handle it via ref.
-      if (groupRoomOpenRef.current) {
+      // If a group room is open in the active tab, let GroupChatEmbedded handle
+      // it via the matching hub's ref.
+      //
+      // Previously groupRoomOpenRef tracked a single shared boolean written by
+      // both hubs, so a room open in leadmatch would block back on mygroup (and
+      // vice-versa). Similarly, a single groupBackRef was overwritten by whichever
+      // hub mounted last — a non-deterministic race. Now each hub has its own
+      // room-open state and back ref; we select the active tab's pair here.
+      const activeRoomOpen = tabRef.current === 'mygroup' ? mygroupRoomOpen : leadmatchRoomOpen;
+      if (activeRoomOpen) {
         e.preventDefault();
-        groupBackRef.current?.();
+        // Select the ref belonging to the visible hub so we close the right room.
+        const backFn = tabRef.current === 'mygroup' ? mygroupBackRef.current : leadmatchBackRef.current;
+        backFn?.();
         return;
       }
       // Always prevent the default navigation action (pop/close).
@@ -259,7 +279,7 @@ export default function HomeDashboard() {
       }
     });
     return unsub;
-  }, [navigation]);
+  }, [navigation, leadmatchRoomOpen, mygroupRoomOpen]);
 
   // Physical button: also handle via BackHandler (belt-and-suspenders).
   useFocusEffect(
@@ -291,11 +311,23 @@ export default function HomeDashboard() {
   const handleLmActions = useCallback((a: { post: () => void; matching: () => void }) => {
     lmActionsRef.current = a;
   }, []);
-  // groupBackRef: filled by LeadMatchingHub when GroupChatEmbedded exposes its
-  // back action. Called from beforeRemove when gesture-nav fires with a room open.
-  const groupBackRef = useRef<(() => void) | null>(null);
-  const handleGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void }) => {
-    groupBackRef.current = a.back;
+  // leadmatchBackRef / mygroupBackRef: each filled by the matching LeadMatchingHub
+  // instance when GroupChatEmbedded exposes its back action via onGroupActionsReady.
+  // Called from beforeRemove when gesture-nav fires with a room open.
+  //
+  // Previously a single groupBackRef was written by both hubs via the same
+  // handleGroupActionsReady callback. Whichever hub mounted last overwrote the
+  // ref — a non-deterministic race. If the user was on mygroup and pressed back,
+  // the leadmatch hub's handleThreadBack could fire (or vice-versa), closing the
+  // wrong room or doing nothing. Now each hub has its own ref; beforeRemove selects
+  // the active tab's ref via tabRef.current.
+  const leadmatchBackRef = useRef<(() => void) | null>(null);
+  const mygroupBackRef = useRef<(() => void) | null>(null);
+  const handleLeadmatchGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void }) => {
+    leadmatchBackRef.current = a.back;
+  }, []);
+  const handleMygroupGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void }) => {
+    mygroupBackRef.current = a.back;
   }, []);
   const [lmMatchCount, setLmMatchCount] = useState<number | null>(null);
   const handleLmMatchCount = useCallback((n: number | null) => setLmMatchCount(n), []);
@@ -573,7 +605,7 @@ export default function HomeDashboard() {
           key="hub-leadmatch"
           embedded
           view="leadmatch"
-          onGroupRoomOpenChange={setGroupRoomOpen}
+          onGroupRoomOpenChange={setLeadmatchRoomOpen}
           onChatActiveChange={setChatActive}
           resetSignal={leadMatchReset}
           feedQuery={lmQuery}
@@ -581,22 +613,22 @@ export default function HomeDashboard() {
           onMatchCount={handleLmMatchCount}
           onAskAI={openAskAI}
           onViewPropertyMap={viewPropertyOnMap}
-          onGroupActionsReady={handleGroupActionsReady}
+          onGroupRoomOpenChange={setLeadmatchRoomOpen}
+          onGroupActionsReady={handleLeadmatchGroupActionsReady}
         />
       </View>
 
-      {/* ── My Group tab: the same hub opened on its Groups pane, with the
-          Chats / My Post / Matching action pills in the sub-row. ── */}
+      {/* ── My Group tab ── */}
       <View style={{ flex: 1, display: tab === 'mygroup' ? 'flex' : 'none' }}>
         <LeadMatchingHub
           key="hub-mygroup"
           embedded
           view="mygroup"
           groupSearchOpen={groupSearchOpen}
-          onGroupRoomOpenChange={setGroupRoomOpen}
+          onGroupRoomOpenChange={setMygroupRoomOpen}
           onChatActiveChange={setChatActive}
           onViewPropertyMap={viewPropertyOnMap}
-          onGroupActionsReady={handleGroupActionsReady}
+          onGroupActionsReady={handleMygroupGroupActionsReady}
         />
       </View>
 
