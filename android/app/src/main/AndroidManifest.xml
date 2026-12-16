@@ -18,11 +18,21 @@
   </queries>
   <!-- Android 16 back fix: RN 0.76 old-arch BackHandler and react-native-screens
        native-stack back handling still run entirely off the legacy
-       Activity.onBackPressed() chain. On Android 16 (targetSdk 36) predictive
-       back is enforced and the system stops calling Activity.onBackPressed(),
-       so every JS back path silently died and Back exited the app outright.
-       This opt-out restores the legacy callback chain so the exit dialog,
-       group-room close and stack pop all work again on Android 16 devices. -->
+       Activity.onBackPressed() chain. On an Android 16 device, for apps
+       targeting API 36, predictive back is enforced by default: the system
+       stops calling Activity.onBackPressed() and stops dispatching
+       KeyEvent.KEYCODE_BACK, so every JS back path silently died and Back
+       exited the app outright. Per the Android 16 behavior-change docs, the
+       sanctioned temporary escape for an app that intercepts back but has not
+       migrated to OnBackInvokedCallback/OnBackPressedDispatcher is exactly this
+       opt-out: it tells the system to ignore OnBackInvokedCallback and keep
+       routing Back through the legacy chain. It is honoured at targetSdk 36 —
+       verified against developer.android.com/about/versions/16/behavior-changes-16
+       ("Migration or opt-out required for predictive back") and
+       developer.android.com guide/navigation/custom-back/predictive-back-gesture
+       ("Opt out of predictive back"), so targetSdk need not be pinned to 35.
+       The real migration (RN/AndroidX-backed predictive back) is future work,
+       not part of this fix. -->
   <application android:name=".MainApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="true" android:theme="@style/AppTheme" android:supportsRtl="true" android:enableOnBackInvokedCallback="false" android:fullBackupContent="@xml/secure_store_backup_rules" android:dataExtractionRules="@xml/secure_store_data_extraction_rules">
     <!-- Google Maps SDK key (react-native-maps). Value lives in res/values/strings.xml -->
     <meta-data android:name="com.google.android.geo.API_KEY" android:value="@string/google_maps_api_key"/>
