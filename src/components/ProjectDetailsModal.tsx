@@ -15,19 +15,25 @@
 // Previous behaviour: every plot project got the lat/lng overlay preview, which
 // cannot show an uploaded layout image. Legacy projects (E1 answers 404) keep the
 // overlay preview and View Plot Layout button exactly as before.
+//
+// Action buttons row (gallery, video, action buttons task): 5 quick-action pills
+// (Quotation, Share, QR, Map, Brochure) live just below the cover/name block and
+// above the details grid, so users find them without scrolling.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import SlidePageModal from './SlidePageModal';
 import {
-  Modal, View, Text, ScrollView, Pressable, Image, StyleSheet, Dimensions,
+  Modal, View, Text, ScrollView, FlatList, Pressable, Image, StyleSheet, Dimensions,
   TouchableOpacity, Share, Linking, ActivityIndicator,
 } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
 import MapView, { Overlay, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   X, MapPin, IndianRupee, BedDouble, Ruler, CheckCircle,
   Building2, Layers, Compass, Landmark, LayoutTemplate, Share2,
   Phone, MessageCircle, ShieldCheck, Navigation, Check, Users,
+  Film, QrCode, FileText,
 } from '../icons';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
@@ -111,6 +117,9 @@ export default function ProjectDetailsModal({ project, onClose, variant = 'defau
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+
+  // QR modal — shown when the user taps 📱 QR in the action buttons row.
+  const [qrVisible, setQrVisible] = useState(false);
 
   // Fetch layout metadata to check for overlay presence.
   // The result is null until loaded; both button and preview are hidden while null
@@ -334,6 +343,7 @@ export default function ProjectDetailsModal({ project, onClose, variant = 'defau
   const gallery = (project.galleryImages || []).map(urlOf).filter(Boolean) as string[];
 
   return (
+    <>
     <Modal visible={!!project} animationType="slide" transparent onRequestClose={onClose}>
       <View style={m.overlay}>
         <Pressable style={m.backdropTouch} onPress={onClose} />
@@ -399,6 +409,170 @@ export default function ProjectDetailsModal({ project, onClose, variant = 'defau
                   </View>
                 ) : null}
               </View>
+
+              {/* ── Full image gallery ──────────────────────────────────────
+                  Source: project.media?.galleryImages (each has .url).
+                  Cover is prepended when it exists and not already in gallery.
+                  Previous behaviour: gallery was only shown at the bottom using
+                  the flat project.galleryImages array; this dedicated section
+                  surfaces it at the top where the user expects it. */}
+              {(() => {
+                const coverUrl = cover;
+                const mediaGallery: string[] = Array.isArray((project as any).media?.galleryImages)
+                  ? (project as any).media.galleryImages.map((g: any) => (typeof g === 'string' ? g : g?.url)).filter(Boolean)
+                  : [];
+                const allImages: string[] = coverUrl && !mediaGallery.includes(coverUrl)
+                  ? [coverUrl, ...mediaGallery]
+                  : mediaGallery;
+                if (allImages.length === 0) return (
+                  <View style={m.galleryPlaceholder}>
+                    <Text style={m.galleryPlaceholderText}>No images available</Text>
+                  </View>
+                );
+                return (
+                  <>
+                    <Text style={m.sectionTitle}>Gallery</Text>
+                    <FlatList
+                      data={allImages}
+                      keyExtractor={(item, i) => `${item}-${i}`}
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ paddingRight: 8 }}
+                      renderItem={({ item }) => (
+                        <Image source={{ uri: item }} style={m.galleryFull} resizeMode="cover" />
+                      )}
+                    />
+                  </>
+                );
+              })()}
+
+              {/* ── Video row ───────────────────────────────────────────────
+                  Source: project.media?.videos (each has .url). Tapping opens
+                  the URL in the browser — no native player needed. Section is
+                  skipped entirely when no videos exist. */}
+              {(() => {
+                const videos: string[] = Array.isArray((project as any).media?.videos)
+                  ? (project as any).media.videos.map((v: any) => (typeof v === 'string' ? v : v?.url)).filter(Boolean)
+                  : [];
+                if (videos.length === 0) return null;
+                return (
+                  <>
+                    <Text style={m.sectionTitle}>Videos</Text>
+                    <FlatList
+                      data={videos}
+                      keyExtractor={(item, i) => `${item}-${i}`}
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ paddingRight: 8 }}
+                      renderItem={({ item }) => (
+                        <Pressable
+                          style={m.videoThumb}
+                          onPress={() => Linking.openURL(item).catch(() => {})}
+                          accessibilityRole="button"
+                          accessibilityLabel="Play video"
+                        >
+                          <View style={m.videoPlayOverlay}>
+                            <Film size={24} color="#fff" />
+                          </View>
+                        </Pressable>
+                      )}
+                    />
+                  </>
+                );
+              })()}
+
+              {/* ── Action buttons row ──────────────────────────────────────
+                  5 pills: Quotation | Share | QR | Map | Brochure.
+                  Horizontal ScrollView so narrow phones don't clip the last button. */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={m.actionRow}
+                style={{ marginTop: 18 }}
+              >
+                {/* Quotation */}
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => {
+                    router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: project.id } } as any);
+                    onClose();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Quotation"
+                >
+                  <FileText size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Quotation</Text>
+                </Pressable>
+
+                {/* Share Link */}
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => Share.share({
+                    message: project.slug
+                      ? `https://homeintown.in/projects/${project.slug}`
+                      : project.name,
+                  })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Share link"
+                >
+                  <Share2 size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Share</Text>
+                </Pressable>
+
+                {/* QR */}
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => setQrVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="QR code"
+                >
+                  <QrCode size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>QR</Text>
+                </Pressable>
+
+                {/* Map */}
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => {
+                    const lat = project.latitude;
+                    const lng = project.longitude;
+                    if (lat && lng) {
+                      Linking.openURL(`geo:${lat},${lng}?q=${lat},${lng}`).catch(() => {});
+                    } else if (project.googleMapLink) {
+                      Linking.openURL(project.googleMapLink).catch(() => {});
+                    } else {
+                      // No location available — silent no-op in the default sheet;
+                      // the green variant has a toast path via openMaps.
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open in map"
+                >
+                  <MapPin size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Map</Text>
+                </Pressable>
+
+                {/* Brochure */}
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => {
+                    const brochureUrl: string | null =
+                      (project as any).media?.brochurePdf?.url ??
+                      (typeof project.brochureUrl === 'string' ? project.brochureUrl : (project.brochureUrl as any)?.url) ??
+                      null;
+                    if (brochureUrl) {
+                      Share.share({ message: `Brochure: ${project.name}`, url: brochureUrl });
+                      Linking.openURL(brochureUrl).catch(() => {});
+                    }
+                    // No brochure — silent in default sheet; could add alert if needed.
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Brochure"
+                >
+                  <FileText size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Brochure</Text>
+                </Pressable>
+              </ScrollView>
 
               {/* Key details grid */}
               <Text style={m.sectionTitle}>Overview</Text>
@@ -479,6 +653,32 @@ export default function ProjectDetailsModal({ project, onClose, variant = 'defau
         </View>
       </View>
     </Modal>
+
+    {/* QR code modal — shown when user taps the QR action button above.
+        Value is the project's public URL on homeintown.in. When no slug is
+        present, a "Link not available" message is shown instead. */}
+    <Modal visible={qrVisible} transparent animationType="fade" onRequestClose={() => setQrVisible(false)}>
+      <Pressable style={m.qrOverlay} onPress={() => setQrVisible(false)}>
+        <Pressable style={m.qrSheet} onPress={() => {}}>
+          <Text style={m.qrTitle}>Property QR Code</Text>
+          <Text style={m.qrSub} numberOfLines={1}>{project.name}</Text>
+          {project.slug ? (
+            <View style={m.qrBox}>
+              <QRCode
+                value={`https://homeintown.in/projects/${project.slug}`}
+                size={200}
+              />
+            </View>
+          ) : (
+            <Text style={m.qrUnavailable}>Link not available</Text>
+          )}
+          <Pressable style={m.qrClose} onPress={() => setQrVisible(false)}>
+            <X size={18} color={colors.ink} />
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+    </>
   );
 }
 
@@ -551,6 +751,39 @@ const m = StyleSheet.create({
   layoutBtnSecondary: { backgroundColor: colors.brandTint, borderWidth: 1, borderColor: `${colors.brand}33` },
   layoutBtnTextPrimary: { color: '#fff', fontWeight: '700', fontSize: 14 },
   layoutBtnTextSecondary: { color: colors.brand, fontWeight: '700', fontSize: 14 },
+  // ── Action buttons row ────────────────────────────────────────────────────
+  // 5 vertical pill buttons in a horizontal ScrollView. Each is ~70 wide,
+  // icon on top, label below (like tab-bar icons), branded orange on a tinted
+  // background. marginRight 12 gives breathing room between pills.
+  actionRow: { paddingHorizontal: 16, gap: 12, flexDirection: 'row' },
+  actionBtn: {
+    width: 70,
+    alignItems: 'center',
+    backgroundColor: colors.brandTint,
+    borderWidth: 1,
+    borderColor: `${colors.brand}33`,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    gap: 5,
+  },
+  actionBtnLabel: { fontSize: 10.5, fontWeight: '700', color: colors.brand, textAlign: 'center' },
+  // ── Full image gallery ────────────────────────────────────────────────────
+  // Larger tiles (280×180) compared to the existing bottom gallery (160×110).
+  galleryFull: { width: 280, height: 180, borderRadius: 12, marginRight: 8, backgroundColor: colors.cream },
+  galleryPlaceholder: { height: 60, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream, borderRadius: 12, marginTop: 10 },
+  galleryPlaceholderText: { fontSize: 12, color: colors.muted2 },
+  // ── Video row ─────────────────────────────────────────────────────────────
+  videoThumb: { width: 200, height: 140, borderRadius: 12, marginRight: 8, backgroundColor: '#1A1A1A', alignItems: 'center', justifyContent: 'center' },
+  videoPlayOverlay: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
+  // ── QR modal ──────────────────────────────────────────────────────────────
+  qrOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  qrSheet: { backgroundColor: '#FFF9F2', borderRadius: 24, padding: 24, alignItems: 'center', width: 280, position: 'relative' },
+  qrTitle: { fontSize: 16, fontWeight: '800', color: colors.ink, marginBottom: 4 },
+  qrSub: { fontSize: 12, color: colors.muted2, marginBottom: 20, maxWidth: 220, textAlign: 'center' },
+  qrBox: { padding: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: colors.line },
+  qrUnavailable: { fontSize: 14, color: colors.muted, paddingVertical: 20 },
+  qrClose: { position: 'absolute', top: 12, right: 12, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
 });
 
 // ─── Green variant ───

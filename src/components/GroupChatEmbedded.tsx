@@ -523,6 +523,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * succeeds.
    */
   const [drawerError, setDrawerError] = useState<string | null>(null);
+  // QR modal shown from the property details drawer action buttons row.
+  const [detailDrawerQrVisible, setDetailDrawerQrVisible] = useState(false);
   
   // Unit update daily summary state — tracks which dates are expanded to show
   // individual unit pills. Without this, unit_update messages flood the chat.
@@ -6106,6 +6108,104 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 </View>
               )}
 
+              {/* ── Action buttons row ──────────────────────────────────────────
+                  5 quick-action pills just below the cover/name and above the
+                  details table: Quotation, Share, QR, Map, Brochure.
+                  Uses drawerProject for slug/lat/lng/brochure once loaded;
+                  falls back to proj (room projection) for name/price if null.
+                  Previous behaviour: none — these buttons did not exist in this
+                  drawer at all; the user had to leave the group to find them. */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={pd.drawerActionBtnRow}
+                style={{ marginBottom: 12 }}
+              >
+                {/* Quotation */}
+                <Pressable
+                  style={pd.drawerActionBtn}
+                  onPress={() => {
+                    const pName = drawerProject?.name || (proj?.projectName) || activeRoom.name;
+                    const pId   = drawerProject?.id || drawerProjectId || '';
+                    setPropertyDetailsVisible(false);
+                    router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: pId } } as any);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Quotation"
+                >
+                  <FileText size={18} color={colors.brand} />
+                  <Text style={pd.drawerActionBtnLabel}>Quotation</Text>
+                </Pressable>
+
+                {/* Share Link */}
+                <Pressable
+                  style={pd.drawerActionBtn}
+                  onPress={() => {
+                    const slug = drawerProject?.slug;
+                    const pName = drawerProject?.name || (proj?.projectName) || activeRoom.name;
+                    Share.share({ message: slug ? `https://homeintown.in/projects/${slug}` : pName });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Share link"
+                >
+                  <Share2 size={18} color={colors.brand} />
+                  <Text style={pd.drawerActionBtnLabel}>Share</Text>
+                </Pressable>
+
+                {/* QR */}
+                <Pressable
+                  style={pd.drawerActionBtn}
+                  onPress={() => setDetailDrawerQrVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="QR code"
+                >
+                  <QrCode size={18} color={colors.brand} />
+                  <Text style={pd.drawerActionBtnLabel}>QR</Text>
+                </Pressable>
+
+                {/* Map */}
+                <Pressable
+                  style={pd.drawerActionBtn}
+                  onPress={() => {
+                    const lat = drawerProject?.latitude;
+                    const lng = drawerProject?.longitude;
+                    const mapLink = drawerProject?.googleMapLink || (proj as any)?.googleMapLink;
+                    if (lat && lng) {
+                      Linking.openURL(`geo:${lat},${lng}?q=${lat},${lng}`).catch(() => {});
+                    } else if (mapLink) {
+                      Linking.openURL(mapLink).catch(() => {});
+                    } else {
+                      toast.show('Location not available', 'info');
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open in map"
+                >
+                  <MapPin size={18} color={colors.brand} />
+                  <Text style={pd.drawerActionBtnLabel}>Map</Text>
+                </Pressable>
+
+                {/* Brochure */}
+                <Pressable
+                  style={pd.drawerActionBtn}
+                  onPress={() => {
+                    const brochureUrl: string | null = dBrochure ?? null;
+                    const pName = drawerProject?.name || (proj?.projectName) || activeRoom.name;
+                    if (brochureUrl) {
+                      Share.share({ message: `Brochure: ${pName}`, url: brochureUrl });
+                      Linking.openURL(brochureUrl).catch(() => {});
+                    } else {
+                      toast.show('No brochure', 'info');
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Brochure"
+                >
+                  <FileText size={18} color={colors.brand} />
+                  <Text style={pd.drawerActionBtnLabel}>Brochure</Text>
+                </Pressable>
+              </ScrollView>
+
               {/* Details — the structured replacement for the suppressed `📋`
                   server dump.
 
@@ -6216,6 +6316,38 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 </View>
               )}
             </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* QR code modal — opened from the action buttons row in the property
+          details drawer. Slug comes from drawerProject when loaded; proj
+          (room projection) has no slug field. */}
+      <Modal
+        visible={detailDrawerQrVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDetailDrawerQrVisible(false)}
+      >
+        <Pressable style={pd.drawerQrOverlay} onPress={() => setDetailDrawerQrVisible(false)}>
+          <Pressable style={pd.drawerQrSheet} onPress={() => {}}>
+            <Text style={pd.drawerQrTitle}>Property QR Code</Text>
+            <Text style={pd.drawerQrSub} numberOfLines={1}>
+              {drawerProject?.name || (proj?.projectName) || activeRoom?.name || ''}
+            </Text>
+            {drawerProject?.slug ? (
+              <View style={pd.drawerQrBox}>
+                <QRCode
+                  value={`https://homeintown.in/projects/${drawerProject.slug}`}
+                  size={200}
+                />
+              </View>
+            ) : (
+              <Text style={pd.drawerQrUnavailable}>Link not available</Text>
+            )}
+            <Pressable style={pd.drawerQrClose} onPress={() => setDetailDrawerQrVisible(false)}>
+              <X size={18} color={colors.ink} />
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
@@ -7286,6 +7418,30 @@ const pd = StyleSheet.create({
     fontWeight: '700',
     color: colors.brand,
   },
+  // ── Action buttons row (property details drawer) ──────────────────────────
+  // 5 vertical pill buttons in a horizontal ScrollView. Same visual language as
+  // the action buttons in ProjectDetailsModal — icon + label below, branded.
+  drawerActionBtnRow: { paddingHorizontal: 16, gap: 10, flexDirection: 'row' },
+  drawerActionBtn: {
+    width: 68,
+    alignItems: 'center',
+    backgroundColor: colors.brandTint,
+    borderWidth: 1,
+    borderColor: `${colors.brand}33`,
+    borderRadius: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
+    gap: 4,
+  },
+  drawerActionBtnLabel: { fontSize: 10, fontWeight: '700', color: colors.brand, textAlign: 'center' },
+  // ── QR modal (property details drawer) ────────────────────────────────────
+  drawerQrOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  drawerQrSheet: { backgroundColor: colors.white, borderRadius: 24, padding: 24, alignItems: 'center', width: 280, position: 'relative' },
+  drawerQrTitle: { fontSize: 16, fontWeight: '800', color: colors.ink, marginBottom: 4 },
+  drawerQrSub: { fontSize: 12, color: colors.muted2, marginBottom: 20, maxWidth: 220, textAlign: 'center' },
+  drawerQrBox: { padding: 12, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
+  drawerQrUnavailable: { fontSize: 14, color: colors.muted, paddingVertical: 20 },
+  drawerQrClose: { position: 'absolute', top: 12, right: 12, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
 });
 
 // Group info sheet — avatar / counts / admins / media / member rows / actions.
