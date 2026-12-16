@@ -323,11 +323,17 @@ export default function HomeDashboard() {
   // the active tab's ref via tabRef.current.
   const leadmatchBackRef = useRef<(() => void) | null>(null);
   const mygroupBackRef = useRef<(() => void) | null>(null);
-  const handleLeadmatchGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void }) => {
+  // My Group header "+": the Groups pane's Create Group trigger, delivered by
+  // the same onActionsReady contract as the back refs. The pane's own "+"
+  // scrolls away with its list header, so without this hand-off the header
+  // button could not reach the sheet.
+  const mygroupCreateRef = useRef<(() => void) | null>(null);
+  const handleLeadmatchGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void; createGroup: () => void }) => {
     leadmatchBackRef.current = a.back;
   }, []);
-  const handleMygroupGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void }) => {
+  const handleMygroupGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void; createGroup: () => void }) => {
     mygroupBackRef.current = a.back;
+    mygroupCreateRef.current = a.createGroup;
   }, []);
   const [lmMatchCount, setLmMatchCount] = useState<number | null>(null);
   const handleLmMatchCount = useCallback((n: number | null) => setLmMatchCount(n), []);
@@ -472,18 +478,36 @@ export default function HomeDashboard() {
               <Text style={s.hdrActText}>Upload</Text>
             </Pressable>
           )}
-          {/* My Group: transparent search icon on the right of the header. */}
+          {/* My Group: Create Group "+" beside Search, then the transparent
+              search icon on the right of the header. The "+" the pane renders
+              lives inside the Groups list's SCROLL header, so it is only visible
+              while the groups list is at the top and the Groups pane is the one
+              mounted; this header button is reachable from any scroll position
+              and any My Group sub-pane (the hub re-mounts the Groups pane and
+              opens the sheet — same queue pattern as My Post / Matching). */}
           {tab === 'mygroup' && (
-            <Pressable
-              style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
-              onPress={() => setGroupSearchOpen((v) => !v)}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel={groupSearchOpen ? 'Close group search' : 'Search groups'}
-            >
-              <Search size={19} color={HG.green} strokeWidth={groupSearchOpen ? 2.8 : 2.2} />
-              <Text style={[s.hdrActText, groupSearchOpen && { textDecorationLine: 'underline' }]}>Search</Text>
-            </Pressable>
+            <>
+              <Pressable
+                style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
+                onPress={() => mygroupCreateRef.current?.()}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel="Create group"
+              >
+                <Plus size={19} color={HG.green} strokeWidth={2.2} />
+                <Text style={s.hdrActText}>Create</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
+                onPress={() => setGroupSearchOpen((v) => !v)}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={groupSearchOpen ? 'Close group search' : 'Search groups'}
+              >
+                <Search size={19} color={HG.green} strokeWidth={groupSearchOpen ? 2.8 : 2.2} />
+                <Text style={[s.hdrActText, groupSearchOpen && { textDecorationLine: 'underline' }]}>Search</Text>
+              </Pressable>
+            </>
           )}
         </View>
       </View>

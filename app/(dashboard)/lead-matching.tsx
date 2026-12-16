@@ -29,6 +29,10 @@ type GroupActions = {
   matching: () => void;
   resetToLanding: () => void;
   back: () => void;
+  // Opens the Groups pane's Create Group sheet from OUTSIDE the pane. The pane's
+  // own "+" scrolls away with the list header, so crm.tsx's My Group header
+  // button drives the same sheet through this trigger instead of duplicating it.
+  createGroup: () => void;
 };
 
 const CONF_COLOR = (c: number) => c >= 0.8 ? colors.greenText : c >= 0.5 ? colors.amberText : colors.redText;
@@ -351,7 +355,10 @@ export default function LeadMatchingHub({
   // Stable identity so the child's onActionsReady effect doesn't re-run each render.
   const handleActionsReady = useCallback((a: GroupActions) => {
     groupActionsRef.current = a;
-    onGroupActionsReady?.(a);
+    // The hub-level createGroup (any-pane wrapper below) replaces the pane's raw
+    // trigger on the way up, so the host header's "+" also works from the Chats /
+    // assistant pane, not just while the Groups pane is mounted.
+    onGroupActionsReady?.({ ...a, createGroup: () => runCreateGroupRef.current() });
     const pending = pendingActionRef.current;
     if (pending) {
       pendingActionRef.current = null;
@@ -367,9 +374,17 @@ export default function LeadMatchingHub({
   const [matchCount, setMatchCount] = useState<number | null>(null);
   // Triggers published by the GROUPS pane, so Matching can open its popup there.
   const groupsActionsRef = useRef<GroupActions | null>(null);
+  // Same queue pattern as pendingActionRef, but for the Create Group sheet: the
+  // header "+" can fire while the Chats pane is showing (Groups unmounted), so
+  // the pane is re-mounted first and the sheet opens once it publishes.
+  const pendingCreateRef = useRef(false);
   const handleGroupsActionsReady = useCallback((a: GroupActions) => {
     groupsActionsRef.current = a;
-    onGroupActionsReady?.(a);
+    onGroupActionsReady?.({ ...a, createGroup: () => runCreateGroupRef.current() });
+    if (pendingCreateRef.current) {
+      pendingCreateRef.current = false;
+      setTimeout(() => a.createGroup(), 450);
+    }
   }, [onGroupActionsReady]);
   const handleMatchCountChange = useCallback((n: number | null) => setMatchCount(n), []);
   // Whether AI Assist applies to the room the assistant pane currently has open.
@@ -446,6 +461,21 @@ export default function LeadMatchingHub({
     pendingActionRef.current = kind;
     setTab('assistant');
   };
+  // Header Create Group (crm.tsx navRight "+"): when the Groups pane is live,
+  // fire its trigger straight away; when it is not (Chats pane open), re-mount it
+  // and let handleGroupsActionsReady open the queued sheet once the pane
+  // publishes — the same queue trick as My Post / Matching above, because the
+  // pane holding the Create sheet is the one a pane switch unmounts.
+  const runCreateGroup = () => {
+    if (tab === 'groups' && groupsActionsRef.current) {
+      groupsActionsRef.current.createGroup();
+      return;
+    }
+    pendingCreateRef.current = true;
+    setTab('groups');
+  };
+  const runCreateGroupRef = useRef(runCreateGroup);
+  runCreateGroupRef.current = runCreateGroup;
   // Stable wrappers for the host header (runAssistantAction closes over `tab`).
   const runActionRef = useRef(runAssistantAction);
   runActionRef.current = runAssistantAction;

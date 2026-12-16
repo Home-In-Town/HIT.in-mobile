@@ -285,6 +285,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // Called by crm.tsx's gesture-nav beforeRemove handler when a group room
     // is open — closes the room or the group info modal instead of popping.
     back: () => void;
+    // Opens the Create Group sheet from OUTSIDE this component: the My Group
+    // tab's header "+" (navRight in crm.tsx) fires it. The pane's own scroll
+    // header "+" only exists while the groups list is on screen, so without
+    // this hand-off the header button would have to reach into pane state.
+    createGroup: () => void;
   }) => void;
   // How many projects this user's own requirements currently match, reported
   // upward so the hub can put a number on its Matching pill. `null` means "not
@@ -2351,13 +2356,28 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // reason.
   }, [openRoom]);
 
+  // Latest-closure refs: closeRoom reads live state (activeRoom) directly, so a
+  // useCallback([]) wrapper must not capture the first render's copy of it.
+  const closeRoomRef = useRef(closeRoom);
+  closeRoomRef.current = closeRoom;
+  // Opens the Create Group sheet on demand from the host header. The pane's own
+  // "+" only renders in the groups-list view, but the My Group tab header is
+  // always visible — including while a room thread is open — so this first
+  // returns to the list (the Create Modal also only renders there); previously
+  // the sheet would have silently failed to appear. Stable via refs like the
+  // triggers above, so the publish effect below does not re-fire per render.
+  const aiCreateGroup = useCallback(() => {
+    if (activeRoomIdRef.current) closeRoomRef.current?.();
+    setShowCreate(true);
+  }, []);
+
   // Expose post / matching / reset to the parent hub. All three are
   // useCallback-stable and read live state through refs, so publishing them is
   // safe — the previous version captured the first render's `aiMode` (always
   // false), which is why "My Post" and "Matching" sometimes did nothing.
   useEffect(() => {
-    onActionsReady?.({ post: aiPost, matching: aiMatching, resetToLanding: aiResetToLanding, back: handleThreadBack });
-  }, [onActionsReady, aiPost, aiMatching, aiResetToLanding, handleThreadBack]);
+    onActionsReady?.({ post: aiPost, matching: aiMatching, resetToLanding: aiResetToLanding, back: handleThreadBack, createGroup: aiCreateGroup });
+  }, [onActionsReady, aiPost, aiMatching, aiResetToLanding, handleThreadBack, aiCreateGroup]);
 
   const handleInterested = useCallback(async (projectId: string, messageId: string) => {
     if (!projectId) {
