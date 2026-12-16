@@ -230,7 +230,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, filterRowExtra, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
@@ -257,9 +257,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // map tab for this project. The host owns the tab state, so this is a
   // bubble-up callback rather than any navigation done here.
   onViewPropertyMap?: (projectId: string) => void;
-  // Extra controls rendered at the end of the group-filter icon row (the hub
-  // puts its Chats / My Post / Matching icons here, beside Property Groups).
-  filterRowExtra?: React.ReactNode;
+  // Extra controls at the end of the group-filter row were REMOVED (user
+  // request): the hub used to append its My Post / Matching icon buttons here
+  // via a filterRowExtra prop, crowding the row to five slots. The row is now
+  // exactly My Groups · Chats · Property Groups; those two actions remain
+  // reachable from the Lead Match tab's header icons in crm.tsx.
   onRoomOpenChange?: (open: boolean) => void;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
@@ -4062,10 +4064,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             : 'Groups you join appear here, and public groups show up under Discover Groups.';
 
     // Equal-width slots: My Groups, Chats (in Discover's place), Property
-    // Groups, then the host's extra buttons, each a transparent icon with a small
-    // label. Single-select; tapping the ACTIVE one clears it (there is no "All"
-    // chip, so the chip itself is the way out). Previously a horizontal row of
-    // orange text pills.
+    // Groups, each a transparent icon with a small label. The host's extra
+    // My Post / Matching buttons that used to be appended here (filterRowExtra)
+    // were removed per user request — three slots only. Single-select; tapping
+    // the ACTIVE one clears it (there is no "All" chip, so the chip itself is
+    // the way out). Previously a horizontal row of orange text pills.
     const groupFilterRow = (
       <View style={s.filterRowEven}>
         {GROUP_FILTERS.map(f => {
@@ -4106,7 +4109,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             </Pressable>
           );
         })}
-        {filterRowExtra}
       </View>
     );
 

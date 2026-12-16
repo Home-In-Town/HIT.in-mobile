@@ -240,37 +240,13 @@ const LM = {
   cream: '#F7FBF5', text: '#142D24', aqua: '#DDF3EF',
 };
 
-// ── Green icon button (Chats / My Post / Matching in the Groups filter row) ──
+// GreenIconBtn (the My Post / Matching icon slots this hub used to hand into
+// the Groups pane's filter row via filterRowExtra) was removed with that prop:
+// the user asked for a three-slot row (My Groups · Chats · Property Groups), and
+// nothing else rendered those buttons, so the helper and its greenSlot/greenBtn
+// styles are gone too.
 const HG_GREEN = '#1F4D3A';
 const HG_GREEN_SOFT = '#E7F0EA';
-function GreenIconBtn({ label, Icon, active, count, onPress }: {
-  label: string;
-  Icon: LucideIcon;
-  active?: boolean;
-  count?: number | null;
-  onPress: () => void;
-}) {
-  return (
-    // Same equal-width slot as the Groups filters (flex: 1): circle icon with a
-    // small label underneath.
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [hub.greenSlot, pressed && { opacity: 0.6, transform: [{ scale: 0.94 }] }]}
-      accessibilityRole="button"
-      accessibilityLabel={typeof count === 'number' && count > 0 ? `${label}, ${count}` : label}
-    >
-      <View style={hub.greenBtn}>
-        <Icon size={20} color={HG_GREEN} strokeWidth={active ? 2.8 : 2} />
-        {typeof count === 'number' && count > 0 && (
-          <View style={[hub.aiPillBadge, hub.aiPillBadgeCorner, { backgroundColor: HG_GREEN, right: -4 }]}>
-            <Text style={hub.aiPillBadgeText}>{count}</Text>
-          </View>
-        )}
-      </View>
-      <Text style={hub.greenSlotText} numberOfLines={1}>{label}</Text>
-    </Pressable>
-  );
-}
 
 // ── Sub-row AI action pill (My Post / Matching) ───────────────
 // The exact pill look these two had before they were merged into this row, when
@@ -524,21 +500,10 @@ export default function LeadMatchingHub({
   const showSubRow = false;
   const showAssistantBack = view === 'mygroup' && tab === 'assistant';
 
-  // Chats · My Post · Matching as green icon buttons, handed to the Groups
-  // pane's filter row. Same handlers as the sub-row pills.
-  const groupRowExtra = (
-    <>
-      <GreenIconBtn label="My Post" Icon={Building2} onPress={() => runAssistantAction('post')} />
-      {/* Opens the Your Matches popup over the Groups list itself (no switch
-          to the AI-chat pane, whose property cards used to show behind it). */}
-      <GreenIconBtn
-        label="Matching"
-        Icon={Target}
-        count={matchCount}
-        onPress={() => (groupsActionsRef.current ? groupsActionsRef.current.matching() : runAssistantAction('matching'))}
-      />
-    </>
-  );
+  // groupRowExtra (this hub's My Post / Matching GreenIconBtns handed to the
+  // Groups pane as filterRowExtra) was removed per user request: the My Group
+  // filter row is now exactly My Groups · Chats · Property Groups. The two
+  // actions remain reachable from the Lead Match tab's header icons in crm.tsx.
 
   // Lead Match banner — handed to the AI room's feed as its LIST HEADER, so it
   // scrolls away with the property cards (not sticky). My Post / Matching sit in
@@ -701,7 +666,6 @@ export default function LeadMatchingHub({
             // Driven by the Groups-pane search pill above; the field only appears
             // when the user turns it on.
             showSearch={groupSearchOpen ?? showGroupSearch}
-            filterRowExtra={view === 'mygroup' ? groupRowExtra : undefined}
             onChatsPress={view === 'mygroup' ? () => setTab('chats') : undefined}
             onActionsReady={handleGroupsActionsReady}
             onMatchCountChange={handleMatchCountChange}
@@ -841,11 +805,9 @@ const hub = StyleSheet.create({
   backBar: { paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#EAF8EE', borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   backText: { fontSize: 15, fontWeight: '700', color: HG_GREEN },
-  // Green circular icon button used in the Groups filter row.
-  // Transparent (no fill), same footprint as the Groups filter icons.
-  greenBtn: { width: 40, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
-  greenSlot: { flex: 1, alignItems: 'center', gap: 4 },
-  greenSlotText: { fontSize: 9.5, fontWeight: '700', color: HG_GREEN, textAlign: 'center' },
+  // greenBtn / greenSlot / greenSlotText were the GreenIconBtn styles for the
+  // My Post / Matching slots this hub appended to the Groups filter row; they
+  // went with that removed row-extra (see the note near HG_GREEN above).
   subTabIcon: { flexShrink: 0 },
   // flexShrink: 1 is what makes numberOfLines={1} on the label effective. RN
   // defaults flexShrink to 0, so without it a label is measured at its intrinsic
