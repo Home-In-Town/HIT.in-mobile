@@ -4426,7 +4426,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                           {/* Cover image — falls back to a neutral placeholder */}
                           <View style={s.createProjectThumb}>
                             {p?.coverImage ? (
-                              <Image source={{ uri: p.coverImage }} style={s.createProjectThumbImg} />
+                              <Image source={{ uri: typeof p.coverImage === 'string' ? p.coverImage : (p.coverImage as any)?.url }} style={s.createProjectThumbImg} />
                             ) : (
                               <Building2 size={22} color={colors.muted} />
                             )}
