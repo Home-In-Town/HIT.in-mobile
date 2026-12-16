@@ -467,15 +467,16 @@ export default function LeadMatchingHub({
   // publishes — the same queue trick as My Post / Matching above, because the
   // pane holding the Create sheet is the one a pane switch unmounts.
   const runCreateGroup = () => {
-    if (tab === 'groups' && groupsActionsRef.current) {
-      groupsActionsRef.current.createGroup();
-      return;
-    }
-    pendingCreateRef.current = true;
-    setTab('groups');
+    setCreateGroupSignal(n => n + 1);
+    if (tab !== 'groups') setTab('groups');
   };
   const runCreateGroupRef = useRef(runCreateGroup);
   runCreateGroupRef.current = runCreateGroup;
+  // Signal counter passed directly to the groups-pane GroupChatEmbedded so it
+  // can open the Create Group modal without waiting for onActionsReady to fire.
+  // Incremented every time runCreateGroup is called — the effect in
+  // GroupChatEmbedded watches this and calls setShowCreate(true) immediately.
+  const [createGroupSignal, setCreateGroupSignal] = React.useState(0);
   // Stable wrappers for the host header (runAssistantAction closes over `tab`).
   const runActionRef = useRef(runAssistantAction);
   runActionRef.current = runAssistantAction;
@@ -699,6 +700,7 @@ export default function LeadMatchingHub({
             onChatsPress={view === 'mygroup' ? () => setTab('chats') : undefined}
             onActionsReady={handleGroupsActionsReady}
             onMatchCountChange={handleMatchCountChange}
+            openCreateGroupSignal={createGroupSignal}
           />
         ) : (
           <GroupChatEmbedded

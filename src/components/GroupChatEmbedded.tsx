@@ -230,7 +230,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress, openCreateGroupSignal }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
@@ -263,6 +263,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // exactly My Groups · Chats · Property Groups; those two actions remain
   // reachable from the Lead Match tab's header icons in crm.tsx.
   onRoomOpenChange?: (open: boolean) => void;
+  // Direct trigger to open the Create Group modal from the parent (e.g. the
+  // My Group tab's navRight "+" in crm.tsx). Using a prop avoids the ref/queue
+  // race where onActionsReady fires only after the Groups pane mounts — a prop
+  // is wired at render time and always works.
+  openCreateGroupSignal?: number;
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
   // the thread's back button is hidden — used when this component IS the
@@ -2403,6 +2408,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     setShowCreate(true);
   }, []);
 
+  // openCreateGroupSignal: incremented by the parent (crm.tsx navRight "+") to
+  // open the Create Group modal directly — bypasses the onActionsReady ref/queue
+  // race that caused the modal to silently do nothing when tapped before the
+  // Groups pane had published its actions.
+  useEffect(() => {
+    if (!openCreateGroupSignal) return;
+    if (activeRoomIdRef.current) closeRoomRef.current?.();
+    setShowCreate(true);
+  }, [openCreateGroupSignal]);
+
   // Expose post / matching / reset to the parent hub. All three are
   // useCallback-stable and read live state through refs, so publishing them is
   // safe — the previous version captured the first render's `aiMode` (always
@@ -3884,6 +3899,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       setMyRooms(prev => [r, ...prev]);
       setShowCreate(false);
       setRoomForm({ name: '', city: '', location: '' });
+      // Refresh the full rooms list so the new group appears in the correct
+      // section (Area Groups) without requiring a manual pull-to-refresh.
+      loadRooms('');
       openRoom(r);
     } catch (e: any) { toast.show(e?.message || 'Failed', 'error'); }
     finally { setCreating(false); }
