@@ -19,6 +19,11 @@
 // Action buttons row (gallery, video, action buttons task): 5 quick-action pills
 // (Quotation, Share, QR, Map, Brochure) live just below the cover/name block and
 // above the details grid, so users find them without scrolling.
+//
+// Both variants render the spec sheet now. Previous behaviour: the pills, QR
+// modal, video row and unit grid existed only in the default variant, which no
+// call site renders (both pass variant="green"), so users never saw them; the
+// green variant also shows the read-only unit grid for flat projects.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import SlidePageModal from './SlidePageModal';
@@ -46,6 +51,7 @@ import { corners, cornersToGroundOverlay, plotLayoutUrl } from '../lib/plotLayou
 import { isPlotPropertyType } from '../lib/plotMap';
 import { fetchPublicPlotMap } from '../lib/plotMapApi';
 import PlotMapCanvas from './plotmap/PlotMapCanvas';
+import UnitGrid from './units/UnitGrid';
 import { computeViewport } from '../lib/plotMapViewport';
 import { plotsForSheet } from '../lib/plotMap';
 import type { PublicLayout } from '../types/plots';
@@ -574,6 +580,18 @@ export default function ProjectDetailsModal({ project, onClose, variant = 'defau
                 </Pressable>
               </ScrollView>
 
+              {/* Unit grid — flats only (spec's conditional section). Plot
+                  projects get the plot map preview below instead, so availability
+                  is not shown twice. Previous behaviour: this modal had no unit
+                  grid at all — the grid existed only in the group-chat surfaces.
+                  Read-only: this sheet is a viewing surface, not the editor. */}
+              {project.units?.length && !isPlotData(project) ? (
+                <>
+                  <Text style={m.sectionTitle}>Units</Text>
+                  <UnitGrid units={project.units} canEdit={false} />
+                </>
+              ) : null}
+
               {/* Key details grid */}
               <Text style={m.sectionTitle}>Overview</Text>
               <View style={m.grid}>
@@ -806,9 +824,27 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
   // Plot map / layout section from the host (ours; absent from the incoming snapshot).
   plotSection?: React.ReactNode;
 }) {
+  const router = useRouter();
+  // QR modal state — the green page previously had no QR entry at all; the QR
+  // pill + modal below reuse the default sheet's pattern and styles.
+  const [qrVisible, setQrVisible] = useState(false);
   const cover = coverOf(project);
   const gallery = (project.galleryImages || []).map(urlOf).filter(Boolean) as string[];
-  const images = [cover, ...gallery].filter(Boolean) as string[];
+  // Media-object gallery/videos (project.media.*) carry the same assets as the
+  // flat fields on some projects, so both sources are merged and de-duplicated —
+  // exactly what the default variant's gallery/video rows already do.
+  const mediaGallery: string[] = Array.isArray((project as any).media?.galleryImages)
+    ? (project as any).media.galleryImages.map((g: any) => (typeof g === 'string' ? g : g?.url)).filter(Boolean)
+    : [];
+  const images = [cover, ...gallery, ...mediaGallery]
+    .filter((u): u is string => !!u)
+    .filter((u, i, arr) => arr.indexOf(u) === i);
+  const videos: string[] = ([
+    ...(((project as any).videos || []) as any[]).map(urlOf),
+    ...(Array.isArray((project as any).media?.videos)
+      ? (project as any).media.videos.map((v: any) => (typeof v === 'string' ? v : v?.url))
+      : []),
+  ].filter(Boolean) as string[]).filter((u, i, arr) => arr.indexOf(u) === i);
   const [heroIdx, setHeroIdx] = useState(0);
   const hero = images[heroIdx] || null;
   const rent = isRent(project);
@@ -837,6 +873,7 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
   };
 
   return (
+    <>
     <SlidePageModal visible={visible} transparent onRequestClose={onClose}>
       <View style={[g.overlay, { paddingTop: topInset }]}>
         <View style={g.sheet}>
@@ -877,15 +914,54 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
               )}
             </View>
 
-            {/* Thumbnails strip — tap to swap the hero image */}
-            {images.length > 1 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={g.thumbs}>
-                {images.map((u, i) => (
-                  <Pressable key={`${u}-${i}`} onPress={() => setHeroIdx(i)} accessibilityLabel={`Photo ${i + 1}`}>
-                    <Image source={{ uri: u }} style={[g.thumb, i === heroIdx && g.thumbActive]} />
-                  </Pressable>
-                ))}
-              </ScrollView>
+            {/* Gallery scroll row — spec's "[IMG1] [IMG2] →" images row. It replaces
+                the old 62×46 thumbnail strip (which was the green page's only
+                gallery): tiles are now full-width like the default sheet's row,
+                and tapping a tile still swaps the hero above, so that behaviour
+                is kept rather than lost. */}
+            {images.length > 0 && (
+              <>
+                <Text style={[g.section, g.sectionPad]}>Gallery</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingHorizontal: 18 }}
+                >
+                  {images.map((u, i) => (
+                    <Pressable key={`${u}-${i}`} onPress={() => setHeroIdx(i)} accessibilityLabel={`Photo ${i + 1}`} accessibilityRole="imagebutton">
+                      <Image source={{ uri: u }} style={[m.galleryFull, i === heroIdx && g.thumbActiveBorder]} resizeMode="cover" />
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+
+            {/* Videos row — spec's "[VID1] [VID2] →" row, same shape as the
+                default variant's. Skipped entirely when the project has no
+                videos; tapping opens the URL in the browser. */}
+            {videos.length > 0 && (
+              <>
+                <Text style={[g.section, g.sectionPad]}>Videos</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingHorizontal: 18 }}
+                >
+                  {videos.map((url) => (
+                    <Pressable
+                      key={url}
+                      style={m.videoThumb}
+                      onPress={() => Linking.openURL(url).catch(() => {})}
+                      accessibilityRole="button"
+                      accessibilityLabel="Play video"
+                    >
+                      <View style={m.videoPlayOverlay}>
+                        <Film size={24} color="#fff" />
+                      </View>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
             )}
 
             <View style={g.pad}>
@@ -921,6 +997,97 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
                   </View>
                 ))}
               </View>
+
+              {/* Action pills row — spec's Quotation | Share | QR | Map | Brochure
+                  row. Previous behaviour: these pills existed only in the
+                  default variant of this modal, which no call site renders
+                  (both pass variant="green"), so the green page — the only one
+                  users see — had none of them. Same handlers as the default
+                  variant; Map goes through openMaps() because it has the green
+                  page's name/place fallbacks instead of a silent no-op. */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={m.actionRow}
+                style={{ marginTop: 18 }}
+              >
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => {
+                    router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: project.id } } as any);
+                    onClose();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Quotation"
+                >
+                  <FileText size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Quotation</Text>
+                </Pressable>
+
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => Share.share({
+                    message: project.slug
+                      ? `https://homeintown.in/projects/${project.slug}`
+                      : project.name,
+                  })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Share link"
+                >
+                  <Share2 size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Share</Text>
+                </Pressable>
+
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => setQrVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="QR code"
+                >
+                  <QrCode size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>QR</Text>
+                </Pressable>
+
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={openMaps}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open in map"
+                >
+                  <MapPin size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Map</Text>
+                </Pressable>
+
+                <Pressable
+                  style={m.actionBtn}
+                  onPress={() => {
+                    const brochureUrl: string | null =
+                      (project as any).media?.brochurePdf?.url ??
+                      (typeof project.brochureUrl === 'string' ? project.brochureUrl : (project.brochureUrl as any)?.url) ??
+                      null;
+                    if (brochureUrl) {
+                      Share.share({ message: `Brochure: ${project.name}`, url: brochureUrl });
+                      Linking.openURL(brochureUrl).catch(() => {});
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Brochure"
+                >
+                  <FileText size={20} color={colors.brand} />
+                  <Text style={m.actionBtnLabel}>Brochure</Text>
+                </Pressable>
+              </ScrollView>
+
+              {/* Unit grid — flats only (spec's conditional section); plot projects
+                  get the injected plot map section instead. Read-only, like the
+                  group-chat details drawer's grid: this page is a viewer, the
+                  editor lives with the group room. */}
+              {project.units?.length && !isPlotData(project) ? (
+                <>
+                  <Text style={g.section}>Units</Text>
+                  <UnitGrid units={project.units} canEdit={false} />
+                </>
+              ) : null}
 
               {/* Overview */}
               <Text style={g.section}>Overview</Text>
@@ -1016,6 +1183,33 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
         </View>
       </View>
     </SlidePageModal>
+
+      {/* QR code modal — opened by the QR pill above. Same pattern as the
+          default variant's modal (which was unreachable code until now): the
+          value is the project's public homeintown.in URL, and a slug-less
+          project shows "Link not available" instead of a broken code. */}
+      <Modal visible={qrVisible} transparent animationType="fade" onRequestClose={() => setQrVisible(false)}>
+        <Pressable style={m.qrOverlay} onPress={() => setQrVisible(false)}>
+          <Pressable style={m.qrSheet} onPress={() => {}}>
+            <Text style={m.qrTitle}>Property QR Code</Text>
+            <Text style={m.qrSub} numberOfLines={1}>{project.name}</Text>
+            {project.slug ? (
+              <View style={m.qrBox}>
+                <QRCode
+                  value={`https://homeintown.in/projects/${project.slug}`}
+                  size={200}
+                />
+              </View>
+            ) : (
+              <Text style={m.qrUnavailable}>Link not available</Text>
+            )}
+            <Pressable style={m.qrClose} onPress={() => setQrVisible(false)}>
+              <X size={18} color={colors.ink} />
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -1044,6 +1238,10 @@ const g = StyleSheet.create({
   counter: { position: 'absolute', right: 14, bottom: 14, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10 },
   counterText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   thumbs: { gap: 8, paddingHorizontal: 18, paddingTop: 12 },
+  // Gallery/Videos section titles outside g.pad carry their own side padding.
+  sectionPad: { paddingHorizontal: 18 },
+  // Highlights the gallery tile whose image is on the hero above it.
+  thumbActiveBorder: { borderWidth: 2, borderColor: G.green },
   thumb: { width: 62, height: 46, borderRadius: 10, backgroundColor: G.greenSoft, borderWidth: 2, borderColor: 'transparent' },
   thumbActive: { borderColor: G.green },
   pad: { paddingHorizontal: 18, paddingTop: 16 },

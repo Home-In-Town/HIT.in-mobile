@@ -532,6 +532,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [drawerError, setDrawerError] = useState<string | null>(null);
   // QR modal shown from the property details drawer action buttons row.
   const [detailDrawerQrVisible, setDetailDrawerQrVisible] = useState(false);
+  // QR modal shown from the viewProperty detail sheet's QR row. Previous
+  // behaviour: that row downloaded a PNG via handleDownloadPropertyQR; the
+  // sheet now shows the QR on screen like the details drawer does.
+  const [viewPropertyQrVisible, setViewPropertyQrVisible] = useState(false);
   
   // Unit update daily summary state — tracks which dates are expanded to show
   // individual unit pills. Without this, unit_update messages flood the chat.
@@ -2573,7 +2577,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       // A card-backed fallback IS a real project — we hold its id — so the gate's
       // original intent ("offer Share only for a real project") is still honoured.
       // Nothing gated on it needs the FETCHED project object: handleShareProject
-      // and handleDownloadPropertyQR both take the id and fetch for themselves,
+      // and handleShowPropertyQr both take the id and fetch for themselves,
       // each with its own error toast, so if the project really is gone they fail
       // loudly instead of a control silently going missing. The unit grid and its
       // Setup/Edit doorway stay hidden regardless, because canEditViewUnits also
@@ -2644,6 +2648,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   /**
    * Download QR code for property detail modal.
    * Generates QR from the property share URL.
+   * No longer called from the detail sheet's QR row (that row now shows the QR
+   * modal via handleShowPropertyQr); kept for the off-screen PNG exporter path.
    */
   const handleDownloadPropertyQR = useCallback(async () => {
     if (!viewProperty?.shareProjectId) {
@@ -2660,6 +2666,28 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       toast.show(e?.message || 'Failed to generate QR', 'error');
     }
   }, [viewProperty?.shareProjectId, toast]);
+
+  /**
+   * Show the property QR modal from the detail sheet's QR row. When the sheet
+   * only has the project id (card-data fallback), the slug is fetched via the
+   * cached getById first — previous behaviour encoded an id-based URL (or handed
+   * the user a PNG download), which the public site cannot resolve. A fetch
+   * that still yields no slug renders the modal's "Link not available" state.
+   */
+  const handleShowPropertyQr = useCallback(async () => {
+    if (!viewProperty?.shareProjectId) return;
+    if (viewProperty?.slug) {
+      setViewPropertyQrVisible(true);
+      return;
+    }
+    try {
+      const project = await projectsApiExtended.getById(viewProperty.shareProjectId);
+      setViewProperty((vp: any) => ({ ...(vp || {}), slug: project.slug }));
+      setViewPropertyQrVisible(true);
+    } catch {
+      toast.show('Could not load QR link', 'error');
+    }
+  }, [viewProperty?.shareProjectId, viewProperty?.slug, toast]);
 
   /**
    * Auto-scroll to source message when property detail sheet opens.
@@ -5427,15 +5455,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   </Pressable>
                 )}
 
-                {/* QR Code Download */}
+                {/* QR Code — shows the code in a modal (spec behaviour), not a PNG
+                    download. handleDownloadPropertyQR stays for the off-screen
+                    exporter path; this row calls handleShowPropertyQr, which
+                    also fetches the slug for fallback sheets. */}
                 {viewProperty?.shareProjectId && (
                   <Pressable
                     style={pd.actionRow}
-                    onPress={() => handleDownloadPropertyQR()}
+                    onPress={() => handleShowPropertyQr()}
                   >
                     <QrCode size={18} color={colors.brand} />
-                    <Text style={pd.actionLabel}>Download QR Code</Text>
-                    <Download size={14} color={colors.muted} style={{ marginLeft: 'auto' }} />
+                    <Text style={pd.actionLabel}>Show QR Code</Text>
+                    <Eye size={14} color={colors.muted} style={{ marginLeft: 'auto' }} />
                   </Pressable>
                 )}
 
@@ -5488,6 +5519,41 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 )}
               </View>
             </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* QR code modal — opened from the viewProperty detail sheet's QR row.
+          Same pattern as the details drawer's QR modal: value is the public
+          homeintown.in/projects/[slug] URL, and a missing slug (card-data
+          fallback sheet) shows "Link not available" instead of encoding a
+          useless id-based URL. Guarded on !!viewProperty so it also closes when
+          the sheet behind it is dismissed. */}
+      <Modal
+        visible={viewPropertyQrVisible && !!viewProperty}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewPropertyQrVisible(false)}
+      >
+        <Pressable style={pd.drawerQrOverlay} onPress={() => setViewPropertyQrVisible(false)}>
+          <Pressable style={pd.drawerQrSheet} onPress={() => {}}>
+            <Text style={pd.drawerQrTitle}>Property QR Code</Text>
+            <Text style={pd.drawerQrSub} numberOfLines={1}>
+              {viewProperty?.title || 'Property'}
+            </Text>
+            {viewProperty?.slug ? (
+              <View style={pd.drawerQrBox}>
+                <QRCode
+                  value={`https://homeintown.in/projects/${viewProperty.slug}`}
+                  size={200}
+                />
+              </View>
+            ) : (
+              <Text style={pd.drawerQrUnavailable}>Link not available</Text>
+            )}
+            <Pressable style={pd.drawerQrClose} onPress={() => setViewPropertyQrVisible(false)}>
+              <X size={18} color={colors.ink} />
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
