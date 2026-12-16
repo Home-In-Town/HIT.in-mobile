@@ -536,6 +536,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // behaviour: that row downloaded a PNG via handleDownloadPropertyQR; the
   // sheet now shows the QR on screen like the details drawer does.
   const [viewPropertyQrVisible, setViewPropertyQrVisible] = useState(false);
+  // Collapsed flag for the property info header at the TOP of a project room's
+  // message list. Why this exists alongside the details drawer: the drawer (the
+  // building icon) already carries the same information, but only on demand —
+  // the user had to open a modal to learn which property they were chatting
+  // about. The header makes identity, gallery and the five quick actions
+  // immediately visible while chatting, and collapses to one compact strip so
+  // the conversation keeps the vertical space.
+  const [propertyHeaderCollapsed, setPropertyHeaderCollapsed] = useState(false);
   
   // Unit update daily summary state — tracks which dates are expanded to show
   // individual unit pills. Without this, unit_update messages flood the chat.
@@ -997,6 +1005,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     [activeRoom?.project]
   );
 
+  // True while the open thread is a property group room (roomType 'project').
+  // This is the same gate the thread header's building icon and ⋮ use, so the
+  // collapsible property header and those controls can never disagree about
+  // which rooms count as property rooms. Builder rooms and area rooms stay
+  // excluded on purpose: the builder strip owns the builder-room layout, and
+  // area rooms have no project to show.
+  const propertyHeaderActive = activeRoom?.roomType === 'project';
+
   // Mirror of drawerProjectId for the Retry handler below. Retry lives OUTSIDE
   // the fetch effect, so it has no `alive` closure to check; without this ref a
   // slow retry for room A could resolve after the user moved to room B and
@@ -1009,17 +1025,22 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // header comes from activeRoom.project instantly while the assets come from
   // the previously fetched project. drawerError is cleared for the same reason —
   // room A's failure must not be reported as room B's.
-  useEffect(() => { setDrawerProject(null); setDrawerError(null); }, [drawerProjectId]);
+  // The collapse flag is reset here too: room A's "collapsed" choice must not
+  // decide how room B's header first appears — every property room opens
+  // expanded so the info is visible before the user has done anything.
+  useEffect(() => { setDrawerProject(null); setDrawerError(null); setPropertyHeaderCollapsed(false); }, [drawerProjectId]);
 
-  // Fetch the full project when EITHER drawer opens. getById is REUSED on
-  // purpose: it already has a short-TTL cache plus in-flight dedupe, so repeated
-  // opens cost nothing and no second fetch path is introduced.
+  // Fetch the full project when EITHER drawer opens, or while a property room's
+  // collapsible header is mounted. getById is REUSED on purpose: it already has a
+  // short-TTL cache plus in-flight dedupe, so repeated opens cost nothing and no
+  // second fetch path is introduced.
   //
   // Previous behaviour: this ran only for propertyDrawerVisible, which was fine
   // while that was the only drawer. The Actions drawer still needs the fetch
   // (dBrochure / dGallery / dVideos come from drawerProject, and the room
-  // projection is only the first-frame fallback), and the new Details drawer
-  // needs it for everything — so both flags open it.
+  // projection is only the first-frame fallback), the Details drawer needs it
+  // for everything, and the property header reads the same state for its
+  // gallery / brochure / map pills — so all three open it.
   //
   // The catch used to be `.catch(() => {})` with a comment choosing silence.
   // That was wrong for a user-initiated open: the sheet went short with no
@@ -1028,7 +1049,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Details section instead of a toast, because that is where the missing
   // content is.
   useEffect(() => {
-    if ((!propertyDrawerVisible && !propertyDetailsVisible) || !drawerProjectId) return;
+    if ((!propertyDrawerVisible && !propertyDetailsVisible && !propertyHeaderActive) || !drawerProjectId) return;
     let alive = true;
     setDrawerError(null);
     setDrawerLoading(true);
@@ -1037,7 +1058,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       .catch((e: any) => { if (alive) setDrawerError(e?.message || 'Could not load property details'); })
       .finally(() => { if (alive) setDrawerLoading(false); });
     return () => { alive = false; };
-  }, [propertyDrawerVisible, propertyDetailsVisible, drawerProjectId]);
+  }, [propertyDrawerVisible, propertyDetailsVisible, propertyHeaderActive, drawerProjectId]);
 
   // Retry for the Details section's error state. `force: true` skips getById's
   // short-TTL cache — a plain call could serve the same failure window back
@@ -1213,7 +1234,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       const msgs = await groupChatApi.getMessages(room.id);
       if (!isCurrent()) return;
       setMessages(msgs);
-      setTimeout(() => flatRef.current?.scrollToEnd({ animated: false }), 150);
+      // Property rooms open showing the collapsible property header at the TOP
+      // of the list; pinning to the bottom here (previous behaviour, kept for
+      // every other room) would scroll that header out of view on open and
+      // defeat the feature. Later sent/appended messages still scroll via
+      // appendMessage, so the thread keeps its live-follow behaviour.
+      if (room.roomType !== 'project') {
+        setTimeout(() => flatRef.current?.scrollToEnd({ animated: false }), 150);
+      }
     } catch { /* silent */ }
     finally { if (isCurrent()) setLoadingMsgs(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4420,6 +4448,183 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       : '';
   })();
 
+  // ── Collapsible property info header (project rooms only) ──────────────────
+  //
+  // WHY this surface exists when the details drawer already shows the same
+  // facts: the drawer answers "what is this property" only after a tap and a
+  // modal; the header answers it inside the chat itself, immediately, and the
+  // collapse chevron hands the vertical space back to the conversation. The
+  // drawer (building icon) stays exactly as it was — it remains the fuller
+  // surface with the details table and the unit grid, so nothing the user had
+  // was removed, only made reachable one tap earlier.
+  //
+  // Rendered via the message FlatList's ListHeaderComponent on purpose: it
+  // rides the list that already exists (no second scroll container wedged above
+  // the messages), and it scrolls away naturally as the conversation is read —
+  // the "collapsible" behaviour without any Animated/LayoutAnimation machinery,
+  // which this file has none of. Builder rooms and regular chats render nothing
+  // here: their threads are byte-for-byte what they were, and the builder strip
+  // below keeps its own layout. aiActive suppresses the header because the AI
+  // overlay covers the message area of the very same list container.
+  const propertyHeaderActiveInThread = activeRoom.roomType === 'project' && !aiActive;
+  // Same single-source rule as the drawer accessors above: drawerProject once
+  // loaded, the room projection only until then. Per-field `??` mixing is wrong
+  // for the same reason documented at dGallery — a deleted asset would fall
+  // back to the stale room projection exactly when fresh data says it is gone.
+  const phCover = oneUrl(drawerProject ? drawerProject.coverImage : proj?.media?.coverImage);
+  // Cover first, then gallery — the same composition the ProjectDetailsModal
+  // green variant uses for its gallery row (eca7ee0), tiles at 280×180.
+  const phImages = phCover && !dGallery.includes(phCover) ? [phCover, ...dGallery] : dGallery;
+  const phHasPrice = !!(drawerProject?.startingPrice ?? proj?.pricing?.startingPrice);
+  const phStatus = String(drawerProject?.projectStatus || proj?.projectStatus || '').replace(/[-_]/g, ' ');
+  const phName = drawerProject?.name || proj?.projectName || activeRoom.name;
+  const propertyHeaderNode = propertyHeaderActiveInThread ? (
+    propertyHeaderCollapsed ? (
+      // Collapsed: one compact strip — cover thumb, name, price, expand chevron.
+      // Deliberately ~64px so the thread keeps essentially all of its height.
+      <View style={ph.collapsedRow}>
+        {phCover ? (
+          <Image source={{ uri: phCover }} style={ph.collapsedThumb} resizeMode="cover" />
+        ) : (
+          <View style={ph.collapsedThumbBox}><Building2 size={18} color={colors.brand} /></View>
+        )}
+        <View style={{ flex: 1 }}>
+          <Text style={ph.collapsedName} numberOfLines={1}>{phName}</Text>
+          {phHasPrice && <Text style={ph.collapsedPrice}>{fmtPrice(drawerProject?.startingPrice ?? proj?.pricing?.startingPrice ?? 0)}+</Text>}
+        </View>
+        <Pressable
+          onPress={() => setPropertyHeaderCollapsed(false)}
+          style={ph.collapseBtn}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Expand property info"
+        >
+          <Text style={ph.collapseText}>↓</Text>
+        </Pressable>
+      </View>
+    ) : (
+      // Expanded: gallery row → basic info row → the five action pills → the
+      // collapse chevron. The pills are the drawer's pills verbatim (same
+      // handlers, same pd.drawerActionBtn styles) so the two surfaces can never
+      // drift apart in behaviour or looks.
+      <View style={ph.header}>
+        {phImages.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {phImages.map((u, i) => (
+              <Image key={`${u}-${i}`} source={{ uri: u }} style={ph.galleryTile} resizeMode="cover" />
+            ))}
+          </ScrollView>
+        )}
+        <View style={ph.infoRow}>
+          {!![proj?.location, proj?.city].filter(Boolean).length && (
+            <Text style={ph.infoText} numberOfLines={1}>
+              📍 {[proj?.location, proj?.city].filter(Boolean).join(', ')}
+            </Text>
+          )}
+          {phHasPrice && (
+            <Text style={ph.price}>
+              {fmtPrice(drawerProject?.startingPrice ?? proj?.pricing?.startingPrice ?? 0)}+
+            </Text>
+          )}
+          {!!phStatus && (
+            <View style={ph.badge}><Text style={ph.badgeText}>{phStatus}</Text></View>
+          )}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ph.pillRow}>
+          {/* Quotation */}
+          <Pressable
+            style={pd.drawerActionBtn}
+            onPress={() => {
+              const pId = drawerProject?.id || drawerProjectId || '';
+              router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: pId } } as any);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Quotation"
+          >
+            <FileText size={18} color={colors.brand} />
+            <Text style={pd.drawerActionBtnLabel}>Quotation</Text>
+          </Pressable>
+
+          {/* Share Link */}
+          <Pressable
+            style={pd.drawerActionBtn}
+            onPress={() => {
+              const slug = drawerProject?.slug;
+              Share.share({ message: slug ? `https://homeintown.in/projects/${slug}` : phName });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Share link"
+          >
+            <Share2 size={18} color={colors.brand} />
+            <Text style={pd.drawerActionBtnLabel}>Share</Text>
+          </Pressable>
+
+          {/* QR — same shared modal the details drawer opens, so there is one QR
+              surface, not two. */}
+          <Pressable
+            style={pd.drawerActionBtn}
+            onPress={() => setDetailDrawerQrVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="QR code"
+          >
+            <QrCode size={18} color={colors.brand} />
+            <Text style={pd.drawerActionBtnLabel}>QR</Text>
+          </Pressable>
+
+          {/* Map */}
+          <Pressable
+            style={pd.drawerActionBtn}
+            onPress={() => {
+              const lat = drawerProject?.latitude;
+              const lng = drawerProject?.longitude;
+              const mapLink = drawerProject?.googleMapLink || (proj as any)?.googleMapLink;
+              if (lat && lng) {
+                Linking.openURL(`geo:${lat},${lng}?q=${lat},${lng}`).catch(() => {});
+              } else if (mapLink) {
+                Linking.openURL(mapLink).catch(() => {});
+              } else {
+                toast.show('Location not available', 'info');
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Open in map"
+          >
+            <MapPin size={18} color={colors.brand} />
+            <Text style={pd.drawerActionBtnLabel}>Map</Text>
+          </Pressable>
+
+          {/* Brochure */}
+          <Pressable
+            style={pd.drawerActionBtn}
+            onPress={() => {
+              const brochureUrl: string | null = dBrochure ?? null;
+              if (brochureUrl) {
+                Share.share({ message: `Brochure: ${phName}`, url: brochureUrl });
+                Linking.openURL(brochureUrl).catch(() => {});
+              } else {
+                toast.show('No brochure', 'info');
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Brochure"
+          >
+            <FileText size={18} color={colors.brand} />
+            <Text style={pd.drawerActionBtnLabel}>Brochure</Text>
+          </Pressable>
+        </ScrollView>
+        <Pressable
+          onPress={() => setPropertyHeaderCollapsed(true)}
+          style={ph.collapseBtn}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Collapse property info"
+        >
+          <Text style={ph.collapseText}>↑</Text>
+        </Pressable>
+      </View>
+    )
+  ) : null;
+
   // A "does this property have any action at all" constant used to live here,
   // driving a "No shareable files for this property yet." fallback at the bottom
   // of the Actions drawer. Both are DELETED, because the state they described
@@ -4844,7 +5049,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             contentContainerStyle={{ paddingHorizontal: 12, paddingTop: feedOnly ? Math.max(floatTop - 6, 0) : 4, paddingBottom: feedOnly && !showComposer ? FLOAT_NAV_SPACE : 12, gap: feedOnly ? 8 : 12 }}
             // Lead Match feed: the banner scrolls with the cards (not sticky), inside
             // the same 12px list padding so both are exactly the same width.
-            ListHeaderComponent={feedOnly && feedHeader ? <View style={{ alignSelf: 'stretch' }}>{feedHeader}</View> : undefined}
+            // Property rooms instead get the collapsible property info header —
+            // same slot, so it sits above every message and scrolls with the
+            // thread. Every other room keeps `undefined` (no header component),
+            // exactly the previous render.
+            ListHeaderComponent={
+              feedOnly && feedHeader
+                ? <View style={{ alignSelf: 'stretch' }}>{feedHeader}</View>
+                : propertyHeaderNode || undefined
+            }
             // Scroll to the bottom only on the FIRST content settle after a room
             // opens. Previous behaviour: this scrolled on every content-size
             // change, so each background `messages` update (socket delivery,
@@ -4857,6 +5070,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               didInitialScrollRef.current = true;
               // The Lead Match feed starts at the top (banner + newest card).
               if (feedOnly) return;
+              // A property room starts at the top too — its property header is
+              // the list header, and a scrollToEnd here would hide it on open.
+              if (propertyHeaderActiveInThread) return;
               flatRef.current?.scrollToEnd({ animated: false });
             }}
             onScrollToIndexFailed={(info) => {
@@ -7530,6 +7746,44 @@ const pd = StyleSheet.create({
   drawerQrBox: { padding: 12, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
   drawerQrUnavailable: { fontSize: 14, color: colors.muted, paddingVertical: 20 },
   drawerQrClose: { position: 'absolute', top: 12, right: 12, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
+});
+
+// ── Collapsible property info header (project rooms) ─────────────────────────
+// Plain StyleSheet with theme tokens only (NativeWind crashes production
+// builds). The action pills reuse pd.drawerActionBtn / pd.drawerActionBtnLabel
+// directly above, so the header's pills and the details drawer's pills cannot
+// drift apart — only the row wrapper and the header-specific surfaces live here.
+const ph = StyleSheet.create({
+  header: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    padding: 10,
+    marginBottom: 12,
+  },
+  // Same geometry as ProjectDetailsModal's green-variant gallery tiles
+  // (m.galleryFull, eca7ee0): 280×180, radius 12, cream placeholder colour.
+  // Spacing is a marginRight on the tile, not a container `gap`, matching how
+  // that modal's row is built.
+  galleryTile: { width: 280, height: 180, borderRadius: 12, marginRight: 8, backgroundColor: colors.cream },
+  infoRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  infoText: { fontSize: 12, fontWeight: '600', color: colors.muted2 },
+  price: { fontSize: 12.5, fontWeight: '800', color: colors.brand },
+  badge: { backgroundColor: colors.brandTint, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  badgeText: { fontSize: 9.5, fontWeight: '800', color: colors.brand },
+  // Same pill row shape as pd.drawerActionBtnRow, minus its paddingHorizontal:
+  // the header card already provides its own padding, so 16 more would double it.
+  pillRow: { gap: 10, flexDirection: 'row', marginTop: 10 },
+  collapseBtn: { alignSelf: 'center', marginTop: 8, minWidth: 44, height: 26, borderRadius: 13, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  collapseText: { fontSize: 14, lineHeight: 18, color: colors.muted2, fontWeight: '800' },
+  // Collapsed strip: one ~64px row so the thread keeps essentially all of its
+  // height until the user expands the header again.
+  collapsedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 12 },
+  collapsedThumb: { width: 48, height: 48, borderRadius: 10, backgroundColor: colors.cream },
+  collapsedThumbBox: { width: 48, height: 48, borderRadius: 10, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
+  collapsedName: { fontSize: 13.5, fontWeight: '800', color: colors.ink },
+  collapsedPrice: { fontSize: 12, fontWeight: '700', color: colors.brand, marginTop: 2 },
 });
 
 // Group info sheet — avatar / counts / admins / media / member rows / actions.
