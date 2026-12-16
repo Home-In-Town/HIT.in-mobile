@@ -613,7 +613,6 @@ export default function HomeDashboard() {
           onMatchCount={handleLmMatchCount}
           onAskAI={openAskAI}
           onViewPropertyMap={viewPropertyOnMap}
-          onGroupRoomOpenChange={setLeadmatchRoomOpen}
           onGroupActionsReady={handleLeadmatchGroupActionsReady}
         />
       </View>

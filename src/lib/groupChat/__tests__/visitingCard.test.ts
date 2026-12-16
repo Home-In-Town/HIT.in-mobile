@@ -1,6 +1,6 @@
 // visitingCard.ts imports publicCardUrl from cardImage, whose native modules
 // jest does not transform, so they are mocked exactly as in cardImage.test.ts.
-jest.mock('react-native-view-shot', () => ({ captureRef: jest.fn(async () => 'file:///tmp/card.png') }));
+jest.mock('react-native-view-shot', () => ({ captureRef: jest.fn(async () => 'file:///tmp/card.png') }), { virtual: true });
 jest.mock('expo-sharing', () => ({ shareAsync: jest.fn(async () => undefined) }));
 jest.mock('expo-file-system', () => ({
   cacheDirectory: 'file:///cache/',
