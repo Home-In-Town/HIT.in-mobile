@@ -282,10 +282,11 @@ export default function HomeDashboard() {
   //    before JS runs.
   //
   // Flow:
-  //   Group room open → GroupChatEmbedded handles it (closes room/modal)
+  //   My Group tab with a room open → GroupChatEmbedded handles it (closes room/modal)
   //   CRM tab → navigate to leadmatch tab
   //   Any other tab → navigate to leadmatch tab  
-  //   leadmatch tab + no group room → show exit confirmation
+  //   leadmatch tab → show exit confirmation (never gated on leadmatchRoomOpen —
+  //   that flag is stuck true, see the note by the refs below)
   //
   // My Group / Lead Match each report when a group chat is open (the composer
   // must stay above the floating nav).
@@ -295,13 +296,21 @@ export default function HomeDashboard() {
   // user switched to mygroup, groupRoomOpen stayed true. beforeRemove then tried
   // to close a room that wasn't visible — the back event was silently swallowed.
   // Now each hub tracks its own open state; the combined value is used only where
-  // layout padding is needed.
+  // layout padding is needed. Caveat that survived this split:
+  // leadmatchRoomOpen is permanently true — the always-mounted Lead Match hub's
+  // hidden assistant pane auto-opens the universal AI room (autoOpenUniversal)
+  // and reports room-open no matter which tab is visible. So back handling must
+  // be tab-scoped, and the Lead Match tab must never consult that flag.
   const [leadmatchRoomOpen, setLeadmatchRoomOpen] = useState(false);
   const [mygroupRoomOpen, setMygroupRoomOpen] = useState(false);
   // Combined: still used for bottom-padding logic (contentPad / floatBottom).
   const groupRoomOpen = leadmatchRoomOpen || mygroupRoomOpen;
-  const groupRoomOpenRef = useRef(groupRoomOpen);
-  useEffect(() => { groupRoomOpenRef.current = groupRoomOpen; }, [groupRoomOpen]);
+  // Back handlers read the active tab's flag at press time via a ref, because
+  // the useFocusEffect closure would otherwise go stale: groupRoomOpen never
+  // changes while leadmatchRoomOpen is stuck true, so its callback would keep
+  // the initial mygroupRoomOpen value forever.
+  const mygroupRoomOpenRef = useRef(mygroupRoomOpen);
+  useEffect(() => { mygroupRoomOpenRef.current = mygroupRoomOpen; }, [mygroupRoomOpen]);
   // Collapse Row 2 when a My Group room is open; expand when it closes.
   // Row 1 (topTabs) also collapses together for full-screen chat.
   useEffect(() => {
@@ -321,68 +330,72 @@ export default function HomeDashboard() {
   const tabRef = useRef(tab);
   useEffect(() => { tabRef.current = tab; }, [tab]);
 
+  // Exit confirmation — shown only from the Lead Match tab, the app's landing
+  // view, where back means "leave the app" (same pattern as WhatsApp's prompt).
+  const confirmExit = useCallback(() => {
+    Alert.alert(
+      'App Band Karo?',
+      'App band karna chahte ho?',
+      [
+        { text: 'Keep App Open', style: 'cancel' },
+        { text: 'Exit App', style: 'destructive', onPress: () => BackHandler.exitApp() },
+      ],
+      { cancelable: true }
+    );
+  }, []);
+
   // beforeRemove: intercepts gesture nav + physical button at RN level.
   useEffect(() => {
     const unsub = navigation.addListener('beforeRemove', (e: any) => {
-      // If a group room is open in the active tab, let GroupChatEmbedded handle
-      // it via the matching hub's ref.
-      //
-      // Previously groupRoomOpenRef tracked a single shared boolean written by
-      // both hubs, so a room open in leadmatch would block back on mygroup (and
-      // vice-versa). Similarly, a single groupBackRef was overwritten by whichever
-      // hub mounted last — a non-deterministic race. Now each hub has its own
-      // room-open state and back ref; we select the active tab's pair here.
-      const activeRoomOpen = tabRef.current === 'mygroup' ? mygroupRoomOpen : leadmatchRoomOpen;
-      if (activeRoomOpen) {
-        e.preventDefault();
-        // Select the ref belonging to the visible hub so we close the right room.
-        const backFn = tabRef.current === 'mygroup' ? mygroupBackRef.current : leadmatchBackRef.current;
-        backFn?.();
+      // Never let the default pop/close run — this screen is the app root.
+      e.preventDefault();
+      const t = tabRef.current;
+      // Only the My Group tab has a trustworthy room-open flag, so only it
+      // gets its back ref called. Previously every non-mygroup tab fell into
+      // the leadmatch branch: leadmatchRoomOpen is stuck true (the hidden
+      // auto-opened AI room), so a gesture back from CRM / Project fired the
+      // hidden assistant pane's back action and swallowed the event instead
+      // of returning to the Lead Match tab.
+      if (t === 'mygroup' && mygroupRoomOpenRef.current) {
+        mygroupBackRef.current?.();
         return;
       }
-      // Always prevent the default navigation action (pop/close).
-      e.preventDefault();
-      if (tabRef.current !== 'leadmatch') {
-        // Not on home tab → go to home tab.
+      if (t !== 'leadmatch') {
+        // Not on the landing tab → go back to it.
         setTab('leadmatch');
-      } else {
-        // On home tab → ask to exit.
-        Alert.alert(
-          'App Band Karo?',
-          'Kya aap app band karna chahte hain?',
-          [
-            { text: 'Nahi', style: 'cancel' },
-            { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
-          ],
-          { cancelable: true }
-        );
+        return;
       }
+      // On the landing tab → ask to exit.
+      confirmExit();
     });
     return unsub;
-  }, [navigation, leadmatchRoomOpen, mygroupRoomOpen]);
+  }, [navigation, confirmExit]);
 
   // Physical button: also handle via BackHandler (belt-and-suspenders).
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (groupRoomOpen) return false;
-        if (tab !== 'leadmatch') {
+        const t = tabRef.current;
+        // Room open in the VISIBLE My Group pane → decline so the pane's own
+        // BackHandler (registered when that room opened, so it runs first)
+        // closes the room / its modals. The old check used the combined
+        // groupRoomOpen, which is permanently true because of the hidden Lead
+        // Match AI room, so every tab — Lead Match included — fell through to
+        // the default and Android finished the activity; the exit dialog was
+        // unreachable. The Lead Match tab is deliberately not gated on
+        // leadmatchRoomOpen for the same reason; a real room opened from a
+        // card there is closed by the pane's own handler, which is enabled
+        // for non-AI rooms.
+        if (t === 'mygroup' && mygroupRoomOpenRef.current) return false;
+        if (t !== 'leadmatch') {
           setTab('leadmatch');
           return true;
         }
-        Alert.alert(
-          'App Band Karo?',
-          'Kya aap app band karna chahte hain?',
-          [
-            { text: 'Nahi', style: 'cancel' },
-            { text: 'Haan, band karo', style: 'destructive', onPress: () => BackHandler.exitApp() },
-          ],
-          { cancelable: true }
-        );
+        confirmExit();
         return true;
       });
       return () => sub.remove();
-    }, [tab, groupRoomOpen])
+    }, [confirmExit])
   );
   const goUpload = () => router.push('/(dashboard)/add-project' as any);
   // My Post / Matching triggers + match count published by the Lead Match hub,
