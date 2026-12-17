@@ -230,7 +230,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress, externalCreateTrigger, externalGroupFilter }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress, externalCreateTrigger, externalGroupFilter, hideFilterRow = false }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
@@ -326,6 +326,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // it changes — used by crm.tsx Row 2 "Property Groups" pill to pre-select the
   // property filter from outside this component.
   externalGroupFilter?: GroupFilterKey;
+  /** When true, hide the internal My Groups·Chats·Property Groups filter row
+   *  — used when crm.tsx Row 2 already renders it to avoid duplication. */
+  hideFilterRow?: boolean;
 }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -4302,7 +4305,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               renderSectionHeader={renderSectionHeader}
               ItemSeparatorComponent={RoomSeparator}
               // Filter buttons scroll up with the groups (not pinned).
-              ListHeaderComponent={groupFilterRow}
+              ListHeaderComponent={hideFilterRow ? undefined : groupFilterRow}
               // Not sticky under the floating header pill (they would pin behind
               // it); sticky as before when there is no floating header.
               stickySectionHeadersEnabled={!floatTop}
@@ -4601,88 +4604,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             <View style={ph.badge}><Text style={ph.badgeText}>{phStatus}</Text></View>
           )}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ph.pillRow}>
-          {/* Quotation */}
-          <Pressable
-            style={pd.drawerActionBtn}
-            onPress={() => {
-              const pId = drawerProject?.id || drawerProjectId || '';
-              router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: pId } } as any);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Quotation"
-          >
-            <FileText size={18} color={colors.brand} />
-            <Text style={pd.drawerActionBtnLabel}>Quotation</Text>
-          </Pressable>
-
-          {/* Share Link */}
-          <Pressable
-            style={pd.drawerActionBtn}
-            onPress={() => {
-              const slug = drawerProject?.slug;
-              Share.share({ message: slug ? `https://homeintown.in/projects/${slug}` : phName });
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Share link"
-          >
-            <Share2 size={18} color={colors.brand} />
-            <Text style={pd.drawerActionBtnLabel}>Share</Text>
-          </Pressable>
-
-          {/* QR — same shared modal the details drawer opens, so there is one QR
-              surface, not two. */}
-          <Pressable
-            style={pd.drawerActionBtn}
-            onPress={() => setDetailDrawerQrVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="QR code"
-          >
-            <QrCode size={18} color={colors.brand} />
-            <Text style={pd.drawerActionBtnLabel}>QR</Text>
-          </Pressable>
-
-          {/* Map */}
-          <Pressable
-            style={pd.drawerActionBtn}
-            onPress={() => {
-              const lat = drawerProject?.latitude;
-              const lng = drawerProject?.longitude;
-              const mapLink = drawerProject?.googleMapLink || (proj as any)?.googleMapLink;
-              if (lat && lng) {
-                Linking.openURL(`geo:${lat},${lng}?q=${lat},${lng}`).catch(() => {});
-              } else if (mapLink) {
-                Linking.openURL(mapLink).catch(() => {});
-              } else {
-                toast.show('Location not available', 'info');
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Open in map"
-          >
-            <MapPin size={18} color={colors.brand} />
-            <Text style={pd.drawerActionBtnLabel}>Map</Text>
-          </Pressable>
-
-          {/* Brochure */}
-          <Pressable
-            style={pd.drawerActionBtn}
-            onPress={() => {
-              const brochureUrl: string | null = dBrochure ?? null;
-              if (brochureUrl) {
-                Share.share({ message: `Brochure: ${phName}`, url: brochureUrl });
-                Linking.openURL(brochureUrl).catch(() => {});
-              } else {
-                toast.show('No brochure', 'info');
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Brochure"
-          >
-            <FileText size={18} color={colors.brand} />
-            <Text style={pd.drawerActionBtnLabel}>Brochure</Text>
-          </Pressable>
-        </ScrollView>
+        {/* Action pills (Quotation, Share, QR, Map, Brochure) removed — these
+            actions are now available in the SHARE & OPEN list below. */}
 
         {/* Section 1 — Videos row */}
         {dVideos.length > 0 && (
