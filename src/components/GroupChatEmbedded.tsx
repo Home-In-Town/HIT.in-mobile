@@ -4217,6 +4217,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     );
 
     return (
+      <>
       <View style={{ flex: 1, backgroundColor: 'transparent' }}>
         {/* Green theme: plain page. The warm orange PageBackdrop wave that used
             to sit behind the list was removed. */}
@@ -4314,9 +4315,33 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           )
         )}
 
-        {/* Create — moved to component level (createGroupModal) so the
-            openCreateGroupSignal can open it even when activeRoom is set. */}
+        {/* Create Group modal — outside the list View so it renders as a
+            sibling and is not clipped by the flex container */}
       </View>
+      <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCreate(false)}>
+        <View style={{ flex: 1, backgroundColor: colors.cream }}>
+          <View style={s.modalHeader}>
+            <Text style={s.modalTitle}>Create Group</Text>
+            <Pressable onPress={() => setShowCreate(false)}><X size={20} color={colors.ink} /></Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+            {[
+              { k: 'name', lbl: 'Group Name *', ph: 'e.g. Baner Builders' },
+              { k: 'city', lbl: 'City *', ph: 'e.g. Pune' },
+              { k: 'location', lbl: 'Area / Location *', ph: 'e.g. Baner' },
+            ].map(f => (
+              <View key={f.k} style={{ gap: 4 }}>
+                <Text style={s.fieldLabel}>{f.lbl}</Text>
+                <TextInput value={(roomForm as any)[f.k]} onChangeText={v => setRoomForm(r => ({ ...r, [f.k]: v }))} placeholder={f.ph} placeholderTextColor={colors.muted} style={s.fieldInput} />
+              </View>
+            ))}
+            <Pressable onPress={handleCreate} disabled={creating} style={[s.primaryBtn, creating && { opacity: 0.45 }]}>
+              {creating ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryBtnText}>Create Group</Text>}
+            </Pressable>
+          </ScrollView>
+        </View>
+      </Modal>
+      </>
     );
   }
 
