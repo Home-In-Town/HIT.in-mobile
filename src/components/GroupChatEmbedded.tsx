@@ -2414,8 +2414,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Groups pane had published its actions.
   useEffect(() => {
     if (!openCreateGroupSignal) return;
-    if (activeRoomIdRef.current) closeRoomRef.current?.();
-    setShowCreate(true);
+    if (activeRoomIdRef.current) {
+      // closeRoom is synchronous state update — wait one tick for activeRoom to
+      // clear before setting showCreate, otherwise the modal renders inside the
+      // !activeRoom branch which is not mounted while a room is open.
+      closeRoomRef.current?.();
+      setTimeout(() => setShowCreate(true), 50);
+    } else {
+      setShowCreate(true);
+    }
   }, [openCreateGroupSignal]);
 
   // Expose post / matching / reset to the parent hub. All three are
@@ -4307,38 +4314,46 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           )
         )}
 
-        {/* Create */}
-        <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCreate(false)}>
-          <View style={{ flex: 1, backgroundColor: colors.cream }}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Create Group</Text>
-              <Pressable onPress={() => setShowCreate(false)}><X size={20} color={colors.ink} /></Pressable>
-            </View>
-            <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-              {[
-                { k: 'name', lbl: 'Group Name *', ph: 'e.g. Baner Builders' },
-                { k: 'city', lbl: 'City *', ph: 'e.g. Pune' },
-                { k: 'location', lbl: 'Area / Location *', ph: 'e.g. Baner' },
-              ].map(f => (
-                <View key={f.k} style={{ gap: 4 }}>
-                  <Text style={s.fieldLabel}>{f.lbl}</Text>
-                  <TextInput value={(roomForm as any)[f.k]} onChangeText={v => setRoomForm(r => ({ ...r, [f.k]: v }))} placeholder={f.ph} placeholderTextColor={colors.muted} style={s.fieldInput} />
-                </View>
-              ))}
-
-              <Pressable
-                onPress={handleCreate}
-                disabled={creating}
-                style={[s.primaryBtn, creating && { opacity: 0.45 }]}
-              >
-                {creating ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryBtnText}>Create Group</Text>}
-              </Pressable>
-            </ScrollView>
-          </View>
-        </Modal>
+        {/* Create — moved to component level (createGroupModal) so the
+            openCreateGroupSignal can open it even when activeRoom is set. */}
       </View>
     );
   }
+
+  // Create Group modal — rendered at component level (outside the !activeRoom
+  // branch) so the openCreateGroupSignal effect can open it regardless of
+  // whether a room is currently active. The signal effect closes any open room
+  // first, but keeping the modal here avoids a race between closeRoom and the
+  // !activeRoom gate.
+  const createGroupModal = (
+    <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCreate(false)}>
+      <View style={{ flex: 1, backgroundColor: colors.cream }}>
+        <View style={s.modalHeader}>
+          <Text style={s.modalTitle}>Create Group</Text>
+          <Pressable onPress={() => setShowCreate(false)}><X size={20} color={colors.ink} /></Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+          {[
+            { k: 'name', lbl: 'Group Name *', ph: 'e.g. Baner Builders' },
+            { k: 'city', lbl: 'City *', ph: 'e.g. Pune' },
+            { k: 'location', lbl: 'Area / Location *', ph: 'e.g. Baner' },
+          ].map(f => (
+            <View key={f.k} style={{ gap: 4 }}>
+              <Text style={s.fieldLabel}>{f.lbl}</Text>
+              <TextInput value={(roomForm as any)[f.k]} onChangeText={v => setRoomForm(r => ({ ...r, [f.k]: v }))} placeholder={f.ph} placeholderTextColor={colors.muted} style={s.fieldInput} />
+            </View>
+          ))}
+          <Pressable
+            onPress={handleCreate}
+            disabled={creating}
+            style={[s.primaryBtn, creating && { opacity: 0.45 }]}
+          >
+            {creating ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryBtnText}>Create Group</Text>}
+          </Pressable>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
 
   // ═══════════ THREAD (full-screen) ═══════════
   const proj = (activeRoom.project as any) || null;
@@ -4715,6 +4730,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // deleted openingGroupId note above.
 
   return (
+    <>
     <KeyboardAvoidingView style={{ flex: 1, paddingTop: topInset + (feedOnly ? 0 : floatTop), paddingBottom: feedOnly && showComposer ? floatBottom : 0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Thread header — hidden in headerless mode ONLY for the AI room, where the
           AI Leads hub supplies the single Groups · Chats · My Post · Matching tab
@@ -7110,6 +7126,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       </Modal>
 
     </KeyboardAvoidingView>
+    {createGroupModal}
+    </>
   );
 }
 

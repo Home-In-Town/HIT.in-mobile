@@ -502,7 +502,6 @@ export default function HomeDashboard() {
                   if (mygroupCreateRef.current) {
                     mygroupCreateRef.current();
                   } else {
-                    // Hub not yet ready — queue the intent; drained in handleMygroupGroupActionsReady
                     pendingMygroupCreate.current = true;
                   }
                 }}
