@@ -244,6 +244,9 @@ export default function HomeDashboard() {
   const [createGroupSignal, setCreateGroupSignal] = useState(0);
   // Row 2 height animation: collapses to 0 when mygroupRoomOpen is true.
   const row2Height = useRef(new Animated.Value(42)).current;
+  // Row 1 (topTabs bar) also collapses when a My Group room is open so the
+  // chat gets full-screen space. Both rows animate together.
+  const row1Height = useRef(new Animated.Value(56)).current;
   // My Group header search icon toggles the Groups search field.
   const [groupSearchOpen, setGroupSearchOpen] = useState(false);
   // CRM header search icon toggles the lead search fields.
@@ -300,12 +303,20 @@ export default function HomeDashboard() {
   const groupRoomOpenRef = useRef(groupRoomOpen);
   useEffect(() => { groupRoomOpenRef.current = groupRoomOpen; }, [groupRoomOpen]);
   // Collapse Row 2 when a My Group room is open; expand when it closes.
+  // Row 1 (topTabs) also collapses together for full-screen chat.
   useEffect(() => {
-    Animated.timing(row2Height, {
-      toValue: mygroupRoomOpen ? 0 : 42,
-      duration: 200,
-      useNativeDriver: false,
-    }).start();
+    Animated.parallel([
+      Animated.timing(row2Height, {
+        toValue: mygroupRoomOpen ? 0 : 42,
+        duration: 200,
+        useNativeDriver: false,
+      }),
+      Animated.timing(row1Height, {
+        toValue: mygroupRoomOpen ? 0 : 56,
+        duration: 200,
+        useNativeDriver: false,
+      }),
+    ]).start();
   }, [mygroupRoomOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabRef = useRef(tab);
   useEffect(() => { tabRef.current = tab; }, [tab]);
@@ -565,6 +576,7 @@ export default function HomeDashboard() {
           Moved from the bottom bar to the top, inside the floating header, so the
           measured header height (and floatTop) already includes them and no feed
           slides under them. Previously they sat below the message input. ── */}
+      <Animated.View style={{ height: tab === 'mygroup' ? row1Height : 56, overflow: 'hidden' }}>
       <View style={s.topTabs} accessibilityRole="tablist">
           {/* Sliding pill — absolutely positioned behind all tab buttons.
               Driven by pillX (left offset) and pillW (width), both animated
@@ -624,6 +636,7 @@ export default function HomeDashboard() {
             />
           </View>
       </View>
+      </Animated.View>
 
       {/* ── Row 2: My Group sub-tab bar (My Groups · Chats · Property Groups + "+") ──
           Visible only when tab === 'mygroup'. Collapses (height → 0) when a group

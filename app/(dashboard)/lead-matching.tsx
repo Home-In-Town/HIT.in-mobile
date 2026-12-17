@@ -709,12 +709,11 @@ export default function LeadMatchingHub({
             onChatsPress={view === 'mygroup' ? () => setTab('chats') : undefined}
             onActionsReady={handleGroupsActionsReady}
             onMatchCountChange={handleMatchCountChange}
-            // subTabOverride==='property' pre-selects the property filter chip from
-            // crm.tsx Row 2; null clears the override when any other pill is active.
             externalGroupFilter={subTabOverride === 'property' ? 'property' : subTabOverride === 'groups' ? null : undefined}
-            // Forward the Row 2 "+" signal so the Create Group sheet opens without
-            // a ref/signal chain reaching into this component.
             externalCreateTrigger={externalCreateTrigger}
+            // crm.tsx Row 2 already renders My Groups·Chats·Property Groups;
+            // hide the internal filter row to avoid duplication.
+            hideFilterRow={view === 'mygroup'}
           />
         ) : (
           <GroupChatEmbedded
