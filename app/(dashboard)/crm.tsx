@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard,
+  View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard, LayoutRectangle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect, useNavigation } from 'expo-router';
@@ -48,17 +48,18 @@ import PropertyMap from '../../src/components/PropertyMap';
 type OverviewTab = 'leadmatch' | 'ai' | 'mygroup' | 'chat' | 'crm' | 'marketplace';
 
 // One item of the fixed bottom navigation (Home · My Group · CRM).
-function BottomNavItem({ active, icon, label, badge, onPress }: {
+function BottomNavItem({ active, icon, label, badge, onPress, suppressActiveBg }: {
   active: boolean;
   icon: (color: string) => React.ReactNode;
   label: string;
   badge?: boolean;
   onPress: () => void;
+  suppressActiveBg?: boolean;
 }) {
   const color = active ? HG.green : '#5E6661';
   return (
     <Pressable
-      style={({ pressed }) => [s.navItem, active && s.navItemActive, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+      style={({ pressed }) => [s.navItem, active && !suppressActiveBg && s.navItemActive, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
       hitSlop={4}
       onPress={onPress}
       accessibilityRole="tab"
@@ -97,6 +98,56 @@ export default function HomeDashboard() {
   const tabX = useRef(new Animated.Value(0)).current;
   const tabFade = useRef(new Animated.Value(1)).current;
   const prevTabRef = useRef<OverviewTab>(tab);
+
+  // Sliding pill animation for the top tab bar.
+  // pillX tracks the left offset of the active-tab pill; it springs to the
+  // measured x of whichever tab was tapped.  tabLayouts stores the onLayout
+  // result for each of the four visible tabs (index matches TOP_TABS order).
+  const TOP_TABS: OverviewTab[] = ['leadmatch', 'mygroup', 'crm', 'marketplace'];
+  const pillX = useRef(new Animated.Value(0)).current;
+  const pillW = useRef(new Animated.Value(0)).current;
+  // layout[i] = { x, width } for tab i in TOP_TABS order.
+  const tabLayouts = useRef<Array<{ x: number; width: number } | null>>([null, null, null, null]);
+
+  // Animate the pill whenever the visible tab changes.
+  const animatePillToTab = useCallback((newTab: OverviewTab) => {
+    const idx = TOP_TABS.indexOf(newTab);
+    if (idx < 0) return;
+    const layout = tabLayouts.current[idx];
+    if (!layout) return;
+    Animated.spring(pillX, {
+      toValue: layout.x,
+      useNativeDriver: false, // translateX would need native but we drive `left`
+      damping: 20,
+      stiffness: 180,
+      mass: 0.8,
+    }).start();
+    Animated.spring(pillW, {
+      toValue: layout.width,
+      useNativeDriver: false,
+      damping: 20,
+      stiffness: 180,
+      mass: 0.8,
+    }).start();
+  }, [pillX, pillW]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Called by each tab's wrapper onLayout — stores measurement and positions
+  // the pill immediately (no animation) on first layout so it starts in place.
+  const handleTabLayout = useCallback((idx: number, rect: LayoutRectangle) => {
+    tabLayouts.current[idx] = { x: rect.x, width: rect.width };
+    // Once all four have reported, snap the pill to the current tab.
+    const all = tabLayouts.current.every(Boolean);
+    if (all) {
+      const activeIdx = TOP_TABS.indexOf(tab);
+      if (activeIdx < 0) return;
+      const l = tabLayouts.current[activeIdx];
+      if (l) {
+        pillX.setValue(l.x);
+        pillW.setValue(l.width);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   useEffect(() => {
     const prev = prevTabRef.current;
     prevTabRef.current = tab;
@@ -108,6 +159,8 @@ export default function HomeDashboard() {
       Animated.timing(tabX, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(tabFade, { toValue: 1, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: true }),
     ]).start();
+    // Slide the top-bar pill to the newly active tab.
+    animatePillToTab(tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
   // True while an AI Lead Matching conversation is active → hide the welcome banner.
@@ -497,31 +550,63 @@ export default function HomeDashboard() {
           measured header height (and floatTop) already includes them and no feed
           slides under them. Previously they sat below the message input. ── */}
       <View style={s.topTabs} accessibilityRole="tablist">
-          <BottomNavItem
-            active={tab === 'leadmatch'}
-            onPress={() => { setTab('leadmatch'); setLeadMatchReset((k) => k + 1); }}
-            icon={(c) => <Zap size={23} color={c} strokeWidth={tab === 'leadmatch' ? 2.5 : 1.9} />}
-            label="Lead Match"
+          {/* Sliding pill — absolutely positioned behind all tab buttons.
+              Driven by pillX (left offset) and pillW (width), both animated
+              via Animated.spring() when the active tab changes.  overflow:hidden
+              on topTabs clips it cleanly at the bar edges. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[s.slidingPill, { left: pillX, width: pillW }]}
           />
-          <BottomNavItem
-            active={tab === 'mygroup'}
-            onPress={() => setTab('mygroup')}
-            icon={(c) => <Users size={23} color={c} strokeWidth={tab === 'mygroup' ? 2.5 : 1.9} />}
-            label="My Group"
-          />
-          <BottomNavItem
-            active={tab === 'crm'}
-            onPress={() => setTab('crm')}
-            icon={(c) => <BarChart3 size={23} color={c} strokeWidth={tab === 'crm' ? 2.5 : 1.9} />}
-            label="CRM"
-            badge={crmHot > 0}
-          />
-          <BottomNavItem
-            active={tab === 'marketplace'}
-            onPress={() => { setFocusProjectId(null); setTab('marketplace'); }}
-            icon={(c) => <MapIcon size={23} color={c} strokeWidth={tab === 'marketplace' ? 2.5 : 1.9} />}
-            label="Project"
-          />
+          <View
+            style={s.navItem}
+            onLayout={(e) => handleTabLayout(0, e.nativeEvent.layout)}
+          >
+            <BottomNavItem
+              suppressActiveBg
+              active={tab === 'leadmatch'}
+              onPress={() => { setTab('leadmatch'); setLeadMatchReset((k) => k + 1); }}
+              icon={(c) => <Zap size={23} color={c} strokeWidth={tab === 'leadmatch' ? 2.5 : 1.9} />}
+              label="Lead Match"
+            />
+          </View>
+          <View
+            style={s.navItem}
+            onLayout={(e) => handleTabLayout(1, e.nativeEvent.layout)}
+          >
+            <BottomNavItem
+              suppressActiveBg
+              active={tab === 'mygroup'}
+              onPress={() => setTab('mygroup')}
+              icon={(c) => <Users size={23} color={c} strokeWidth={tab === 'mygroup' ? 2.5 : 1.9} />}
+              label="My Group"
+            />
+          </View>
+          <View
+            style={s.navItem}
+            onLayout={(e) => handleTabLayout(2, e.nativeEvent.layout)}
+          >
+            <BottomNavItem
+              suppressActiveBg
+              active={tab === 'crm'}
+              onPress={() => setTab('crm')}
+              icon={(c) => <BarChart3 size={23} color={c} strokeWidth={tab === 'crm' ? 2.5 : 1.9} />}
+              label="CRM"
+              badge={crmHot > 0}
+            />
+          </View>
+          <View
+            style={s.navItem}
+            onLayout={(e) => handleTabLayout(3, e.nativeEvent.layout)}
+          >
+            <BottomNavItem
+              suppressActiveBg
+              active={tab === 'marketplace'}
+              onPress={() => { setFocusProjectId(null); setTab('marketplace'); }}
+              icon={(c) => <MapIcon size={23} color={c} strokeWidth={tab === 'marketplace' ? 2.5 : 1.9} />}
+              label="Project"
+            />
+          </View>
       </View>
 
       {/* Lead Match search field (opened by the header search icon). */}
@@ -815,6 +900,18 @@ const s = StyleSheet.create({
   navItemActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
   // Top tab row: same frosted pill as the header, directly under it.
   topTabs: { flexDirection: 'row', alignItems: 'center', height: 50, marginTop: 6, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)', overflow: 'hidden' },
+  // Sliding pill behind the active tab button — absolutely positioned so it
+  // never affects the flex layout of the tab row.  left and width are both
+  // Animated.Values driven by Animated.spring() on each tab switch.
+  // height/top/borderRadius match the topTabs bar so the pill fills its slot
+  // cleanly; paddingVertical 4 gives a little vertical breathing room.
+  slidingPill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(31,77,58,0.13)',
+  },
   navIconWrap: { position: 'relative', width: 46, height: 28, alignItems: 'center', justifyContent: 'center' },
   // Round "+" in the middle, like the reference footer.
   navPlusCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F3F2', borderWidth: 1, borderColor: '#D9DEDB' },
