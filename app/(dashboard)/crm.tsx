@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect, useNavigation } from 'expo-router';
 import {
-  Menu, Plus, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
+  Menu, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
   Building2, Target, UserPlus, GraduationCap, Upload,
 } from '../../src/icons';
 import { HG } from '../../src/components/PropertiesHome';
@@ -323,26 +323,11 @@ export default function HomeDashboard() {
   // the active tab's ref via tabRef.current.
   const leadmatchBackRef = useRef<(() => void) | null>(null);
   const mygroupBackRef = useRef<(() => void) | null>(null);
-  // My Group header "+": the Groups pane's Create Group trigger, delivered by
-  // the same onActionsReady contract as the back refs. The pane's own "+"
-  // scrolls away with its list header, so without this hand-off the header
-  // button could not reach the sheet.
-  const mygroupCreateRef = useRef<(() => void) | null>(null);
-  // pendingCreateRef: if the header "+" is tapped before the hub has published
-  // its createGroup action (i.e. mygroupCreateRef is still null), queue the
-  // intent here. handleMygroupGroupActionsReady drains it on first publish.
-  const pendingMygroupCreate = useRef(false);
   const handleLeadmatchGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void; createGroup: () => void }) => {
     leadmatchBackRef.current = a.back;
   }, []);
   const handleMygroupGroupActionsReady = useCallback((a: { post: () => void; matching: () => void; resetToLanding: () => void; back: () => void; createGroup: () => void }) => {
     mygroupBackRef.current = a.back;
-    mygroupCreateRef.current = a.createGroup;
-    // Drain any pending create tap that arrived before this hub was ready.
-    if (pendingMygroupCreate.current) {
-      pendingMygroupCreate.current = false;
-      a.createGroup();
-    }
   }, []);
   const [lmMatchCount, setLmMatchCount] = useState<number | null>(null);
   const handleLmMatchCount = useCallback((n: number | null) => setLmMatchCount(n), []);
@@ -487,31 +472,10 @@ export default function HomeDashboard() {
               <Text style={s.hdrActText}>Upload</Text>
             </Pressable>
           )}
-          {/* My Group: Create Group "+" beside Search, then the transparent
-              search icon on the right of the header. The "+" the pane renders
-              lives inside the Groups list's SCROLL header, so it is only visible
-              while the groups list is at the top and the Groups pane is the one
-              mounted; this header button is reachable from any scroll position
-              and any My Group sub-pane (the hub re-mounts the Groups pane and
-              opens the sheet — same queue pattern as My Post / Matching). */}
+          {/* My Group: search icon only. The Create Group FAB lives inside
+              GroupChatEmbedded's groups list view now — no ref/signal chain needed. */}
           {tab === 'mygroup' && (
             <>
-              <Pressable
-                style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
-                onPress={() => {
-                  if (mygroupCreateRef.current) {
-                    mygroupCreateRef.current();
-                  } else {
-                    pendingMygroupCreate.current = true;
-                  }
-                }}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel="Create group"
-              >
-                <Plus size={19} color={HG.green} strokeWidth={2.2} />
-                <Text style={s.hdrActText}>Create</Text>
-              </Pressable>
               <Pressable
                 style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]}
                 onPress={() => setGroupSearchOpen((v) => !v)}

@@ -230,7 +230,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress, openCreateGroupSignal }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
@@ -263,11 +263,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // exactly My Groups · Chats · Property Groups; those two actions remain
   // reachable from the Lead Match tab's header icons in crm.tsx.
   onRoomOpenChange?: (open: boolean) => void;
-  // Direct trigger to open the Create Group modal from the parent (e.g. the
-  // My Group tab's navRight "+" in crm.tsx). Using a prop avoids the ref/queue
-  // race where onActionsReady fires only after the Groups pane mounts — a prop
-  // is wired at render time and always works.
-  openCreateGroupSignal?: number;
+
   topInset?: number;
   // When true, the Universal ("AI Lead Matching") room opens automatically and
   // the thread's back button is hidden — used when this component IS the
@@ -2408,23 +2404,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     setShowCreate(true);
   }, []);
 
-  // openCreateGroupSignal: incremented by the parent (crm.tsx navRight "+") to
-  // open the Create Group modal directly — bypasses the onActionsReady ref/queue
-  // race that caused the modal to silently do nothing when tapped before the
-  // Groups pane had published its actions.
-  useEffect(() => {
-    if (!openCreateGroupSignal) return;
-    if (activeRoomIdRef.current) {
-      // closeRoom is synchronous state update — wait one tick for activeRoom to
-      // clear before setting showCreate, otherwise the modal renders inside the
-      // !activeRoom branch which is not mounted while a room is open.
-      closeRoomRef.current?.();
-      setTimeout(() => setShowCreate(true), 50);
-    } else {
-      setShowCreate(true);
-    }
-  }, [openCreateGroupSignal]);
-
   // Expose post / matching / reset to the parent hub. All three are
   // useCallback-stable and read live state through refs, so publishing them is
   // safe — the previous version captured the first render's `aiMode` (always
@@ -4314,6 +4293,17 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             />
           )
         )}
+
+        {/* Create Group FAB — always visible on the groups list, calls
+            setShowCreate directly with no ref/signal chain. */}
+        <Pressable
+          onPress={() => setShowCreate(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Create group"
+          style={s.createFab}
+        >
+          <Text style={s.createFabText}>+</Text>
+        </Pressable>
 
         {/* Create Group modal — outside the list View so it renders as a
             sibling and is not clipped by the flex container */}
@@ -7353,6 +7343,9 @@ const s = StyleSheet.create({
   emptyHint: { fontSize: 11.5, color: colors.muted2, textAlign: 'center', paddingHorizontal: 32, lineHeight: 17 },
   joinBtn: { paddingHorizontal: 16, paddingVertical: 9, backgroundColor: colors.brand, borderRadius: 12, marginTop: 4 },
   joinBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  // Create Group floating action button — absolute, bottom-right, brand fill.
+  createFab: { position: 'absolute', bottom: 20, right: 20, width: 52, height: 52, borderRadius: 26, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.22, shadowRadius: 4, elevation: 5 },
+  createFabText: { color: '#fff', fontSize: 28, fontWeight: '300', lineHeight: 32, marginTop: -2 },
 
   // Section headers for the single room SectionList (My Groups / Discover Groups).
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, backgroundColor: GL.bg },
