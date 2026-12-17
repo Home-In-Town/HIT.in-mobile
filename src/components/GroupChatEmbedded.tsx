@@ -318,6 +318,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // A host that renders it inside its own full-screen Modal (PropertyMap) must
   // close that Modal here, or the pushed screen opens underneath it.
   onBeforeNavigate?: () => void;
+  // When this counter increments, open the Create Group sheet — driven by the
+  // Row 2 "+" pill in crm.tsx so the host can trigger it without a ref chain.
+  // The initial 0 / undefined is intentionally ignored.
+  externalCreateTrigger?: number;
+  // When set, overrides the groupFilter state for the initial render and whenever
+  // it changes — used by crm.tsx Row 2 "Property Groups" pill to pre-select the
+  // property filter from outside this component.
+  externalGroupFilter?: GroupFilterKey;
 }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -354,6 +362,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Active filter chip under the search bar. null = no chip, which is the
   // pre-chip behaviour (all three sections) — see GROUP_FILTERS above.
   const [groupFilter, setGroupFilter] = useState<GroupFilterKey>(null);
+  // externalGroupFilter from crm.tsx Row 2 — syncs the chip when the host changes it.
+  // Skip undefined (prop not set) but allow null (clear the filter).
+  useEffect(() => {
+    if (externalGroupFilter !== undefined) setGroupFilter(externalGroupFilter);
+  }, [externalGroupFilter]);
+  // externalCreateTrigger from crm.tsx Row 2 "+" pill — opens the Create Group
+  // sheet without a ref chain. Skip 0 and undefined (mount / prop not set).
+  useEffect(() => {
+    if (externalCreateTrigger) setShowCreate(true);
+  }, [externalCreateTrigger]);
   // Published-project count per owner id, needed only to judge project rooms for
   // the Property Groups chip. null means "never loaded"; {} means "we tried and
   // failed", which is a different thing and must not retrigger the fetch.
@@ -4294,17 +4312,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           )
         )}
 
-        {/* Create Group FAB — always visible on the groups list, calls
-            setShowCreate directly with no ref/signal chain. */}
-        <Pressable
-          onPress={() => setShowCreate(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Create group"
-          style={s.createFab}
-        >
-          <Text style={s.createFabText}>+</Text>
-        </Pressable>
-
         {/* Create Group modal — outside the list View so it renders as a
             sibling and is not clipped by the flex container */}
       </View>
@@ -7451,9 +7458,6 @@ const s = StyleSheet.create({
   emptyHint: { fontSize: 11.5, color: colors.muted2, textAlign: 'center', paddingHorizontal: 32, lineHeight: 17 },
   joinBtn: { paddingHorizontal: 16, paddingVertical: 9, backgroundColor: colors.brand, borderRadius: 12, marginTop: 4 },
   joinBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  // Create Group floating action button — absolute, bottom-right, brand fill.
-  createFab: { position: 'absolute', bottom: 20, right: 20, width: 52, height: 52, borderRadius: 26, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.22, shadowRadius: 4, elevation: 5 },
-  createFabText: { color: '#fff', fontSize: 28, fontWeight: '300', lineHeight: 32, marginTop: -2 },
 
   // Section headers for the single room SectionList (My Groups / Discover Groups).
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, backgroundColor: GL.bg },

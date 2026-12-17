@@ -318,6 +318,8 @@ export default function LeadMatchingHub({
   groupSearchOpen,
   onGroupRoomOpenChange,
   onGroupActionsReady,
+  subTabOverride,
+  externalCreateTrigger,
 }: {
   onGroupRoomOpenChange?: (open: boolean) => void;
   groupSearchOpen?: boolean;
@@ -333,6 +335,11 @@ export default function LeadMatchingHub({
   // Bubbles GroupChatEmbedded's back action up to crm.tsx so gesture nav
   // can close the room instead of trying to pop the screen.
   onGroupActionsReady?: (a: GroupActions) => void;
+  // Driven by crm.tsx Row 2 pills. 'property' maps to the groups pane with the
+  // property filter pre-selected; 'groups' and 'chats' match their pane names.
+  subTabOverride?: 'groups' | 'chats' | 'property';
+  // Forwarded from crm.tsx Row 2 "+" pill to the groups-pane GroupChatEmbedded.
+  externalCreateTrigger?: number;
 } = {}) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -404,6 +411,14 @@ export default function LeadMatchingHub({
     setShowLeads(false);
     groupActionsRef.current?.resetToLanding();
   }, [resetSignal]);
+  // subTabOverride from crm.tsx Row 2 — syncs the internal pane when the host
+  // changes which sub-tab is selected. 'property' and 'groups' both map to the
+  // groups pane (the filter difference is handled via externalGroupFilter below).
+  React.useEffect(() => {
+    if (!subTabOverride) return;
+    if (subTabOverride === 'chats') setTab('chats');
+    else setTab('groups'); // 'groups' or 'property'
+  }, [subTabOverride]);
   // When a group room is opened, hide the header + top tab bar for a
   // full-screen chat experience (matches the website behavior).
   const floatTop = useFloatTop();
@@ -694,6 +709,12 @@ export default function LeadMatchingHub({
             onChatsPress={view === 'mygroup' ? () => setTab('chats') : undefined}
             onActionsReady={handleGroupsActionsReady}
             onMatchCountChange={handleMatchCountChange}
+            // subTabOverride==='property' pre-selects the property filter chip from
+            // crm.tsx Row 2; null clears the override when any other pill is active.
+            externalGroupFilter={subTabOverride === 'property' ? 'property' : subTabOverride === 'groups' ? null : undefined}
+            // Forward the Row 2 "+" signal so the Create Group sheet opens without
+            // a ref/signal chain reaching into this component.
+            externalCreateTrigger={externalCreateTrigger}
           />
         ) : (
           <GroupChatEmbedded

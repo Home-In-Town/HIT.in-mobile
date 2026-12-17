@@ -236,10 +236,18 @@ export default function HomeDashboard() {
   // Map View and Ask AI are sub-screens of Home: the bottom nav keeps Home
   // highlighted there, and a small back bar returns to the property list.
 
-  // CRM header search icon toggles the lead search fields.
-  const [crmSearch, setCrmSearch] = useState(false);
+  // My Group sub-tab state — drives Row 2 pill highlight and is forwarded to
+  // the mygroup LeadMatchingHub as subTabOverride. 'groups' is the default.
+  const [subTab, setSubTab] = useState<'groups' | 'chats' | 'property'>('groups');
+  // Incremented by Row 2 "+" pill → forwarded to mygroup hub → groups-pane
+  // GroupChatEmbedded as externalCreateTrigger.
+  const [createGroupSignal, setCreateGroupSignal] = useState(0);
+  // Row 2 height animation: collapses to 0 when mygroupRoomOpen is true.
+  const row2Height = useRef(new Animated.Value(42)).current;
   // My Group header search icon toggles the Groups search field.
   const [groupSearchOpen, setGroupSearchOpen] = useState(false);
+  // CRM header search icon toggles the lead search fields.
+  const [crmSearch, setCrmSearch] = useState(false);
   // CRM header New Lead / Learn icons drive CrmLeadsScreen via signals.
   const [crmAddSignal, setCrmAddSignal] = useState(0);
   const [crmLearnSignal, setCrmLearnSignal] = useState(0);
@@ -291,6 +299,14 @@ export default function HomeDashboard() {
   const groupRoomOpen = leadmatchRoomOpen || mygroupRoomOpen;
   const groupRoomOpenRef = useRef(groupRoomOpen);
   useEffect(() => { groupRoomOpenRef.current = groupRoomOpen; }, [groupRoomOpen]);
+  // Collapse Row 2 when a My Group room is open; expand when it closes.
+  useEffect(() => {
+    Animated.timing(row2Height, {
+      toValue: mygroupRoomOpen ? 0 : 42,
+      duration: 200,
+      useNativeDriver: false,
+    }).start();
+  }, [mygroupRoomOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabRef = useRef(tab);
   useEffect(() => { tabRef.current = tab; }, [tab]);
 
@@ -609,6 +625,41 @@ export default function HomeDashboard() {
           </View>
       </View>
 
+      {/* ── Row 2: My Group sub-tab bar (My Groups · Chats · Property Groups + "+") ──
+          Visible only when tab === 'mygroup'. Collapses (height → 0) when a group
+          room is open so both rows disappear together for a full-screen chat. */}
+      {tab === 'mygroup' && (
+        <Animated.View style={[s.row2Wrap, { height: row2Height, overflow: 'hidden' }]}>
+          <View style={s.row2Inner} accessibilityRole="tablist">
+            {([
+              { key: 'groups', label: 'My Groups' },
+              { key: 'chats', label: 'Chats' },
+              { key: 'property', label: 'Property' },
+            ] as const).map((item) => (
+              <Pressable
+                key={item.key}
+                onPress={() => setSubTab(item.key)}
+                style={({ pressed }) => [s.subTabPill, subTab === item.key && s.subTabPillActive, pressed && s.subTabPressed]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: subTab === item.key }}
+                accessibilityLabel={item.label}
+              >
+                <Text style={[s.subTabText, subTab === item.key && s.subTabTextActive]}>{item.label}</Text>
+              </Pressable>
+            ))}
+            {/* "+" pill — triggers Create Group in the groups-pane */}
+            <Pressable
+              onPress={() => setCreateGroupSignal((n) => n + 1)}
+              style={({ pressed }) => [s.createPill, pressed && s.subTabPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Create group"
+            >
+              <Text style={s.createPillText}>+</Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
+
       {/* Lead Match search field (opened by the header search icon). */}
       {tab === 'leadmatch' && lmSearchOpen && (
         <View style={s.lmSearchRow}>
@@ -716,6 +767,8 @@ export default function HomeDashboard() {
           onChatActiveChange={setChatActive}
           onViewPropertyMap={viewPropertyOnMap}
           onGroupActionsReady={handleMygroupGroupActionsReady}
+          subTabOverride={subTab}
+          externalCreateTrigger={createGroupSignal}
         />
       </View>
 
@@ -924,5 +977,50 @@ const s = StyleSheet.create({
   aiRoundActive: { borderWidth: 2, borderColor: HG.greenSoft },
   // Translucent green tint for the selected tab (matches the glass bar).
   navIconWrapActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
+
+  // ── Row 2: My Group sub-tab bar ──
+  // Same frosted-pill aesthetic as the top tab bar; sits directly below it.
+  row2Wrap: {
+    marginTop: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(31,77,58,0.10)',
+    overflow: 'hidden',
+  },
+  row2Inner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    gap: 4,
+    // height matches row2Height animated value default (42).
+  },
+  subTabPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  subTabPillActive: {
+    backgroundColor: 'rgba(31,77,58,0.13)',
+    borderColor: 'rgba(31,77,58,0.18)',
+  },
+  subTabPressed: { opacity: 0.55 },
+  subTabText: { fontSize: 11, fontWeight: '600', color: HG.green },
+  subTabTextActive: { fontWeight: '800' },
+  // "+" pill at the right end of Row 2.
+  createPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: HG.green,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createPillText: { color: '#fff', fontSize: 18, fontWeight: '300', lineHeight: 20, marginTop: -1 },
 
 });
