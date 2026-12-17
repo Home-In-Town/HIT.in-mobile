@@ -230,7 +230,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress, externalCreateTrigger, externalGroupFilter }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
@@ -4435,6 +4435,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const dGallery  = dSrc ? mediaUrls(dSrc.galleryImages) : mediaUrls(proj?.media?.galleryImages);
   const dVideos   = dSrc ? mediaUrls(dSrc.videos)        : mediaUrls(proj?.media?.videos);
   const dBrochure = dSrc ? oneUrl(dSrc.brochureUrl)      : oneUrl(proj?.media?.brochurePdf);
+  // Single layout image for plot/land projects. Same oneUrl pattern as dBrochure.
+  // drawerProject.layoutImage comes from transformProject (api.ts:1731) as either
+  // a plain string or a {url} object — oneUrl handles both shapes.
+  const dLayoutImage = dSrc ? oneUrl(dSrc.layoutImage) : oneUrl(proj?.media?.layoutImage);
   // Plots / lands: no flat units in the drawer, status comes from the layout map.
   const dUnits    = unitsForDisplay<ProjectUnit>(dSrc, dSrc?.units);
 
@@ -4672,6 +4676,110 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             <Text style={pd.drawerActionBtnLabel}>Brochure</Text>
           </Pressable>
         </ScrollView>
+
+        {/* Section 1 — Videos row */}
+        {dVideos.length > 0 && (
+          <View style={ph.sectionBlock}>
+            <Text style={ph.sectionLabel}>VIDEOS</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={ph.galleryScroll}>
+              {dVideos.map((url, i) => (
+                <Pressable key={i} style={ph.videoTile} onPress={() => Linking.openURL(url)}>
+                  <Text style={ph.videoPlayIcon}>▶</Text>
+                  <Text style={ph.videoIndex}>Video {i + 1}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Section 2 — Plot Layout (only if plot/land project) */}
+        {(isPlotData(drawerProject) || isPlotLike(proj)) && (
+          <View style={ph.sectionBlock}>
+            <Text style={ph.sectionLabel}>PLOT LAYOUT</Text>
+            {dLayoutImage ? (
+              <Pressable onPress={() => Linking.openURL(dLayoutImage!)}>
+                <Image source={{uri: dLayoutImage}} style={ph.layoutImage} resizeMode="contain" />
+              </Pressable>
+            ) : (
+              <Text style={ph.sectionNote}>Layout Coming Soon</Text>
+            )}
+          </View>
+        )}
+
+        {/* Section 3 — Unit Grid (only if flat/apartment project) */}
+        {!(isPlotData(drawerProject) || isPlotLike(proj)) && (
+          <View style={ph.sectionBlock}>
+            {dUnits.length > 0 ? (
+              <UnitGrid
+                units={dUnits}
+                canEdit={false}
+                onChangeStatus={async () => {}}
+                busyUnitId={null}
+              />
+            ) : (
+              <Text style={ph.sectionNote}>Unit Grid Coming Soon</Text>
+            )}
+          </View>
+        )}
+
+        {/* Section 4 — Share & Open list */}
+        <View style={ph.sectionBlock}>
+          <Text style={ph.sectionLabel}>SHARE &amp; OPEN</Text>
+
+          {/* Quotation — always show */}
+          <Pressable
+            style={pd.drawerActionRow}
+            onPress={() => router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: drawerProject?.id ?? proj?.id } })}
+          >
+            <Text style={pd.drawerActionLabel}>Quotation</Text>
+            <Text style={ph.rowChevron}>›</Text>
+          </Pressable>
+
+          {/* Share PDF — only if brochure exists */}
+          {!!dBrochure && (
+            <Pressable style={pd.drawerActionRow} onPress={() => handleDownloadPdf(dBrochure)}>
+              <Text style={pd.drawerActionLabel}>Share PDF</Text>
+              <Text style={ph.rowChevron}>›</Text>
+            </Pressable>
+          )}
+
+          {/* Share Gallery — only if gallery has items */}
+          {dGallery.length > 0 && (
+            <Pressable style={pd.drawerActionRow} onPress={handleDownloadGallery}>
+              <Text style={pd.drawerActionLabel}>Share Gallery</Text>
+              <Text style={ph.rowChevron}>›</Text>
+            </Pressable>
+          )}
+
+          {/* Share Videos — only if videos exist */}
+          {dVideos.length > 0 && (
+            <Pressable style={pd.drawerActionRow} onPress={() => handleShareVideos(dVideos)}>
+              <Text style={pd.drawerActionLabel}>Share Videos</Text>
+              <Text style={ph.rowChevron}>›</Text>
+            </Pressable>
+          )}
+
+          {/* Share Property Link — always show */}
+          <Pressable style={pd.drawerActionRow} onPress={handleShareLink}>
+            <Text style={pd.drawerActionLabel}>Share Property Link</Text>
+            <Text style={ph.rowChevron}>›</Text>
+          </Pressable>
+
+          {/* QR Code — always show */}
+          <Pressable style={pd.drawerActionRow} onPress={() => setDetailDrawerQrVisible(true)}>
+            <Text style={pd.drawerActionLabel}>QR Code</Text>
+            <Text style={ph.rowChevron}>›</Text>
+          </Pressable>
+
+          {/* Open in Map — only if map URL is available */}
+          {!!dMapUrl && (
+            <Pressable style={pd.drawerActionRow} onPress={() => Linking.openURL(dMapUrl).catch(() => toast.show('Could not open map', 'error'))}>
+              <Text style={pd.drawerActionLabel}>Open in Map</Text>
+              <Text style={ph.rowChevron}>›</Text>
+            </Pressable>
+          )}
+        </View>
+
         <Pressable
           onPress={() => setPropertyHeaderCollapsed(true)}
           style={ph.collapseBtn}
@@ -7891,6 +7999,61 @@ const ph = StyleSheet.create({
   collapsedThumbBox: { width: 48, height: 48, borderRadius: 10, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
   collapsedName: { fontSize: 13.5, fontWeight: '800', color: colors.ink },
   collapsedPrice: { fontSize: 12, fontWeight: '700', color: colors.brand, marginTop: 2 },
+  // New sections added to the expanded header (videos, plot layout, unit grid,
+  // share list). sectionBlock wraps each section with top margin and horizontal
+  // padding matching the card's own padding, so content aligns with the info row
+  // above. galleryScroll matches the existing gallery ScrollView above the info
+  // row — no extra wrapper needed.
+  sectionBlock: {
+    marginTop: 12,
+    paddingHorizontal: 12,
+  },
+  sectionLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    color: colors.muted,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  sectionNote: {
+    fontSize: 12,
+    color: colors.muted,
+    textAlign: 'center',
+    fontStyle: 'italic',
+    paddingVertical: 12,
+  },
+  layoutImage: {
+    width: '100%' as any,
+    height: 200,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  galleryScroll: {
+    marginTop: 4,
+  },
+  videoTile: {
+    width: 160,
+    height: 100,
+    borderRadius: 10,
+    marginRight: 8,
+    backgroundColor: '#1a1a2e',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  videoPlayIcon: {
+    fontSize: 28,
+    color: '#ffffff',
+  },
+  videoIndex: {
+    fontSize: 11,
+    color: '#aaaaaa',
+    marginTop: 4,
+  },
+  rowChevron: {
+    fontSize: 18,
+    color: colors.muted,
+  },
 });
 
 // Group info sheet — avatar / counts / admins / media / member rows / actions.
