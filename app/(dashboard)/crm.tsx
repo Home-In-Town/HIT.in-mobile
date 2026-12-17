@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect, useNavigation } from 'expo-router';
 import {
   Menu, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
-  Building2, Target, UserPlus, GraduationCap, Upload,
+  Building2, Target, UserPlus, GraduationCap, Upload, Landmark, Plus,
 } from '../../src/icons';
 import { HG } from '../../src/components/PropertiesHome';
 import AiAssistant from '../../src/components/AiAssistant';
@@ -243,7 +243,7 @@ export default function HomeDashboard() {
   // GroupChatEmbedded as externalCreateTrigger.
   const [createGroupSignal, setCreateGroupSignal] = useState(0);
   // Row 2 height animation: collapses to 0 when mygroupRoomOpen is true.
-  const row2Height = useRef(new Animated.Value(42)).current;
+  const row2Height = useRef(new Animated.Value(52)).current;
   // Row 1 (topTabs bar) also collapses when a My Group room is open so the
   // chat gets full-screen space. Both rows animate together.
   const row1Height = useRef(new Animated.Value(56)).current;
@@ -307,7 +307,7 @@ export default function HomeDashboard() {
   useEffect(() => {
     Animated.parallel([
       Animated.timing(row2Height, {
-        toValue: mygroupRoomOpen ? 0 : 42,
+        toValue: mygroupRoomOpen ? 0 : 52,
         duration: 200,
         useNativeDriver: false,
       }),
@@ -645,9 +645,9 @@ export default function HomeDashboard() {
         <Animated.View style={[s.row2Wrap, { height: row2Height, overflow: 'hidden' }]}>
           <View style={s.row2Inner} accessibilityRole="tablist">
             {([
-              { key: 'groups', label: 'My Groups' },
-              { key: 'chats', label: 'Chats' },
-              { key: 'property', label: 'Property' },
+              { key: 'groups', label: 'My Groups', Icon: Users },
+              { key: 'chats', label: 'Chats', Icon: MessageCircle },
+              { key: 'property', label: 'Property', Icon: Landmark },
             ] as const).map((item) => (
               <Pressable
                 key={item.key}
@@ -657,6 +657,7 @@ export default function HomeDashboard() {
                 accessibilityState={{ selected: subTab === item.key }}
                 accessibilityLabel={item.label}
               >
+                <item.Icon size={16} color={HG.green} strokeWidth={subTab === item.key ? 2.6 : 1.8} />
                 <Text style={[s.subTabText, subTab === item.key && s.subTabTextActive]}>{item.label}</Text>
               </Pressable>
             ))}
@@ -667,7 +668,7 @@ export default function HomeDashboard() {
               accessibilityRole="button"
               accessibilityLabel="Create group"
             >
-              <Text style={s.createPillText}>+</Text>
+              <Plus size={16} color="#fff" strokeWidth={2.5} />
             </Pressable>
           </View>
         </Animated.View>
@@ -992,11 +993,10 @@ const s = StyleSheet.create({
   navIconWrapActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
 
   // ── Row 2: My Group sub-tab bar ──
-  // Same frosted-pill aesthetic as the top tab bar; sits directly below it.
   row2Wrap: {
     marginTop: 5,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.62)',
+    backgroundColor: 'rgba(255,255,255,0.72)',
     borderWidth: 1,
     borderColor: 'rgba(31,77,58,0.10)',
     overflow: 'hidden',
@@ -1005,30 +1005,31 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 6,
+    paddingVertical: 4,
     gap: 4,
-    // height matches row2Height animated value default (42).
   },
   subTabPill: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 7,
-    paddingHorizontal: 8,
-    borderRadius: 999,
+    flexDirection: 'column',
+    gap: 2,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: 'transparent',
   },
   subTabPillActive: {
-    backgroundColor: 'rgba(31,77,58,0.13)',
-    borderColor: 'rgba(31,77,58,0.18)',
+    backgroundColor: 'rgba(31,77,58,0.12)',
+    borderColor: 'rgba(31,77,58,0.20)',
   },
   subTabPressed: { opacity: 0.55 },
-  subTabText: { fontSize: 11, fontWeight: '600', color: HG.green },
+  subTabText: { fontSize: 10, fontWeight: '600', color: HG.green },
   subTabTextActive: { fontWeight: '800' },
-  // "+" pill at the right end of Row 2.
   createPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: HG.green,
     alignItems: 'center',
