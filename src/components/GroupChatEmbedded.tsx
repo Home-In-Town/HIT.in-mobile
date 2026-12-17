@@ -5472,6 +5472,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                       return repostFromEntry({ ...(local || {}), leadId: disp.id, title: disp.title, subtitle: disp.subtitle, price: disp.price, fields: disp.fields, isSellable: true, intent: 'sell' }, disp);
                     }}
                     onView={() => setViewProperty(disp)}
+                    /* Uploaded property (project-backed card): its project has a
+                       group room, so the card gets the Join Group action. The sheet
+                       is dismissed first — same pattern as the AI Assist match
+                       results — because joining navigates away from this modal.
+                       Lead/local entries have no projectId, so they keep the
+                       View Details / Post row only. */
+                    onJoinGroup={disp.projectId ? () => { setShowPost(false); handleJoinPropertyGroup(String(disp.projectId)); } : undefined}
                   />
                 );
               })}

@@ -578,16 +578,21 @@ const MessageBubble = React.memo(function MessageBubble({
             {!!statusShown && <Text style={mbs.upStatus} numberOfLines={1}>{statusShown}</Text>}
             <View style={mbs.upBottomRow}>
               {!!priceShown && <Text style={mbs.upPrice} numberOfLines={1}>{priceShown}</Text>}
-              <Pressable
-                onPress={() => onPropertyViewDetails(cardProjectId, inv, msg.id)}
-                style={mbs.upViewBtn} hitSlop={8}
-                accessibilityRole="button" accessibilityLabel="View Property"
-              >
-                <Home size={12} color={colors.brand} />
-                <Text style={mbs.upViewTxt} numberOfLines={1}>View Property</Text>
-              </Pressable>
             </View>
             {!!extras && <Text style={mbs.upExtras} numberOfLines={1}>{extras}</Text>}
+            {/* Both actions on every linked card (matching GroupMatchCard): the
+                card body opens the group, but the buttons spell the two intents
+                out — View Property (ghost) opens the detail sheet, Join Group
+                (solid) goes straight into the property's group. Previously this
+                branch had only an inline "View Property" pill and no Join Group
+                button, so the tap-the-card behaviour was undiscoverable. */}
+            <CardActions
+              tone="brand"
+              actions={[
+                { key: 'details', label: 'View Property', icon: 'details', ghost: true, onPress: () => onPropertyViewDetails(cardProjectId, inv, msg.id) },
+                { key: 'join', label: 'Join Group', icon: 'join', onPress: () => onJoinPropertyGroup(cardProjectId) },
+              ]}
+            />
           </Pressable>
         </Animated.View>
       );
@@ -620,6 +625,18 @@ const MessageBubble = React.memo(function MessageBubble({
             {!!extras && <Text style={mbs.upExtras} numberOfLines={1}>{extras}</Text>}
             {!!firstLine && <Text style={mbs.upNote} numberOfLines={2}>{firstLine}</Text>}
           </View>
+          {/* Plain posted-property card ("Aniket ✓ / Property"): it used to have
+              NO action at all — only an undocumented whole-card tap. The card has
+              no group of its own, so it gets the ghost View Details action wired
+              to the same onPropertyViewDetails handler the rest of the thread
+              uses (which opens the property detail sheet); no new state, no new
+              handler. Same CardActions row as GroupMatchCard for consistency. */}
+          <CardActions
+            tone="brand"
+            actions={[
+              { key: 'details', label: 'View Details', icon: 'details', ghost: true, onPress: () => onPropertyViewDetails(cardProjectId || '', inv, msg.id) },
+            ]}
+          />
         </Pressable>
       </Animated.View>
     );
@@ -785,12 +802,6 @@ const mbs = StyleSheet.create({
   upStatus: { fontSize: 11.5, fontWeight: '700', color: '#1F4D3A' },
   upBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
   upPrice: { fontSize: 16, fontWeight: '900', color: '#173D2E', flexShrink: 1 },
-  upViewBtn: {
-    marginLeft: 'auto', flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#F8FBF5', borderRadius: 20, borderWidth: 1, borderColor: '#1F4D3A',
-    paddingHorizontal: 10, paddingVertical: 5, zIndex: 2,
-  },
-  upViewTxt: { fontSize: 11, fontWeight: '700', color: '#1F4D3A' },
   upExtras: { fontSize: 10.5, color: '#1F4D3A', fontWeight: '600' },
   upNote: { fontSize: 10.5, color: '#6B7280', lineHeight: 14 },
   propCardWrapThem: { alignSelf: 'flex-start', maxWidth: '92%', width: '92%' },

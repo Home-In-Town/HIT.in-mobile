@@ -4,13 +4,18 @@ import { Building2 } from '../../icons';
 import { colors } from '../../theme';
 import { propertyCardShared } from './sharedStyles';
 import PhotoCard from '../PhotoCard';
+import CardActions from './CardActions';
 
 // ─── Compact posted-property card (with expand toggle) ──────────────────────
 // Marketplace-style property card for the Post view.
 // - Draft (not yet posted): shows "Post to Group" (green) + "View Property".
 // - Posted: shows a "LISTED" badge; "Post to Group" is faded/disabled during the
 //   8h cooldown (shows remaining time), then re-enables.
-function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView }: {
+// - Uploaded property (backed by a real project, i.e. item.projectId set): also
+//   gets a "Join Group" action, because a project-backed card has a group room
+//   to join. Lead/local cards have no project, so no Join button is drawn for
+//   them rather than rendering a dead one.
+function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView, onJoinGroup }: {
   item: {
     title?: string; subtitle?: string; price?: string; tags?: string[]; image?: string; fields?: Array<{ label: string; value: string }>;
     // Present on cards built from a real project (projectToDisplay); drives the plot layout preview.
@@ -22,6 +27,8 @@ function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView }: {
   posting: boolean;
   onPost: () => void | Promise<unknown>;
   onView: () => void;
+  /** Opens the property's own group room. Optional: passed only for uploaded (project-backed) cards. */
+  onJoinGroup?: () => void;
 }) {
   // The card body opens the property details. The "Post to Group" button was
   // removed earlier (the whole card became the tap target) and the designer asked
@@ -61,6 +68,18 @@ function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView }: {
           } : undefined}
           onPress={onView}
           accessibilityLabel={`View ${item.title || 'property'} details`}
+        />
+        {/* Action row above the Post button, using the shared CardActions look
+            the group-chat match cards already use. "View Details" reuses the
+            existing onView (the View Property detail sheet) — no new state or
+            handler. "Join Group" appears only for uploaded properties
+            (onJoinGroup provided by the parent for project-backed cards). */}
+        <CardActions
+          tone="brand"
+          actions={[
+            ...(onJoinGroup ? [{ key: 'join', label: 'Join Group', icon: 'join' as const, onPress: onJoinGroup }] : []),
+            { key: 'details', label: 'View Details', icon: 'details' as const, ghost: true, onPress: onView },
+          ]}
         />
         <Pressable
           onPress={handlePost}

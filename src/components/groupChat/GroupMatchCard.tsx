@@ -77,14 +77,18 @@ const GroupMatchCard = React.memo(function GroupMatchCard({
         <Text style={mbs.matchCardReason} numberOfLines={2}>💡 Match Reason: {reason}</Text>
       )}
 
-      {/* Join Group and Preview Info are the spec's two actions. Interested is
-          kept because it is the only path that opens a deal room with the
-          builder — dropping it would remove that flow from the group entirely. */}
+      {/* Both actions are ALWAYS present on a match card: "View Property" (ghost,
+          details icon) opens the property preview sheet and "Join Group" (solid,
+          join icon) opens the property's group room. Earlier renders showed only
+          one or the other depending on which surface drew the card, so a match
+          could be seen but not joined (or joined blind, with no way to preview).
+          Interested stays because it is the only path that opens a deal room with
+          the builder — dropping it would remove that flow from the group entirely. */}
       <CardActions
         tone="brand"
         actions={[
           { key: 'join', label: 'Join Group', icon: 'join', onPress: () => onJoin(projectId) },
-          { key: 'preview', label: 'Preview Info', icon: 'details', ghost: true, onPress: () => onPreview(match) },
+          { key: 'preview', label: 'View Property', icon: 'details', ghost: true, onPress: () => onPreview(match) },
           { key: 'interested', label: 'Interested', icon: 'interested', onPress: () => onInterested(projectId, messageId) },
         ]}
       />
@@ -104,10 +108,10 @@ const mbs = StyleSheet.create({
   // a soft beige border with a low warm shadow. The score pill and the verified
   // tick elsewhere keep their meaning colours; only the card surface changed.
   matchCard: {
-    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F6ECDD', padding: 10, gap: 4,
+    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F6ECDD', padding: 12, gap: 6,
     shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
   },
-  matchCardHead: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0 },
+  matchCardHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   matchScorePill: { flexShrink: 0, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   matchScorePillText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.2 },
   matchCardTitle: { flexShrink: 1, fontSize: 13, fontWeight: '800', color: colors.ink },
