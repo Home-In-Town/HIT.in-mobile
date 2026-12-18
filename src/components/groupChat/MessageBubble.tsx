@@ -29,7 +29,7 @@ import VisitingCardBubble from './VisitingCardBubble';
 import SharedVisitingCard, { parseVisitingCardText } from './SharedVisitingCard';
 
 // Stable per-broker colour for the posted-property card (djb2 hash over the id/name).
-const BROKER_COLORS = ['#1A6B4A', '#2563EB', '#7C3AED', '#BE185D', '#D97706', '#0891B2', '#16A34A', '#B45309'];
+const BROKER_COLORS = ['#1A6B4A', '#2563EB', '#7C3AED', '#BE185D', '#D97706', '#0891B2', '#16A34A', colors.amberText];
 function brokerColor(seed: string): string {
   let h = 5381;
   for (let i = 0; i < seed.length; i++) h = ((h << 5) + h) + seed.charCodeAt(i);
@@ -298,7 +298,7 @@ const MessageBubble = React.memo(function MessageBubble({
               reskins match cards to a warm cream surface on a soft beige border;
               the brand-orange accent stays on the label, and the Join Group /
               View Details actions are unchanged. */}
-          <View style={[mbs.card, { backgroundColor: '#FFFFFF', borderColor: '#F6ECDD' }]}>
+          <View style={[mbs.card, { backgroundColor: '#FFFFFF', borderColor: colors.line }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={[mbs.cardTag, { color: colors.brand }]}>🎯 AI Match Found · {msg.sender.name}</Text>
               {inv.score ? <Text style={[mbs.cardTag, { color: colors.brand }]}>{Math.round(inv.score)}%</Text> : null}
@@ -561,7 +561,7 @@ const MessageBubble = React.memo(function MessageBubble({
                 {showTick && <BadgeCheck size={14} color={colors.verifiedBlue} />}
               </View>
             )}
-            <Home size={80} color="rgba(31,77,58,0.09)" style={mbs.upWatermark} />
+            <Home size={80} color="rgba(49,85,231,0.09)" style={mbs.upWatermark} />
             {!!bubbleName && <Text style={mbs.upName} numberOfLines={2}>{bubbleName}</Text>}
             {!!locShown && (
               <View style={mbs.upLocRow}>
@@ -611,13 +611,13 @@ const MessageBubble = React.memo(function MessageBubble({
             {!!bubbleName && <Text style={mbs.propName} numberOfLines={2}>{bubbleName}</Text>}
             {!!locShown && (
               <View style={mbs.propLocRow}>
-                <MapPin size={11} color="#2E8B4F" />
+                <MapPin size={11} color={colors.brand} />
                 <Text style={mbs.propLoc} numberOfLines={1}>{locShown}</Text>
               </View>
             )}
             {!!specLine && (
               <View style={mbs.propLocRow}>
-                <BedDouble size={11} color="#2E8B4F" />
+                <BedDouble size={11} color={colors.brand} />
                 <Text style={mbs.propLoc} numberOfLines={1}>{specLine}</Text>
               </View>
             )}
@@ -647,7 +647,7 @@ const MessageBubble = React.memo(function MessageBubble({
     const matches = msg.matchResults || [];
     return (
       <View style={[mbs.cardWrap, { alignSelf: 'flex-start', gap: 6 }]}>
-        <View style={[mbs.card, { backgroundColor: '#FFF8F0', borderColor: `${colors.brand}44` }]}>
+        <View style={[mbs.card, { backgroundColor: colors.amberBg, borderColor: `${colors.brand}44` }]}>
           <Text style={[mbs.cardTag, { color: colors.brand }]}>🔍 Requirement · {msg.sender.name}
             {req.urgency === 'urgent' ? '  ⚡ URGENT' : req.urgency === 'very_urgent' ? '  🔥 VERY URGENT' : ''}
           </Text>
@@ -790,32 +790,32 @@ const mbs = StyleSheet.create({
   // Lead Match slim cards (designer 7fa6f69 shapes, values from our theme).
   upWrap: { alignSelf: 'flex-end', maxWidth: '94%', width: '94%', borderRadius: 18 },
   upCard: {
-    backgroundColor: '#E2F0DC', borderRadius: 18, borderWidth: 1, borderColor: '#86BC96',
+    backgroundColor: colors.primaryLight, borderRadius: 18, borderWidth: 1, borderColor: colors.line,
     paddingHorizontal: 14, paddingVertical: 12, gap: 5, overflow: 'hidden',
   },
   upWatermark: { position: 'absolute', bottom: 6, right: 10 },
   upBrokerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  upBroker: { fontSize: 13, fontWeight: '800', color: '#1F4D3A', flexShrink: 1 },
-  upName: { fontSize: 14, fontWeight: '800', color: '#173D2E', lineHeight: 19 },
+  upBroker: { fontSize: 13, fontWeight: '800', color: colors.brand, flexShrink: 1 },
+  upName: { fontSize: 14, fontWeight: '800', color: colors.brandDark, lineHeight: 19 },
   upLocRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  upLoc: { flexShrink: 1, fontSize: 13, color: '#1F4D3A', lineHeight: 18 },
-  upStatus: { fontSize: 11.5, fontWeight: '700', color: '#1F4D3A' },
+  upLoc: { flexShrink: 1, fontSize: 13, color: colors.brand, lineHeight: 18 },
+  upStatus: { fontSize: 11.5, fontWeight: '700', color: colors.brand },
   upBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
-  upPrice: { fontSize: 16, fontWeight: '900', color: '#173D2E', flexShrink: 1 },
-  upExtras: { fontSize: 10.5, color: '#1F4D3A', fontWeight: '600' },
+  upPrice: { fontSize: 16, fontWeight: '900', color: colors.brandDark, flexShrink: 1 },
+  upExtras: { fontSize: 10.5, color: colors.brand, fontWeight: '600' },
   upNote: { fontSize: 10.5, color: '#6B7280', lineHeight: 14 },
   propCardWrapThem: { alignSelf: 'flex-start', maxWidth: '92%', width: '92%' },
   propCardWrapMe: { alignSelf: 'flex-end', maxWidth: '92%', width: '92%' },
   propCard: {
-    backgroundColor: '#FDFDFA', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(31,77,58,0.13)',
+    backgroundColor: colors.bgSurface, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
     paddingHorizontal: 12, paddingVertical: 10,
   },
   propBrokerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
   propBroker: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
-  propName: { fontSize: 14, fontWeight: '800', color: '#173D2E', lineHeight: 19 },
+  propName: { fontSize: 14, fontWeight: '800', color: colors.brandDark, lineHeight: 19 },
   propLocRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  propLoc: { flexShrink: 1, fontSize: 11.5, color: '#3B6648', lineHeight: 16 },
-  propPrice: { fontSize: 14, fontWeight: '800', color: '#1F4D3A', marginTop: 2 },
+  propLoc: { flexShrink: 1, fontSize: 11.5, color: colors.brandDark, lineHeight: 16 },
+  propPrice: { fontSize: 14, fontWeight: '800', color: colors.brand, marginTop: 2 },
   cardWrap: { width: '92%', maxWidth: 380, minWidth: 0 },
   // Warm-port: inventory cards run the full list width in the reference.
   inventoryWrap: { width: '100%', maxWidth: '100%', alignSelf: 'stretch' },
@@ -830,15 +830,15 @@ const mbs = StyleSheet.create({
   // with brand accents. The card used to be green end to end, which read as a
   // status colour on a card that carries no status.
   // Warm-port (decision 1a): was a plain white card on colors.line. The
-  // reference reskins it to a warm cream surface (#FFFDF9, set via the
-  // Animated bgColor interpolation) on a soft beige border, no shadow — the
+  // reference reskins it to a light surface (set via the
+  // Animated bgColor interpolation) on a soft neutral border, no shadow — the
   // soft halo in earlier drafts is deliberately removed.
   propertyCard: {
     width: '100%',
     minWidth: 0,
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#F6ECDD',
+    borderColor: colors.line,
     borderRadius: 16,
     paddingHorizontal: 8,
     paddingVertical: 8,
@@ -923,10 +923,10 @@ const mbs = StyleSheet.create({
   // Peach info pill (area | possession) under the location line.
   infoPill: {
     alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FDEBDA', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4,
+    backgroundColor: colors.amberBg, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4,
   },
-  infoPillText: { fontSize: 10, fontWeight: '600', color: '#3B2F20', flexShrink: 1 },
-  infoPillDivider: { width: 1, height: 12, backgroundColor: '#E8B98A', marginHorizontal: 3 },
+  infoPillText: { fontSize: 10, fontWeight: '600', color: colors.amberText, flexShrink: 1 },
+  infoPillDivider: { width: 1, height: 12, backgroundColor: colors.amberBorder, marginHorizontal: 3 },
   propertyTitle: {
     fontSize: 14.5,
     fontWeight: '800',
@@ -976,7 +976,7 @@ const mbs = StyleSheet.create({
     borderColor: colors.greenBorder,
   },
   propertyTagUrgency: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.amberBg,
   },
   propertyTagPlain: {
     backgroundColor: colors.slateBg,

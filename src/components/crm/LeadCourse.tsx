@@ -4,6 +4,7 @@ import { CreditCard, Users, Check, ChevronDown, BookOpen, Sparkles, RefreshCw } 
 import { useToast } from '../Toast';
 import { referralsApi, ReferralInfo } from '../../lib/api';
 import { colors } from '../../theme';
+import { WHATSAPP_GREEN } from '../../theme';
 
 interface Chapter {
   id: number;
@@ -242,7 +243,7 @@ export default function LeadCourse() {
                           <Text style={{ fontSize: 10, color: colors.muted }}>{r.phone} · {new Date(r.joinedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</Text>
                         </View>
                         <View style={[{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 }, r.joined ? { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' } : { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
-                          <Text style={{ fontSize: 8, fontWeight: 'bold', color: r.joined ? '#047857' : '#B45309' }}>{r.joined ? 'Joined' : 'Pending'}</Text>
+                          <Text style={{ fontSize: 8, fontWeight: 'bold', color: r.joined ? '#047857' : colors.amberText }}>{r.joined ? 'Joined' : 'Pending'}</Text>
                         </View>
                       </View>
                     ))}
@@ -339,7 +340,7 @@ const s = StyleSheet.create({
   unlockIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
   subCard: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
   shareBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center' },
-  waFullBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: '#25D366' },
+  waFullBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: WHATSAPP_GREEN },
   chapterCard: { borderRadius: 12, borderWidth: 1 },
   navBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
 });

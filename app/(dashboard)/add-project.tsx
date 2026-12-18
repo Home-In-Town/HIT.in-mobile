@@ -931,7 +931,7 @@ const s = StyleSheet.create({
   thumb: { width: 72, height: 72, borderRadius: 10, overflow: 'hidden', position: 'relative' },
   thumbImg: { width: '100%', height: '100%' },
   thumbX: { position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
-  smallUpload: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: `${colors.brand}44`, backgroundColor: '#E7F0EA', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
+  smallUpload: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: `${colors.brand}44`, backgroundColor: colors.primaryLight, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   smallUploadText: { fontSize: 11.5, fontWeight: '800', color: colors.brand },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.cream },
   fileChipText: { flex: 1, fontSize: 11.5, fontWeight: '600', color: colors.ink },

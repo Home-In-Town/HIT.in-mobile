@@ -15,10 +15,10 @@ import { useAuth } from '../lib/authContext';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
 import { colors } from '../theme';
-// Flat green letter avatar (replaces the orange GradientCircle from AuthDecor).
+// Flat colors.brand letter avatar (replaces the orange GradientCircle from AuthDecor).
 function GreenCircle({ size, letter, fontSize }: { size: number; letter: string; fontSize: number }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#1F4D3A', alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#fff', fontSize, fontWeight: '800' }}>{letter}</Text>
     </View>
   );
@@ -44,13 +44,9 @@ const initial = (name?: string) => (name || '?').charAt(0).toUpperCase();
 
 // Warm-port palette constants. Hardcoded (not theme tokens) because they are the
 // exact cream/beige shades from the reference chat screens, slightly off the
-// nearest tokens (cream/line) by design.
+// nearest tokens (cream/colors.line) by design.
 const SUB = '#5F6C86';
-const LINE = '#ECE5D8';
-// Green theme (matches the Home / Properties page).
-const GREEN = '#1F4D3A';
-const GREEN_SOFT = '#E7F0EA';
-const GREEN_BG = '#EAF8EE';
+// colors.brand theme (matches the Home / Properties page).
 
 // Module-level so FlatList sees one stable component type instead of a new one
 // on every parent render. Was a hairline divider; the reskin uses spaced cream
@@ -62,7 +58,7 @@ const SessionRow = React.memo(function SessionRow({ session, partnerName, onPres
   partnerName?: string;
   onPress: (session: ChatSession) => void;
 }) {
-  // The AI assistant is a service, so a green "online" dot is accurate for it.
+  // The AI assistant is a service, so a colors.brand "online" dot is accurate for it.
   // People have no presence data, so no dot is drawn for them.
   const isAssistant = /assistant/i.test(partnerName || '');
   return (
@@ -100,7 +96,7 @@ const MessageRow = React.memo(function MessageRow({ msg, isMe }: {
       <View style={[s.bubble, isMe ? s.bubbleMe : s.bubbleThem]}>
         <Text style={[s.bubbleText, isMe && { color: '#fff' }]}>{msg.content}</Text>
         <View style={[s.metaRow, { justifyContent: isMe ? 'flex-end' : 'flex-start' }]}>
-          <Text style={[s.bubbleTime, isMe && { color: '#E7F0EA' }]}>
+          <Text style={[s.bubbleTime, isMe && { color: colors.primaryLight }]}>
             {timeStr(msg.createdAt)}
           </Text>
           {/* "Sent" tick: the message is on the server. There is no read-receipt
@@ -210,7 +206,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
     // Was chatApi.markRead → PUT /chat/sessions/:id/read, which does not exist
     // (404, swallowed). The socket `mark_read` event is the real reset path.
     socket.markRead(session.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-colors.line react-hooks/exhaustive-deps
   }, [socket.joinChat, socket.leaveChat, socket.markRead]);
 
   // D12: after a socket reconnect refetch the open thread and merge by id.
@@ -337,9 +333,9 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
     const q = contactSearch.trim().toLowerCase();
     const shown = q ? contacts.filter(c => `${c.name} ${c.role} ${c.phone}`.toLowerCase().includes(q)) : contacts;
     return (
-      <View style={{ flex: 1, backgroundColor: GREEN_BG }}>
+      <View style={{ flex: 1, backgroundColor: colors.cream }}>
         <Pressable onPress={() => setPicking(false)} style={s.exitRow} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to chats">
-          <ChevronLeft size={22} color={GREEN} />
+          <ChevronLeft size={22} color={colors.brand} />
           <Text style={s.exitText}>New chat</Text>
         </Pressable>
         <TextInput
@@ -349,7 +345,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
           placeholderTextColor="#8B93A7"
           style={s.contactSearch}
         />
-        {contactsLoading ? <ActivityIndicator color={GREEN} style={{ marginTop: 40 }} /> : shown.length === 0 ? (
+        {contactsLoading ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : shown.length === 0 ? (
           <View style={s.empty}><Text style={s.emptyText}>No contacts found</Text></View>
         ) : (
           <FlatList
@@ -364,7 +360,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
                   <Text style={s.name} numberOfLines={1}>{c.name || 'Unknown'}</Text>
                   <Text style={s.lastMsg} numberOfLines={1}>{c.role ? c.role.charAt(0).toUpperCase() + c.role.slice(1) : ''}</Text>
                 </View>
-                {startingId === c.id ? <ActivityIndicator color={GREEN} /> : <ChevronRight size={22} color="#8B93A7" />}
+                {startingId === c.id ? <ActivityIndicator color={colors.brand} /> : <ChevronRight size={22} color="#8B93A7" />}
               </Pressable>
             )}
           />
@@ -375,14 +371,14 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
 
   if (!active) {
     return (
-      <View style={{ flex: 1, backgroundColor: GREEN_BG }}>
+      <View style={{ flex: 1, backgroundColor: colors.cream }}>
         {/* Direct-open mode with nothing to open (no sessions / load error):
             still give the user a way back to the host pane. */}
         {/* Back (left) and New chat (right) share one compact row. */}
         <View style={s.topRow}>
           {onExit && !autoOpenPending ? (
             <Pressable onPress={onExit} style={s.exitRow} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to groups">
-              <ChevronLeft size={22} color={GREEN} />
+              <ChevronLeft size={22} color={colors.brand} />
               <Text style={s.exitText}>Back</Text>
             </Pressable>
           ) : <View />}
@@ -392,7 +388,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
             </Pressable>
           )}
         </View>
-        {(loadingSessions || autoOpenPending) ? <ActivityIndicator color={GREEN} style={{ marginTop: 40 }} /> : sessionsError && sessions.length === 0 ? (
+        {(loadingSessions || autoOpenPending) ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : sessionsError && sessions.length === 0 ? (
           <View style={s.empty}>
             <MessageSquare size={28} color={colors.muted} />
             <Text style={s.errorText} accessibilityRole="text">{sessionsError.message}</Text>
@@ -431,10 +427,10 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
   const isAssistant = /assistant/i.test(partner?.name || '');
   const roleLabel = partner?.role ? partner.role.charAt(0).toUpperCase() + partner.role.slice(1) : '';
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: GREEN_BG }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.cream }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       
       {/* Warm-port: the header is now a floating cream card with the gradient
-          avatar, name and an Online/role line (was a flat white bar). */}
+          avatar, name and an Online/role colors.line (was a flat white bar). */}
       <View style={s.threadHeader}>
         <Pressable onPress={closeThread} style={{ padding: 4 }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
           <ChevronLeft size={26} color={colors.ink} />
@@ -448,7 +444,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
           {isAssistant ? <Text style={s.statusText}>Online</Text> : roleLabel ? <Text style={s.statusText}>{roleLabel}</Text> : null}
         </View>
       </View>
-      {loadingMsgs ? <ActivityIndicator color={GREEN} style={{ marginTop: 40 }} /> : (
+      {loadingMsgs ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : (
         <FlatList
           ref={flatRef}
           data={messages}
@@ -472,16 +468,16 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
 
 const s = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 14 },
-  newChatBtn: { backgroundColor: GREEN, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 7 },
+  newChatBtn: { backgroundColor: colors.brand, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 7 },
   newChatText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  contactSearch: { marginHorizontal: 14, minHeight: 46, borderWidth: 1, borderColor: LINE, borderRadius: 23, paddingHorizontal: 18, fontSize: 14, color: colors.ink, backgroundColor: '#FFFFFF' },
+  contactSearch: { marginHorizontal: 14, minHeight: 46, borderWidth: 1, borderColor: colors.line, borderRadius: 23, paddingHorizontal: 18, fontSize: 14, color: colors.ink, backgroundColor: '#FFFFFF' },
   empty: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   emptyText: { fontSize: 13, color: colors.muted },
   errorText: { fontSize: 13, color: colors.muted2, textAlign: 'center', paddingHorizontal: 24 },
-  retryBtn: { minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: GREEN, marginTop: 4 },
-  retryText: { fontSize: 13, fontWeight: '700', color: GREEN },
+  retryBtn: { minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.brand, marginTop: 4 },
+  retryText: { fontSize: 13, fontWeight: '700', color: colors.brand },
   exitRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 10 },
-  exitText: { fontSize: 15, fontWeight: '700', color: GREEN },
+  exitText: { fontSize: 15, fontWeight: '700', color: colors.brand },
   // Warm-port: session rows are spaced cream cards (was a flat white row with a
   // hairline divider). The gradient avatar comes from GradientCircle, so the
   // old flat `avatar` / `avatarText` keys are gone.
@@ -491,7 +487,7 @@ const s = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   avatarSmall: { marginRight: 8, alignSelf: 'flex-start' },
-  onlineDot: { position: 'absolute', right: 1, bottom: 1, width: 15, height: 15, borderRadius: 8, backgroundColor: '#22C55E', borderWidth: 2.5, borderColor: GREEN_BG },
+  onlineDot: { position: 'absolute', right: 1, bottom: 1, width: 15, height: 15, borderRadius: 8, backgroundColor: '#22C55E', borderWidth: 2.5, borderColor: colors.cream },
   msgRow: { flexDirection: 'row' },
   msgRowMe: { justifyContent: 'flex-end' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
@@ -500,26 +496,26 @@ const s = StyleSheet.create({
     maxWidth: '78%', paddingHorizontal: 15, paddingVertical: 11, borderRadius: 20,
     shadowColor: '#3B3220', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1,
   },
-  bubbleMe: { backgroundColor: GREEN, borderWidth: 1, borderColor: GREEN, borderBottomRightRadius: 6 },
-  bubbleThem: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: LINE, borderTopLeftRadius: 6 },
+  bubbleMe: { backgroundColor: colors.brand, borderWidth: 1, borderColor: colors.brand, borderBottomRightRadius: 6 },
+  bubbleThem: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, borderTopLeftRadius: 6 },
   bubbleText: { fontSize: 15, lineHeight: 22, fontWeight: '500', color: colors.ink },
   bubbleTime: { fontSize: 12, color: SUB },
   headName: { fontSize: 18, fontWeight: '800', color: colors.ink },
   statusText: { fontSize: 14, color: colors.ink, marginTop: 2 },
   name: { fontSize: 18, fontWeight: '800', color: colors.ink },
-  timePill: { backgroundColor: GREEN_SOFT, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 3 },
-  time: { fontSize: 12, fontWeight: '600', color: GREEN },
+  timePill: { backgroundColor: colors.primaryLight, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 3 },
+  time: { fontSize: 12, fontWeight: '600', color: colors.brand },
   lastMsg: { fontSize: 14.5, color: SUB, marginTop: 3 },
-  badge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  badge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   badgeText: { fontSize: 10, fontWeight: '700', color: '#fff' },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: GREEN_BG, borderTopWidth: 1, borderTopColor: LINE },
-  composerInput: { flex: 1, minHeight: 48, maxHeight: 110, borderWidth: 1, borderColor: LINE, borderRadius: 24, paddingHorizontal: 20, paddingVertical: 12, fontSize: 15, color: colors.ink, backgroundColor: '#FFFFFF' },
-  sendBtn: { width: 52, height: 52, borderRadius: 26, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center' },
+  composer: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.cream, borderTopWidth: 1, borderTopColor: colors.line },
+  composerInput: { flex: 1, minHeight: 48, maxHeight: 110, borderWidth: 1, borderColor: colors.line, borderRadius: 24, paddingHorizontal: 20, paddingVertical: 12, fontSize: 15, color: colors.ink, backgroundColor: '#FFFFFF' },
+  sendBtn: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   threadHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12,
     marginHorizontal: 12, marginTop: 10, marginBottom: 4, borderRadius: 20,
     // Transparent header: hairline outline only; no shadow (a shadow under a
     // see-through surface renders as a grey smear on Android).
-    backgroundColor: 'transparent', borderWidth: 1, borderColor: LINE,
+    backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line,
   },
 });

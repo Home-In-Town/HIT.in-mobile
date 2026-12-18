@@ -1,33 +1,33 @@
-// Central theme — Dark Green & Cream (app-wide green theme; was warm orange).
+// Central theme — blue brand on white (matches the new blue house logo).
 // StyleSheet-based (no NativeWind, which crashes production builds).
 //
-// Re-skin note (warm port): token KEYS are unchanged so every existing screen
-// picks up the new values automatically. Only the brand/surface/text/neutral
-// VALUES moved to the warm palette below. Status families (red/amber/green/
-// blue/cyan/indigo/purple/pink), `yellow` and `unitColors` are left as-is
-// because their colours carry meaning (urgency, loan, availability, etc.).
+// Re-skin note: token KEYS are unchanged so every existing screen picks up the
+// new values automatically. Only the brand/surface/text/neutral VALUES moved.
+// Status families (red/amber/green/blue/cyan/indigo/purple/pink/slate),
+// `yellow`, `unitColors` and `verifiedBlue` are left as-is because their
+// colours carry meaning (urgency, loan, availability, verified tick, etc.).
 //
-// Previous (pre-reskin) values for reference:
-//   brand #B45309, brandDark #92400E, brandTint #B4530915, cream #FAF7F2,
-//   ink #2A2A2A, night #1C1917, night2 #292524 (dark), line #E7E5E4,
-//   muted #A8A29E, muted2 #57534E, slate #64748B, slateBg #F8FAFC,
-//   slateBorder #E2E8F0, slateText #475569.
+// Previous (green theme) values for reference:
+//   brand #1F4D3A, brandDark #173D2E, brandTint #1F4D3A14, cream #EAF8EE,
+//   ink #17233A, night #17233A, night2 #E7F0EA, line #ECE5D8,
+//   muted2 #6B7280, amber #D97706.
 //
-// WATCH OUT: `night2` flipped from a DARK surface (#292524) to a LIGHT peach
-// (#E7F0EA). Call sites that drew white text / icons on night2 were fixed to
-// use `ink` (now navy) instead — see MapLayersSheet.tsx and crm/LeadDetailView.tsx.
+// `night2` stays a LIGHT surface (#EAF0FF, alias of `primaryLight`); call
+// sites that drew white text / icons on it were already fixed to use `ink`.
 
 export const colors = {
-  brand: '#1F4D3A', // dark green (app-wide green theme)
-  brandDark: '#173D2E',
-  brandTint: '#1F4D3A14', // ~8% green tint for subtle backgrounds
-  cream: '#EAF8EE',
-  ink: '#17233A', // primary text (dark navy)
-  night: '#17233A', // deep navy surface
-  night2: '#E7F0EA', // pale green (was dark #292524, then peach)
-  line: '#ECE5D8',
+  brand: '#3155E7', // primary blue (matches the blue house logo)
+  brandDark: '#2645C4', // pressed state
+  brandTint: '#3155E714', // ~8% blue tint for subtle backgrounds
+  cream: '#FFFFFF', // app background (was mint #EAF8EE)
+  ink: '#172554', // primary text (deep navy)
+  night: '#172554', // deep navy surface
+  night2: '#EAF0FF', // primary-light surface (was pale green #E7F0EA)
+  primaryLight: '#EAF0FF', // selected states / subtle brand highlights
+  bgSurface: '#F8FAFC', // cards and secondary surfaces on the white background
+  line: '#E2E8F0', // borders / dividers (was warm #ECE5D8)
   muted: '#8A918C',
-  muted2: '#6B7280',
+  muted2: '#64748B',
   white: '#FFFFFF',
 
   // status colors (semantically unchanged — colours carry meaning)
@@ -35,7 +35,8 @@ export const colors = {
   redBg: '#FEF2F2',
   redBorder: '#FECACA',
   redText: '#B91C1C',
-  amber: '#D97706',
+  amber: '#F59E0B',
+  amberNew: '#F59E0B',
   amberBg: '#FFFBEB',
   amberBorder: '#FDE68A',
   amberText: '#B45309',
@@ -66,13 +67,20 @@ export const colors = {
   pinkBg: '#FDF2F8',
   pinkBorder: '#FBCFE8',
   pinkText: '#BE185D',
-  // neutral chip family — cool grey-green on the green-tinted background
+  // neutral chip family — cool grey on the white/slate surfaces
+  // NOTE: slateBg/slateBorder keep their slightly green-tinted values on purpose:
+  // the brief says status families stay untouched. Retint in a later pass if wanted.
   slate: '#6B7280',
   slateBg: '#EEF2EE',
   slateBorder: '#DCE5DE',
   slateText: '#3F4B44',
   yellow: '#EAB308',
 };
+
+// WhatsApp brand green for WA CTAs. Kept as a named constant (not `brand`)
+// so it never follows app re-skins. Was duplicated as a bare #25D366 hex
+// in AiAssistant / LeadDetailView / LeadCourse / PlotDetailSheet.
+export const WHATSAPP_GREEN = '#25D366';
 
 // Unit-inventory grid colours (GitHub-contributions style). Booked is a plain
 // orange rather than `brand` so a booked cell never reads as a tappable button.
@@ -83,6 +91,18 @@ export const unitColors = {
   'on-hold': colors.yellow,
 } as const;
 
+// Inter family names as registered by useFonts in app/_layout.tsx
+// (@expo-google-fonts/inter). Android resolves weight by family name, not by
+// fontWeight, so each weight needs its own family; src/lib/fontScale.ts maps a
+// style's fontWeight onto these so every <Text> uses Inter. Fonts that set an
+// explicit fontFamily (e.g. 'monospace' phone inputs) are left alone.
+export const fonts = {
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semiBold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
+  fallback: 'System',
+};
 export const radius = {
   sm: 8,
   md: 12,

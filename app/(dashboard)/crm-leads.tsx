@@ -22,8 +22,8 @@ import { leadsErrorKind, LeadsErrorKind } from '../../src/lib/crmLeadsError';
 
 const STATUS_PILLS = ['All', 'HOT', 'WARM', 'COLD', 'CREATED'];
 const STATUS_C: Record<string, { bg: string; text: string; dot: string }> = {
-  HOT:     { bg: '#FEE2E2', text: '#B91C1C', dot: '#EF4444' },
-  WARM:    { bg: '#FEF3C7', text: '#B45309', dot: '#F59E0B' },
+  HOT:     { bg: '#FEE2E2', text: '#B91C1C', dot: colors.red },
+  WARM:    { bg: colors.amberBg, text: colors.amberText, dot: '#F59E0B' },
   COLD:    { bg: '#DBEAFE', text: '#1D4ED8', dot: '#3B82F6' },
   CREATED: { bg: '#F5F5F4', text: '#57534E', dot: '#A8A29E' },
 };
@@ -128,7 +128,7 @@ export default function CrmLeadsScreen({ embedded = false, searchVisible, addLea
           const active = mode === key;
           return (
             <Pressable key={key} onPress={() => setMode(key)} style={[s.modeBtn, active && s.modeBtnActive]}>
-              <Icon size={15} color={active ? '#1F4D3A' : colors.muted2} />
+              <Icon size={15} color={active ? colors.brand : colors.muted2} />
               <Text style={[s.modeText, active && s.modeTextActive]}>{label}</Text>
               {active && <View style={s.modeDot} />}
             </Pressable>
@@ -144,7 +144,7 @@ export default function CrmLeadsScreen({ embedded = false, searchVisible, addLea
           accessibilityRole="button"
           accessibilityLabel="Add lead"
         >
-          <UserPlus size={22} color="#1F4D3A" strokeWidth={2.3} />
+          <UserPlus size={22} color={colors.brand} strokeWidth={2.3} />
         </Pressable>
         {/* Learn — icon only (was the "Learn" text button inside the list). */}
         <Pressable
@@ -156,7 +156,7 @@ export default function CrmLeadsScreen({ embedded = false, searchVisible, addLea
           accessibilityLabel="Learn about lead qualification"
         >
           {/* Selected state = bolder stroke (no box). */}
-          <GraduationCap size={22} color="#1F4D3A" strokeWidth={mode === 'course' ? 2.8 : 2} />
+          <GraduationCap size={22} color={colors.brand} strokeWidth={mode === 'course' ? 2.8 : 2} />
         </Pressable>
         </>}
       </View>
@@ -253,11 +253,11 @@ export default function CrmLeadsScreen({ embedded = false, searchVisible, addLea
               ListFooterComponent={totalPages > 1 ? (
                 <View style={s.pagination}>
                   <Pressable disabled={page <= 1} onPress={() => setPage(p => p - 1)} style={[s.pageBtn, page <= 1 && { opacity: 0.3 }]}>
-                    <ChevronLeft size={16} color={'#1F4D3A'} />
+                    <ChevronLeft size={16} color={colors.brand} />
                   </Pressable>
                   <Text style={s.pageText}>Page {page} of {totalPages}</Text>
                   <Pressable disabled={page >= totalPages} onPress={() => setPage(p => p + 1)} style={[s.pageBtn, page >= totalPages && { opacity: 0.3 }]}>
-                    <ChevronRight size={16} color={'#1F4D3A'} />
+                    <ChevronRight size={16} color={colors.brand} />
                   </Pressable>
                 </View>
               ) : null}
@@ -305,7 +305,7 @@ const s = StyleSheet.create({
   // Boxless icon buttons (no circle / fill) — icon only, green.
   addIconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginLeft: 4 },
   learnIconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginLeft: 2, marginRight: 8 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: 'transparent', borderBottomWidth: 1, borderBottomColor: colors.line },
   backBtn: { padding: 2 },
   title: { fontSize: 18, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 11, color: colors.muted, marginTop: 1 },
@@ -316,24 +316,24 @@ const s = StyleSheet.create({
   modeBar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginTop: 6, marginBottom: 2, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
   modeBtn: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10 },
   modeBtnActive: {},
-  modeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#1F4D3A' },
+  modeDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.brand },
   modeText: { fontSize: 13, fontWeight: '600', color: colors.muted2 },
-  modeTextActive: { color: '#1F4D3A', fontWeight: '700' },
+  modeTextActive: { color: colors.brand, fontWeight: '700' },
   searchWrap: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 2 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECE5D8', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: 13, color: colors.ink },
   pillsScroll: { flexGrow: 0, flexShrink: 0 },
   // Tight under the Human Lead / AI Lead pill (user request: less gap).
   pillsContent: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 8 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: 'transparent', borderWidth: 1, borderColor: '#ECE5D8' },
-  pillActive: { backgroundColor: 'transparent', borderColor: '#1F4D3A' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line },
+  pillActive: { backgroundColor: 'transparent', borderColor: colors.brand },
   pillDot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 11, fontWeight: '700', color: colors.muted2 },
   // Transparent pills: the active one keeps its green outline + green bold text.
-  pillTextActive: { color: '#1F4D3A', fontWeight: '800' },
+  pillTextActive: { color: colors.brand, fontWeight: '800' },
   // Flat lead row — no card box (user request).
-  leadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
-  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#1F4D3A', alignItems: 'center', justifyContent: 'center' },
+  leadCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: colors.line },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   leadName: { fontSize: 13, fontWeight: '700', color: colors.ink },
   leadMeta: { fontSize: 10, color: colors.muted2, marginTop: 2 },

@@ -1,7 +1,7 @@
 // Local placeholder AVATAR for builders / companies / posters that have no real
 // profile image. Draws a monogram (first letters of the name) on a warm gradient
 // disc with a faint building glyph — a "logo-like" fallback that is clearly a
-// placeholder yet looks intentional, in the app's orange theme.
+// placeholder yet looks intentional, in the app's blue theme.
 //
 // Used ONLY where a real image is absent (requirement 3 + 6): callers keep
 // rendering the real <Image> when the API provides one and fall back to this.
@@ -10,23 +10,25 @@ import React from 'react';
 import { View, Text, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Circle, Path } from 'react-native-svg';
 import { seedIndex } from './seed';
+import { colors } from '../../theme';
 
-// A few warm gradient pairs so different builders get different disc colours.
+// A few blue gradient pairs (all theme tokens) so different builders get
+// different disc colours that still read as the app's brand family.
 const GRADIENTS: Array<[string, string]> = [
-  ['#2F6B52', '#1F4D3A'],
-  ['#3A7A5E', '#173D2E'],
-  ['#41806A', '#1F4D3A'],
-  ['#3A7A5E', '#173D2E'],
-  ['#41806A', '#245641'],
+  [colors.blueText, colors.brand],
+  [colors.indigoText, colors.brandDark],
+  [colors.blue, colors.brand],
+  [colors.indigo, colors.brandDark],
+  [colors.blueText, colors.indigo],
 ];
 
-// Green palette for the green-themed screens (My Group list).
+// Alternate pairing set for the brand-tinted screens (My Group list).
 const GREEN_GRADIENTS: Array<[string, string]> = [
-  ['#2F6B52', '#1F4D3A'],
-  ['#3A7A5E', '#245641'],
-  ['#2B5F49', '#173D2E'],
-  ['#41806A', '#28604A'],
-  ['#336E57', '#1C4535'],
+  [colors.indigo, colors.brand],
+  [colors.blueText, colors.brandDark],
+  [colors.blue, colors.indigo],
+  [colors.indigoText, colors.brand],
+  [colors.blueText, colors.brandDark],
 ];
 
 function initials(name?: string): string {

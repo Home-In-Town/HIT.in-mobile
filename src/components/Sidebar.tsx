@@ -278,11 +278,11 @@ const st = StyleSheet.create({
     paddingHorizontal: 20, paddingVertical: 13,
     marginHorizontal: 0, overflow: 'hidden',
   },
-  navItemActive: { backgroundColor: '#E7F0EA' },
+  navItemActive: { backgroundColor: colors.primaryLight },
   navActiveBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.brand },
   navLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.ink },
   navLabelActive: { color: colors.brand, fontWeight: '700' },
-  navBadge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  navBadge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   navBadgeText: { fontSize: 9, fontWeight: '800', color: '#fff' },
   footer: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 6 },
   settingsBtn: {
@@ -299,7 +299,7 @@ const st = StyleSheet.create({
   // Team — under development popup
   devOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 28 },
   devCard: { width: '100%', maxWidth: 340, backgroundColor: colors.white, borderRadius: 20, padding: 22, alignItems: 'center' },
-  devIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#E7F0EA', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  devIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   devTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, marginBottom: 8 },
   devMsg: { fontSize: 13, color: colors.muted2, textAlign: 'center', lineHeight: 19, marginBottom: 18 },
   devBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 28, alignSelf: 'stretch', alignItems: 'center' },

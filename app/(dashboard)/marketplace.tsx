@@ -146,8 +146,8 @@ function HeroDecor({ height }: { height: number }) {
       <Svg width="100%" height={height} style={StyleSheet.absoluteFill}>
         <Defs>
           <SvgGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#EAF8EE" stopOpacity="0" />
-            <Stop offset="1" stopColor="#EAF8EE" stopOpacity="1" />
+            <Stop offset="0" stopColor={colors.cream} stopOpacity="0" />
+            <Stop offset="1" stopColor={colors.cream} stopOpacity="1" />
           </SvgGradient>
         </Defs>
         <Rect x="0" y={height - 90} width="100%" height="90" fill="url(#heroFade)" />
@@ -183,13 +183,13 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: '#EAF8EE' }}>
+      <View style={{ flex: 1, backgroundColor: colors.cream }}>
         <PageBackdrop />
 
         <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
           {/* Hero photo. Real cover renders as before; with no cover we show the
               decision-2b placeholder sized to the hero — NOT a fake stock photo. */}
-          <View style={{ height: HERO_H, backgroundColor: '#E7F0EA' }}>
+          <View style={{ height: HERO_H, backgroundColor: colors.primaryLight }}>
             {cover ? (
               <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
             ) : (
@@ -202,7 +202,7 @@ function ListingDetailSheet({ listing, onClose }: { listing: MarketplaceListing 
             {/* Header */}
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={[ds.typeBadge, { backgroundColor: isSelling ? '#E7F0EA' : colors.blueBg }]}>
+                <View style={[ds.typeBadge, { backgroundColor: isSelling ? colors.primaryLight : colors.blueBg }]}>
                   <Text style={{ fontSize: 13, fontWeight: '800', color: isSelling ? colors.brand : colors.blueText }}>
                     {listing.listingType.toUpperCase()}
                   </Text>
@@ -302,29 +302,29 @@ const ds = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 }, elevation: 4,
   },
-  typeBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: '#C9DCCF' },
+  typeBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.line },
   statusBadge: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: '#CDE8D6' },
   projectName: { fontSize: 30, fontWeight: '800', color: colors.ink },
   city: { fontSize: 16, color: '#5F6C86', fontWeight: '500' },
-  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: '#E7F0EA' },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.primaryLight },
   chipText: { fontSize: 13, fontWeight: '600', color: '#6E5B43' },
   priceCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8',
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: colors.line,
     paddingVertical: 16, paddingHorizontal: 12,
-    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   priceHalf: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tile: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#E7F0EA', alignItems: 'center', justifyContent: 'center' },
-  vDivider: { width: 1, alignSelf: 'stretch', backgroundColor: '#ECE5D8', marginHorizontal: 8 },
+  tile: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+  vDivider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.line, marginHorizontal: 8 },
   priceLabel: { fontSize: 13, color: '#5F6C86', fontWeight: '500' },
   priceVal: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 2 },
   commVal: { fontSize: 17, fontWeight: '800', color: colors.ink, marginTop: 4 },
-  descCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 16, gap: 6 },
+  descCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 6 },
   descLabel: { fontSize: 13, fontWeight: '800', color: '#5F6C86' },
   descText: { fontSize: 15, color: colors.ink, lineHeight: 22 },
   listedByRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#F3E8D8', padding: 14,
-    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 14,
+    shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   listedByName: { fontSize: 18, fontWeight: '800', color: colors.ink },
   listedByRole: { fontSize: 14, color: '#5F6C86', marginTop: 2 },
@@ -845,7 +845,7 @@ export default function MarketplaceScreen({ embedded = false }: { embedded?: boo
 }
 
 const m = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EAF8EE' },
+  root: { flex: 1, backgroundColor: colors.cream },
   embedActionRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   listIconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
@@ -871,7 +871,7 @@ const m = StyleSheet.create({
   filterBadge: { position: 'absolute', top: -4, right: -4, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   filterBadgeText: { fontSize: 8, fontWeight: '800', color: '#fff' },
   searchWrap: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#ECE5D8', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, shadowColor: '#2B4A3C', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   searchInput: { flex: 1, fontSize: 14, color: colors.ink, padding: 0 },
   pill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },

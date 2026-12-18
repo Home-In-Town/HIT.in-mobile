@@ -74,7 +74,6 @@ import { propertyCardShared } from './groupChat/sharedStyles';
 
 // Green theme for the group LIST (matches the Home / Properties page). Previously
 // the list used the cream page + brand-orange chips.
-const GL = { bg: '#EAF8EE', green: '#1F4D3A', greenSoft: '#E7F0EA', line: '#ECE5D8' };
 import { fmtPrice, noop } from '../lib/groupChat/formatting';
 import { cleanAreaText } from '../lib/displayText';
 import { isPlotData, plotRows, plotSizeLabel } from '../lib/plotSummary';
@@ -3878,12 +3877,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     ({ section }: { section: { title: string; data: GroupRoom[]; joined: boolean } }) => (
       <View style={s.sectionHeader}>
         {section.title === 'Property Groups'
-          ? <Landmark size={13} color={GL.green} />
+          ? <Landmark size={13} color={colors.brand} />
           : !section.joined
-          ? <Globe size={13} color={GL.green} />
+          ? <Globe size={13} color={colors.brand} />
           : section.title === 'Builders'
-            ? <Building2 size={13} color={GL.green} />
-            : <MapPin size={13} color={GL.green} />}
+            ? <Building2 size={13} color={colors.brand} />
+            : <MapPin size={13} color={colors.brand} />}
         <Text style={s.sectionTitle}>{section.title}</Text>
         <View style={s.sectionCountPill}>
           <Text style={s.sectionCountText}>{section.data.length}</Text>
@@ -3920,7 +3919,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const matchingSheet = (
       <Modal visible={showMatching} transparent animationType="slide" onRequestClose={() => setShowMatching(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowMatching(false)}>
-          <Pressable style={[pd.sheet, { backgroundColor: GL.bg }]} onPress={() => {}}>
+          <Pressable style={[pd.sheet, { backgroundColor: colors.cream }]} onPress={() => {}}>
             <View style={pd.head}>
               <Search size={18} color={colors.brand} />
               <View style={{ flex: 1 }}>
@@ -4189,7 +4188,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 accessibilityLabel="Chats"
               >
                 <View style={s.filterPill}>
-                  <MessageCircle size={20} color={GL.green} strokeWidth={2} />
+                  <MessageCircle size={20} color={colors.brand} strokeWidth={2} />
                 </View>
                 <Text style={s.filterLabel} numberOfLines={1}>Chats</Text>
               </Pressable>
@@ -4207,7 +4206,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               accessibilityLabel={active ? `${f.label} filter active, tap to clear` : `Filter by ${f.label}`}
             >
               <View style={[s.filterPill, active && s.filterPillActive]}>
-                <Icon size={20} color={GL.green} strokeWidth={active ? 2.8 : 2} />
+                <Icon size={20} color={colors.brand} strokeWidth={active ? 2.8 : 2} />
               </View>
               <Text style={[s.filterLabel, active && s.filterLabelActive]} numberOfLines={1}>{f.label}</Text>
             </Pressable>
@@ -4267,12 +4266,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         {/* While loading / empty there is no list to scroll, so the filter row
             sits on top; otherwise it is the list's header and scrolls away. */}
         {(loading || nothingToShow || propertyCountsLoading) && <View style={{ paddingTop: showSearch ? 0 : floatTop }}>{groupFilterRow}</View>}
-        {loading ? <ActivityIndicator color={GL.green} style={{ marginTop: 40 }} /> : (
+        {loading ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : (
           propertyCountsLoading ? (
             // BUG-33: Property Groups counts come from a lazy async fetch; before they
             // arrive the filter logic can't apply and the list shows the wrong rooms.
             // Show a spinner here so the first tap never shows unfiltered content.
-            <ActivityIndicator color={GL.green} style={{ marginTop: 40 }} />
+            <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} />
           ) : roomsError ? (
             <View style={s.empty}>
               <Users size={28} color={colors.muted} />
@@ -5284,15 +5283,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             {canUploadMedia && (
               <>
                 <Pressable onPress={pickFromCamera} disabled={uploading} style={s.attachOpt}>
-                  <View style={[s.attachIcon, { backgroundColor: '#EFF6FF' }]}><Camera size={17} color="#2563EB" /></View>
+                  <View style={[s.attachIcon, { backgroundColor: colors.blueBg }]}><Camera size={17} color="#2563EB" /></View>
                   <Text style={s.attachLabel}>Camera</Text>
                 </Pressable>
                 <Pressable onPress={pickFromGallery} disabled={uploading} style={s.attachOpt}>
-                  <View style={[s.attachIcon, { backgroundColor: '#F0FDF4' }]}><ImageIcon size={17} color={colors.greenText} /></View>
+                  <View style={[s.attachIcon, { backgroundColor: colors.greenBg }]}><ImageIcon size={17} color={colors.greenText} /></View>
                   <Text style={s.attachLabel}>Gallery</Text>
                 </Pressable>
                 <Pressable onPress={pickFile} disabled={uploading} style={s.attachOpt}>
-                  <View style={[s.attachIcon, { backgroundColor: '#FFF8F0' }]}><FileText size={17} color={colors.brand} /></View>
+                  <View style={[s.attachIcon, { backgroundColor: colors.amberBg }]}><FileText size={17} color={colors.brand} /></View>
                   <Text style={s.attachLabel}>PDF</Text>
                 </Pressable>
               </>
@@ -5304,7 +5303,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   <Text style={[s.attachLabel, { textAlign: 'center' }]}>Visiting Card bhejo</Text>
                 </Pressable>
                 <Pressable onPress={openQuotationForRoom} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button">
-                  <View style={[s.attachIcon, { backgroundColor: '#FFF8F0' }]}><FileText size={17} color={colors.brand} /></View>
+                  <View style={[s.attachIcon, { backgroundColor: colors.amberBg }]}><FileText size={17} color={colors.brand} /></View>
                   <Text style={[s.attachLabel, { textAlign: 'center' }]}>Quotation banao</Text>
                 </Pressable>
                 {/* Project rooms only: the visit belongs to this room's project and
@@ -5317,7 +5316,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 )}
                 {/* Support Team: show members with groupRole === 'support_team' */}
                 <Pressable onPress={() => { setShowAttachMenu(false); setShowSupportTeam(true); }} style={[s.attachOpt, { maxWidth: 76 }]} accessibilityRole="button" accessibilityLabel="Support team">
-                  <View style={[s.attachIcon, { backgroundColor: '#EFF6FF' }]}><Phone size={17} color={colors.blue} /></View>
+                  <View style={[s.attachIcon, { backgroundColor: colors.blueBg }]}><Phone size={17} color={colors.blue} /></View>
                   <Text style={[s.attachLabel, { textAlign: 'center' }]}>Support Team</Text>
                 </Pressable>
               </>
@@ -7391,11 +7390,11 @@ const s = StyleSheet.create({
   filterPillActive: { backgroundColor: 'transparent' },
   // Rounded translucent floating pill holding all the buttons (same look as the
   // floating footer); the buttons inside have no boxes of their own.
-  filterRowEven: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: 12, marginTop: 6, marginBottom: 4, paddingHorizontal: 4, paddingTop: 7, paddingBottom: 6, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
+  filterRowEven: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: 12, marginTop: 6, marginBottom: 4, paddingHorizontal: 4, paddingTop: 7, paddingBottom: 6, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(49,85,231,0.10)' },
   filterItem: { flex: 1, alignItems: 'center', gap: 4 },
-  filterLabel: { fontSize: 9.5, fontWeight: '700', color: GL.green, textAlign: 'center' },
+  filterLabel: { fontSize: 9.5, fontWeight: '700', color: colors.brand, textAlign: 'center' },
   filterLabelActive: { fontWeight: '800', textDecorationLine: 'underline' },
-  filterDivider: { width: 1, height: 24, backgroundColor: GL.line, marginHorizontal: 2 },
+  filterDivider: { width: 1, height: 24, backgroundColor: colors.line, marginHorizontal: 2 },
   filterPillText: { fontSize: 11.5, fontWeight: '700', color: colors.muted2 },
   filterPillTextActive: { color: '#fff' },
   pinBadge: { backgroundColor: colors.brandTint, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
@@ -7407,10 +7406,10 @@ const s = StyleSheet.create({
   joinBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
 
   // Section headers for the single room SectionList (My Groups / Discover Groups).
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, backgroundColor: GL.bg },
-  sectionTitle: { fontSize: 12.5, fontWeight: '800', color: GL.green, letterSpacing: 0.3 },
-  sectionCountPill: { backgroundColor: GL.greenSoft, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8 },
-  sectionCountText: { fontSize: 10, fontWeight: '800', color: GL.green },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, backgroundColor: colors.cream },
+  sectionTitle: { fontSize: 12.5, fontWeight: '800', color: colors.brand, letterSpacing: 0.3 },
+  sectionCountPill: { backgroundColor: colors.primaryLight, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8 },
+  sectionCountText: { fontSize: 10, fontWeight: '800', color: colors.brand },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   modalTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   fieldLabel: { fontSize: 12, fontWeight: '700', color: colors.ink },
@@ -7440,7 +7439,7 @@ const s = StyleSheet.create({
   createPickerConfirm: { fontSize: 12, fontWeight: '700', color: colors.brand, marginTop: 4 },
 
   // Warm-port: floating cream header card (was a flat white bar with a bottom border).
-  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 8, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: 'transparent', borderRadius: 18, borderWidth: 1, borderColor: '#E3EBE5', zIndex: 20 },
+  threadHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 8, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: 'transparent', borderRadius: 18, borderWidth: 1, borderColor: colors.line, zIndex: 20 },
   // Avatar + title/subtitle as ONE tap target that opens group info. It carries
   // the row layout the header itself used to provide for these two children.
   threadIdentity: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -7485,7 +7484,7 @@ const s = StyleSheet.create({
     elevation: 6,
   },
   fabMyPost: {
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.greenBg,
     borderColor: colors.greenBorder,
   },
   fabMatching: {
@@ -7514,8 +7513,8 @@ const s = StyleSheet.create({
   // for fully transparent trees.
   qrExporter: { position: 'absolute', left: -1000, top: -1000, width: 352, height: 352, padding: 16, backgroundColor: '#fff' },
 
-  composerTop: { backgroundColor: '#EAF8EE', paddingHorizontal: 12, paddingTop: 8 },
-  composer: { backgroundColor: '#EAF8EE', borderTopWidth: 1, borderTopColor: '#ECE5D8', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
+  composerTop: { backgroundColor: colors.cream, paddingHorizontal: 12, paddingTop: 8 },
+  composer: { backgroundColor: colors.cream, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 10 },
   quickRow: { flexDirection: 'row', gap: 8 },
   aiInlineBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.brandTint, borderBottomWidth: 1, borderBottomColor: `${colors.brand}33` },
   aiBackBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: `${colors.brand}33` },
@@ -7538,12 +7537,12 @@ const s = StyleSheet.create({
   modeText: { fontSize: 10.5, fontWeight: '800', color: colors.muted2 },
   modeTextActive: { color: '#fff' },
   textRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  attachBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: '#DCE5DE', backgroundColor: '#EEF3EE', alignItems: 'center', justifyContent: 'center' },
+  attachBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: colors.slateBorder, backgroundColor: colors.slateBg, alignItems: 'center', justifyContent: 'center' },
   attachRow: { flexDirection: 'row', gap: 10, paddingBottom: 8, paddingHorizontal: 2 },
   attachOpt: { alignItems: 'center', gap: 4 },
   attachIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   attachLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2 },
-  textInput: { flex: 1, borderWidth: 1, borderColor: '#ECE5D8', borderRadius: 23, paddingHorizontal: 18, paddingVertical: 11, fontSize: 14, color: colors.ink, backgroundColor: '#FFFFFF', maxHeight: 100, minHeight: 46 },
+  textInput: { flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 23, paddingHorizontal: 18, paddingVertical: 11, fontSize: 14, color: colors.ink, backgroundColor: '#FFFFFF', maxHeight: 100, minHeight: 46 },
   sendBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   cardBox: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 9 },
   cardTitle: { fontSize: 12, fontWeight: '800' },

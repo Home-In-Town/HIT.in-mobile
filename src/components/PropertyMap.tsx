@@ -854,7 +854,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
           the chrome, so the thread must not inset a third time.
           ── */}
       <SlidePageModal visible={!!joinProjectId} onRequestClose={() => setJoinProjectId(null)}>
-        <View style={{ flex: 1, backgroundColor: '#EAF8EE', paddingTop: insets.top }}>
+        <View style={{ flex: 1, backgroundColor: colors.cream, paddingTop: insets.top }}>
           <PageBackdrop />
           <PhotoHeader height={62} photoWidth={200} style={{ gap: 12 }}>
             <Pressable onPress={() => setJoinProjectId(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to map">
@@ -907,7 +907,7 @@ const styles = StyleSheet.create({
   measureBtn: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.slateBg },
   measureDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.white, borderWidth: 3, borderColor: colors.brand },
   chipList: { marginTop: 10, gap: 8, paddingRight: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFBF5', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, gap: 5, borderWidth: 1, borderColor: '#C9DCCF', shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
+  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, gap: 5, borderWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
   // Active chip/marker switched from blue to brand orange to match the warm theme.
   chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   chipIcon: { fontSize: 12 },

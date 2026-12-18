@@ -140,7 +140,7 @@ function PostCard({ item, posted, cooldownLeftMs, posting, onPost, onView, onJoi
 const pd = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(31,77,58,0.12)', padding: 12, gap: 10,
-    shadowColor: '#1F4D3A', shadowOpacity: 0.02, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 0,
+    shadowColor: colors.brand, shadowOpacity: 0.02, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 0,
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardThumb: { width: 46, height: 46, borderRadius: 12, backgroundColor: colors.line },
@@ -152,9 +152,9 @@ const pd = StyleSheet.create({
   tagText: { fontSize: 10, fontWeight: '700', color: colors.muted2, maxWidth: 140 },
   // actions row (Post to Group + View Property) — Lead Match mini-pill style.
   actionsRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10 },
-  ctaMini: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EFE3D1', shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  ctaMini: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line, shadowColor: colors.ink, shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   ctaMiniDim: { opacity: 0.5 },
-  ctaMiniText: { fontSize: 11, fontWeight: '700', color: '#17233A' },
+  ctaMiniText: { fontSize: 11, fontWeight: '700', color: colors.ink },
   postBtn: { alignItems: 'center', justifyContent: 'center', height: 40, borderRadius: 12, backgroundColor: colors.brand },
   postBtnDim: { opacity: 0.5 },
   postBtnText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },

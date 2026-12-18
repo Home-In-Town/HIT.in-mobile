@@ -83,15 +83,15 @@ function checkInStatusLabel(st: SiteVisitTrackingState): string {
 
 export function stageColor(stage: string): { bg: string; text: string; border: string } {
   switch (stage) {
-    case 'New Lead': return { bg: '#EFF6FF', text: '#1D4ED8', border: '#BFDBFE' };
-    case 'Contacted': return { bg: '#FFFBEB', text: '#B45309', border: '#FDE68A' };
+    case 'New Lead': return { bg: colors.blueBg, text: '#1D4ED8', border: '#BFDBFE' };
+    case 'Contacted': return { bg: '#FFFBEB', text: colors.amberText, border: '#FDE68A' };
     case 'Qualified': return { bg: '#EEF2FF', text: '#4338CA', border: '#C7D2FE' };
     case 'Site Visit Scheduled': return { bg: '#ECFEFF', text: '#0E7490', border: '#A5F3FC' };
     case 'Site Visit Done': return { bg: '#FAF5FF', text: '#7E22CE', border: '#E9D5FF' };
     case 'Negotiation': return { bg: '#FFF7ED', text: '#C2410C', border: '#FED7AA' };
     case 'Booking': return { bg: '#FDF2F8', text: '#BE185D', border: '#FBCFE8' };
-    case 'Won': return { bg: '#F0FDF4', text: '#15803D', border: '#BBF7D0' };
-    case 'Lost': return { bg: '#FEF2F2', text: '#B91C1C', border: '#FECACA' };
+    case 'Won': return { bg: colors.greenBg, text: '#15803D', border: '#BBF7D0' };
+    case 'Lost': return { bg: colors.redBg, text: '#B91C1C', border: colors.redBorder };
     default: return { bg: '#F5F5F4', text: '#57534E', border: '#E7E5E4' };
   }
 }
@@ -545,7 +545,7 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
       {/* Lead list */}
       <View>
         {loading && (
-          <View style={s.centerPad}><ActivityIndicator color={GREEN} /></View>
+          <View style={s.centerPad}><ActivityIndicator color={colors.brand} /></View>
         )}
         {!loading && loadError && (
           <View style={s.centerPad}>
@@ -592,7 +592,7 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
                     <Text style={s.ownerLine}>Added by <Text style={s.ownerBold}>{lead.createdBy.name}</Text> ({lead.createdBy.role})</Text>
                   )}
                   <Text style={s.ownerLine}>
-                    Assigned to <Text style={{ fontWeight: 'bold', color: lead.assignedAgent ? GREEN : colors.muted }}>{lead.assignedAgent ? lead.assignedAgent.name : 'Unassigned'}</Text>
+                    Assigned to <Text style={{ fontWeight: 'bold', color: lead.assignedAgent ? colors.brand : colors.muted }}>{lead.assignedAgent ? lead.assignedAgent.name : 'Unassigned'}</Text>
                   </Text>
                 </View>
 
@@ -606,7 +606,7 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
               {/* Date + chevron on the right edge, vertically centred (reference). */}
               <View style={s.rightCol}>
                 <Text style={s.dateText}>{lead.date}</Text>
-                <ChevronRight size={18} color={GREEN} />
+                <ChevronRight size={18} color={colors.brand} />
               </View>
               </View>
 
@@ -615,7 +615,7 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
               <View style={s.alertWrap}>
                 {alert === 'missing' && (
                   <View style={s.alertRow}>
-                    <AlertTriangle size={15} color="#EF4444" fill="#EF4444" stroke="#fff" />
+                    <AlertTriangle size={15} color={colors.red} fill={colors.red} stroke="#fff" />
                     <Text style={s.alertText}>Visit date/time not set!</Text>
                     <Pressable onPress={() => setSchedulingLead(lead)} hitSlop={6} style={({ pressed }) => [s.alertScheduleBtn, pressed && s.btnPressed]} accessibilityRole="button" accessibilityLabel={`Schedule site visit for ${lead.name}`}>
                       <Text style={s.alertScheduleText}>Schedule</Text>
@@ -624,7 +624,7 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
                 )}
                 {alert === 'close' && (
                   <View style={s.alertRow}>
-                    <Clock size={15} color="#EF4444" />
+                    <Clock size={15} color={colors.red} />
                     <Text style={s.alertText}>Visit soon: {lead.siteVisitDate} at {lead.siteVisitTime}</Text>
                   </View>
                 )}
@@ -653,8 +653,8 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
                     <View style={s.checkInBox}>
                       <View style={s.checkInRow}>
                         {checkInState.phase === 'completed'
-                          ? <CheckCircle2 size={12} color={colors.green} />
-                          : <MapPin size={12} color={GREEN} />}
+                          ? <CheckCircle2 size={12} color={colors.brand} />
+                          : <MapPin size={12} color={colors.brand} />}
                         <Text style={s.checkInStatus} numberOfLines={1}>{checkInStatusLabel(checkInState)}</Text>
                         {/* Same control either way — it ends the session and
                             clears this box — but a session that is already over
@@ -670,7 +670,7 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
                     </View>
                   ) : !checkInActive ? (
                     <Pressable onPress={() => handleStartCheckIn(lead)} style={s.checkInBtn}>
-                      <MapPin size={11} color={GREEN} />
+                      <MapPin size={11} color={colors.brand} />
                       <Text style={s.checkInBtnText}>Start check-in</Text>
                     </Pressable>
                   ) : null
@@ -709,10 +709,10 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
               {teamAgents.map((a) => {
                 const isCurrent = assigningLead?.assignedAgent?.id === a.id;
                 return (
-                  <Pressable key={a.id} onPress={() => assigningLead && handleAssign(assigningLead.id, a.id)} style={[s.agentRow, isCurrent && { borderColor: GREEN, backgroundColor: '#E7F0EA' }]}>
+                  <Pressable key={a.id} onPress={() => assigningLead && handleAssign(assigningLead.id, a.id)} style={[s.agentRow, isCurrent && { borderColor: colors.brand, backgroundColor: colors.primaryLight }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <View style={s.agentAvatar}>
-                        <Text style={{ fontSize: 10, fontWeight: 'bold', color: GREEN }}>{a.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}</Text>
+                        <Text style={{ fontSize: 10, fontWeight: 'bold', color: colors.brand }}>{a.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}</Text>
                       </View>
                       <Text style={{ fontSize: 13, fontWeight: '600', color: colors.ink }}>{a.name}</Text>
                     </View>
@@ -736,7 +736,7 @@ export default function HumanLeadManager({ onNavigateToLearn, openAddSignal = 0,
             {schedulingLead && (
               <View style={s.leadChip}>
                 <View style={s.chipAvatar}>
-                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: GREEN }}>{schedulingLead.name.split(' ').map((n) => n[0]).join('')}</Text>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.brand }}>{schedulingLead.name.split(' ').map((n) => n[0]).join('')}</Text>
                 </View>
                 <View>
                   <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.ink }}>{schedulingLead.name}</Text>
@@ -1017,16 +1017,15 @@ function OptionPills<T extends string>({ label, options, selected, onSelect, all
 // pills and lead cards all sit on a cream tone rather than pure white; the
 // search field is a touch deeper than the board. Hardcoded (friend's reference
 // shades, close to but not the theme tokens).
-// Green theme (matches Home / My Group).
-const GREEN = '#1F4D3A';
+// colors.brand theme (matches Home / My Group).
 
 const REF = {
-  board: '#EAF8EE',
-  boardBorder: '#ECE5D8',
+  board: colors.cream,
+  boardBorder: colors.line,
   field: '#FFFFFF',
-  fieldBorder: '#ECE5D8',
+  fieldBorder: colors.line,
   chip: '#FFFFFF',
-  chipBorder: '#ECE5D8',
+  chipBorder: colors.line,
   card: '#FFFFFF',
 } as const;
 
@@ -1043,8 +1042,8 @@ const s = StyleSheet.create({
   advBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: REF.chipBorder, backgroundColor: 'transparent' },
   advBtnText: { fontSize: 13, fontWeight: '600', color: colors.ink },
   addBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, backgroundColor: GREEN, borderRadius: 12,
-    shadowColor: '#173D2E', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, backgroundColor: colors.brand, borderRadius: 12,
+    shadowColor: colors.brandDark, shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3,
   },
   addBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   btnPressed: { opacity: 0.7 },
@@ -1061,21 +1060,21 @@ const s = StyleSheet.create({
   pill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
   // Selected pill: solid orange with a soft orange shadow.
   pillActive: {
-    backgroundColor: GREEN, borderWidth: 1, borderColor: '#173D2E',
-    shadowColor: '#173D2E', shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3,
+    backgroundColor: colors.brand, borderWidth: 1, borderColor: colors.brandDark,
+    shadowColor: colors.brandDark, shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
   // Unselected: cream pill with a thin beige outline and navy text.
   pillInactive: { backgroundColor: 'transparent', borderWidth: 1, borderColor: REF.chipBorder },
   pillText: { fontSize: 10, fontWeight: 'bold' },
   centerPad: { paddingVertical: 48, alignItems: 'center' },
   mutedSm: { fontSize: 13, color: colors.muted },
-  brandBold: { fontSize: 11, fontWeight: 'bold', color: GREEN },
+  brandBold: { fontSize: 11, fontWeight: 'bold', color: colors.brand },
   // Each lead is its own cream rounded card with a soft shadow. A visit needing
   // attention gets an orange accent bar on the left instead of a pink wash.
   // Flat lead row — no card box (user request); a hairline separates rows.
   leadRow: {
     flexDirection: 'column', alignItems: 'stretch', paddingVertical: 12, paddingHorizontal: 6, minHeight: 84,
-    borderBottomWidth: 1, borderBottomColor: '#ECE5D8', overflow: 'hidden',
+    borderBottomWidth: 1, borderBottomColor: colors.line, overflow: 'hidden',
   },
   leadRowAlert: { backgroundColor: '#FBF8F2' },
   leadRowPressed: { opacity: 0.85, backgroundColor: colors.cream },
@@ -1084,20 +1083,20 @@ const s = StyleSheet.create({
   // Alert / Schedule / check-in row under the card body. Indented by avatar width
   // + gap (48 + 8) so it lines up with the text.
   alertWrap: { marginLeft: 56 },
-  alertBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: GREEN },
+  alertBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, backgroundColor: colors.brand },
   chipRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 4 },
   rightCol: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
   avatar: {
-    width: 48, height: 48, borderRadius: 24, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#173D2E', shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3,
+    width: 48, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center',
+    shadowColor: colors.brandDark, shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3,
   },
   avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
   leadName: { fontSize: 15, fontWeight: '700', color: colors.ink },
   leadProject: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 3 },
   ownerLine: { fontSize: 11, color: colors.muted2, lineHeight: 15 },
   ownerBold: { fontWeight: '600', color: colors.ink },
-  assignBtn: { marginTop: 8, alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'transparent', borderWidth: 1, borderColor: GREEN },
-  assignBtnText: { fontSize: 12.5, fontWeight: '700', color: GREEN },
+  assignBtn: { marginTop: 8, alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.brand },
+  assignBtnText: { fontSize: 12.5, fontWeight: '700', color: colors.brand },
   alertRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 5 },
   alertText: { fontSize: 11.5, fontWeight: '700', color: '#DC2626' },
   alertScheduleBtn: { marginLeft: 2, minHeight: 30, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#FEE2E2' },
@@ -1107,8 +1106,8 @@ const s = StyleSheet.create({
   // brand-orange action, matching the established card palette; only the error
   // line and the completed tick carry their own colour, because those two mean
   // something.
-  checkInBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start', minHeight: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'transparent', borderWidth: 1, borderColor: GREEN },
-  checkInBtnText: { fontSize: 12.5, fontWeight: '700', color: GREEN },
+  checkInBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start', minHeight: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.brand },
+  checkInBtnText: { fontSize: 12.5, fontWeight: '700', color: colors.brand },
   checkInBox: { marginTop: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, gap: 3 },
   checkInRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   checkInStatus: { flex: 1, fontSize: 12, fontWeight: '700', color: colors.muted2 },
@@ -1124,9 +1123,9 @@ const s = StyleSheet.create({
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
   modalTitle: { fontSize: 15, fontWeight: 'bold', color: colors.ink },
   agentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
-  agentAvatar: { width: 32, height: 32, borderRadius: 999, backgroundColor: '#E7F0EA', alignItems: 'center', justifyContent: 'center' },
+  agentAvatar: { width: 32, height: 32, borderRadius: 999, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
   leadChip: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, marginBottom: 12 },
-  chipAvatar: { width: 36, height: 36, borderRadius: 999, backgroundColor: '#E7F0EA', alignItems: 'center', justifyContent: 'center' },
+  chipAvatar: { width: 36, height: 36, borderRadius: 999, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
   fieldLabel: { fontSize: 11, fontWeight: 'bold', color: colors.muted2, marginBottom: 4 },
   textInput: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.ink },
 
@@ -1148,12 +1147,12 @@ const s = StyleSheet.create({
     backgroundColor: '#fff',
     alignItems: 'center', justifyContent: 'center',
   },
-  checkBoxOn: { backgroundColor: GREEN, borderColor: GREEN },
+  checkBoxOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   checkMark: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
   checkLabel: { fontSize: 12, fontWeight: '600', color: colors.muted2 },
   cancelBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center' },
   cancelBtnText: { fontSize: 13, fontWeight: 'bold', color: colors.muted2 },
-  confirmBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, backgroundColor: GREEN, alignItems: 'center' },
+  confirmBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center' },
   confirmBtnText: { fontSize: 13, fontWeight: 'bold', color: '#fff' },
   sheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%' },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20, borderBottomWidth: 1, borderBottomColor: colors.line },

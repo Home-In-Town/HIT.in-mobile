@@ -8,7 +8,7 @@
     "scheme": "hitmobile",
     "userInterfaceStyle": "light",
     "newArchEnabled": false,
-    "backgroundColor": "#FAF7F2",
+    "backgroundColor": "#FFFFFF",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "in.homeintown.mobile",
@@ -31,7 +31,7 @@
         "android.permission.VIBRATE"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#B45309"
+        "backgroundColor": "#FFFFFF"
       }
     },
     "web": {

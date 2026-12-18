@@ -233,7 +233,7 @@ function SubTab({ label, Icon, active, onPress }: {
       {/* White when selected: the selected pill is a solid brand fill
           (panePillActive), and the icon used to stay brand-coloured on it, so the
           selected pane's icon vanished into an empty orange circle. */}
-      <Icon size={17} color={active ? colors.white : HG_GREEN} style={hub.subTabIcon} />
+      <Icon size={17} color={active ? colors.white : colors.brand} style={hub.subTabIcon} />
     </Pressable>
   );
 }
@@ -249,8 +249,6 @@ const LM = {
 // the user asked for a three-slot row (My Groups · Chats · Property Groups), and
 // nothing else rendered those buttons, so the helper and its greenSlot/greenBtn
 // styles are gone too.
-const HG_GREEN = '#1F4D3A';
-const HG_GREEN_SOFT = '#E7F0EA';
 
 // ── Sub-row AI action pill (My Post / Matching) ───────────────
 // The exact pill look these two had before they were merged into this row, when
@@ -575,7 +573,7 @@ export default function LeadMatchingHub({
             accessibilityRole="button"
             accessibilityLabel={label}
           >
-            <Icon size={18} color={HG_GREEN} strokeWidth={2.2} />
+            <Icon size={18} color={colors.brand} strokeWidth={2.2} />
             <Text style={hub.intentText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
           </Pressable>
         </React.Fragment>
@@ -609,7 +607,7 @@ export default function LeadMatchingHub({
           {showAssistantBack && (
             <View style={hub.backBar}>
               <Pressable onPress={() => setTab('groups')} style={hub.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to groups">
-                <ChevronLeft size={22} color={HG_GREEN} />
+                <ChevronLeft size={22} color={colors.brand} />
                 <Text style={hub.backText}>Groups</Text>
               </Pressable>
             </View>
@@ -649,9 +647,9 @@ export default function LeadMatchingHub({
                   // Warm re-skin: navy icon on a cream fill with a peach outline,
                   // replacing the old green "success" scheme — these are actions,
                   // not status, so the meaning-green no longer applied.
-                  fg={HG_GREEN}
-                  bg={HG_GREEN_SOFT}
-                  border={HG_GREEN_SOFT}
+                  fg={colors.brand}
+                  bg={colors.primaryLight}
+                  border={colors.primaryLight}
                   onPress={() => runAssistantAction('post')}
                 />
                 <AiActionPill
@@ -659,9 +657,9 @@ export default function LeadMatchingHub({
                   // UserSearch (reference) reads as "match me to people/projects"
                   // better than the plain magnifier the pre-reskin pill used.
                   Icon={Target}
-                  fg={HG_GREEN}
-                  bg={HG_GREEN_SOFT}
-                  border={HG_GREEN_SOFT}
+                  fg={colors.brand}
+                  bg={colors.primaryLight}
+                  border={colors.primaryLight}
                   // Only this pill gets a count — My Post has no equivalent
                   // prefetched total.
                   count={matchCount}
@@ -814,7 +812,7 @@ const hub = StyleSheet.create({
   // because the user wants all four to read as one control set. The difference is
   // the fill: solid brand = this pane is selected, outline = not selected.
   panePill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, flexShrink: 1 },
-  panePillActive: { backgroundColor: HG_GREEN, borderColor: HG_GREEN },
+  panePillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   // Touch feedback. The actions need it most — they have no selected state to
   // change — and the pane pills share it for parity.
   subTabPressed: { opacity: 0.55 },
@@ -834,25 +832,25 @@ const hub = StyleSheet.create({
   // Buy / Sell / Rent segmented pill (reference design, green).
   // Tight: no gap above (the feed already starts under the header) and none below
   // (the feed's own row gap separates it from the first card).
-  intentBox: { flexDirection: 'row', alignItems: 'center', marginTop: 0, marginBottom: 0, paddingVertical: 3, paddingHorizontal: 4, borderRadius: 999, backgroundColor: '#F7FBF8', borderWidth: 1.5, borderColor: '#CFE0D6', shadowColor: HG_GREEN, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  intentBox: { flexDirection: 'row', alignItems: 'center', marginTop: 0, marginBottom: 0, paddingVertical: 3, paddingHorizontal: 4, borderRadius: 999, backgroundColor: colors.bgSurface, borderWidth: 1.5, borderColor: colors.line, shadowColor: colors.brand, shadowOpacity: 0.14, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   intentItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 999 },
-  intentText: { flexShrink: 1, fontSize: 12.5, fontWeight: '700', color: '#17233A' },
+  intentText: { flexShrink: 1, fontSize: 12.5, fontWeight: '700', color: colors.ink },
   intentDivider: { width: 1, height: 24, backgroundColor: '#D8E6DD' },
   // Half-height LIGHT green banner; actions pinned to the top-right corner.
-  banner: { height: 84, marginHorizontal: 12, marginTop: 12, marginBottom: 4, borderRadius: 18, flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: HG_GREEN_SOFT, borderWidth: 1, borderColor: '#C9DCCF' },
-  bannerTitle: { flex: 1, alignSelf: 'center', fontSize: 15, fontWeight: '700', fontStyle: 'italic', color: HG_GREEN, lineHeight: 20 },
+  banner: { height: 84, marginHorizontal: 12, marginTop: 12, marginBottom: 4, borderRadius: 18, flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: colors.primaryLight, borderWidth: 1, borderColor: colors.line },
+  bannerTitle: { flex: 1, alignSelf: 'center', fontSize: 15, fontWeight: '700', fontStyle: 'italic', color: colors.brand, lineHeight: 20 },
   bannerActions: { flexDirection: 'row', gap: 14 },
   // Small icon (no box) above a small label.
   bannerOpt: { alignItems: 'center', gap: 2 },
-  bannerOptText: { fontSize: 9.5, fontWeight: '700', color: HG_GREEN },
-  bannerBadge: { position: 'absolute', top: -6, right: -9, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: '#E0475B', alignItems: 'center', justifyContent: 'center' },
+  bannerOptText: { fontSize: 9.5, fontWeight: '700', color: colors.brand },
+  bannerBadge: { position: 'absolute', top: -6, right: -9, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center' },
   bannerBadgeText: { fontSize: 8.5, fontWeight: '800', color: '#fff' },
-  backBar: { paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#EAF8EE', borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
+  backBar: { paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.cream, borderBottomWidth: 1, borderBottomColor: colors.line },
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  backText: { fontSize: 15, fontWeight: '700', color: HG_GREEN },
+  backText: { fontSize: 15, fontWeight: '700', color: colors.brand },
   // greenBtn / greenSlot / greenSlotText were the GreenIconBtn styles for the
   // My Post / Matching slots this hub appended to the Groups filter row; they
-  // went with that removed row-extra (see the note near HG_GREEN above).
+  // went with that removed row-extra (see the note near colors.brand above).
   subTabIcon: { flexShrink: 0 },
   // flexShrink: 1 is what makes numberOfLines={1} on the label effective. RN
   // defaults flexShrink to 0, so without it a label is measured at its intrinsic

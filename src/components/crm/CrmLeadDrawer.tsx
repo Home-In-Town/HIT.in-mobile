@@ -22,7 +22,7 @@ interface Props {
 
 const STATUS_C: Record<string, { bg: string; text: string }> = {
   HOT:     { bg: '#FEE2E2', text: '#B91C1C' },
-  WARM:    { bg: '#FEF3C7', text: '#B45309' },
+  WARM:    { bg: colors.amberBg, text: colors.amberText },
   COLD:    { bg: '#DBEAFE', text: '#1D4ED8' },
   CREATED: { bg: '#F5F5F4', text: '#57534E' },
 };
@@ -135,7 +135,7 @@ export default function CrmLeadDrawer({ leadId, onClose }: Props) {
         </View>
 
         {loading ? (
-          <View style={s.center}><ActivityIndicator color={'#1F4D3A'} size="large" /></View>
+          <View style={s.center}><ActivityIndicator color={colors.brand} size="large" /></View>
         ) : !lead ? (
           <View style={s.center}>
             <Text style={{ color: colors.muted, fontSize: 13 }}>Failed to load lead details.</Text>
@@ -209,10 +209,10 @@ export default function CrmLeadDrawer({ leadId, onClose }: Props) {
               {!journeyRequested ? (
                 <Pressable style={s.journeyToggle} onPress={loadJourney}>
                   <Text style={s.journeyToggleText}>View sales journey</Text>
-                  <ChevronRight size={16} color={'#1F4D3A'} />
+                  <ChevronRight size={16} color={colors.brand} />
                 </Pressable>
               ) : journeyLoading ? (
-                <ActivityIndicator color={'#1F4D3A'} />
+                <ActivityIndicator color={colors.brand} />
               ) : !journey ? (
                 <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center', paddingVertical: 12 }}>
                   Could not load the sales journey.
@@ -274,7 +274,7 @@ export default function CrmLeadDrawer({ leadId, onClose }: Props) {
             <View style={s.card}>
               <Text style={s.cardTitle}>Activity</Text>
               <View style={s.activityRow}>
-                <ActivityItem icon={<Clock size={14} color={'#1F4D3A'} />} label="Added" value={new Date(lead.createdAt).toLocaleDateString()} />
+                <ActivityItem icon={<Clock size={14} color={colors.brand} />} label="Added" value={new Date(lead.createdAt).toLocaleDateString()} />
                 <ActivityItem icon={<TrendingUp size={14} color={colors.indigo} />} label="Updated" value={new Date(lead.updatedAt).toLocaleDateString()} />
               </View>
             </View>
@@ -330,18 +330,18 @@ const s = StyleSheet.create({
     paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10,
     backgroundColor: colors.slateBg, borderWidth: 1, borderColor: colors.slateBorder,
   },
-  journeyToggleText: { fontSize: 12, fontWeight: '700', color: '#1F4D3A' },
+  journeyToggleText: { fontSize: 12, fontWeight: '700', color: colors.brand },
   stagePipeline: { flexDirection: 'row', gap: 6, paddingBottom: 4 },
   stageBtn: {
     paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8,
     backgroundColor: colors.slateBg, borderWidth: 1, borderColor: colors.slateBorder,
   },
-  stageBtnActive: { backgroundColor: '#1F4D3A', borderColor: '#1F4D3A' },
+  stageBtnActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   stageBtnPast: { backgroundColor: colors.greenBg, borderColor: colors.greenBorder },
   stageBtnText: { fontSize: 10, fontWeight: '600', color: colors.slateText },
   stageBtnTextActive: { color: '#fff' },
   timelineEntry: { flexDirection: 'row', gap: 10, paddingLeft: 6 },
-  timelineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#1F4D3A', marginTop: 5 },
+  timelineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, marginTop: 5 },
   timelineStage: { fontSize: 12, fontWeight: '700', color: colors.ink },
   timelineNotes: { fontSize: 11, color: colors.muted2, marginTop: 2 },
   timelineDate: { fontSize: 10, color: colors.muted, marginTop: 2 },

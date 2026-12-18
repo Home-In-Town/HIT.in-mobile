@@ -2,8 +2,9 @@
 // cover image. The user asked for "suitable dummy property images instead of
 // generic building icons"; downloading photo stock risks licensing + build
 // fragility, so these are self-contained react-native-svg illustrations drawn in
-// the app's warm orange/cream palette. They look like property scenes (sky, sun,
-// buildings, trees) and vary by a seed so two cards rarely show the same art.
+// the app's blue/white palette. They look like property scenes (sky, sun,
+// buildings, trees) and vary by a seed so two cards rarely show the same art,
+// and are never drawn over real listing data (requirement 6).// buildings, trees) and vary by a seed so two cards rarely show the same art.
 //
 // IMPORTANT: this ONLY ever replaces the no-cover fallback. A listing with a
 // real API cover still renders its <Image> — this art is never drawn over real
@@ -13,13 +14,14 @@ import React from 'react';
 import { View, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect, Path, Circle, G } from 'react-native-svg';
 import { seedIndex } from './seed';
+import { colors } from '../../theme';
 
-// Warm palette tuned to the app theme (brand orange / cream), kept local so the
-// art reads as "ours" without importing render-time theme tokens into SVG.
-const SKY = ['#E7F0EA', '#DCEADF', '#E7F0EA', '#E7F0EA'];
-const BUILDING = ['#1F4D3A', '#245641', '#3A7A5E', '#173D2E'];
-const BUILDING_DK = ['#173D2E', '#1F4D3A', '#2F6B52', '#173D2E'];
-const WINDOW = '#FFF7EC';
+// Brand palette tuned to the app theme (blue / white), pulled from theme tokens
+// so the art follows every re-skin.
+const SKY = [colors.primaryLight, colors.bgSurface, colors.primaryLight, colors.primaryLight];
+const BUILDING = [colors.brand, colors.blue, colors.indigo, colors.brandDark];
+const BUILDING_DK = [colors.brandDark, colors.brand, colors.blueText, colors.brandDark];
+const WINDOW = colors.white;
 
 // Four distinct skyline compositions, all on a 100×100 viewBox so they scale to
 // any slot. Each returns the <G> of buildings for the chosen variant.
@@ -119,9 +121,9 @@ export default function PropertyArt({
         {/* sky */}
         <Rect x={0} y={0} width={100} height={100} fill={`url(#sky${v})`} />
         {/* sun */}
-        <Circle cx={82} cy={20} r={9} fill="#41806A" opacity={0.85} />
+        <Circle cx={82} cy={20} r={9} fill={colors.brand} opacity={0.85} />
         {/* ground */}
-        <Rect x={0} y={88} width={100} height={12} fill="#DCE5DE" />
+        <Rect x={0} y={88} width={100} height={12} fill={colors.slateBorder} />
         <Skyline v={v} />
       </Svg>
     </View>
@@ -130,7 +132,7 @@ export default function PropertyArt({
 
 const s = StyleSheet.create({
   wrap: {
-    backgroundColor: '#E7F0EA',
+    backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

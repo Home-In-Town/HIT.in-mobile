@@ -59,7 +59,7 @@ const GroupMatchCard = React.memo(function GroupMatchCard({
   return (
     <View style={mbs.matchCard}>
       <View style={mbs.matchCardHead}>
-        <View style={[mbs.matchScorePill, { backgroundColor: `${scoreColor}1A`, borderColor: `${scoreColor}55` }]}>
+        <View style={[mbs.matchScorePill, { backgroundColor: score >= 50 && score < 75 ? colors.primaryLight : `${scoreColor}1A`, borderColor: `${scoreColor}55` }]}>
           <Text style={[mbs.matchScorePillText, { color: scoreColor }]}>{score}% MATCH</Text>
         </View>
         <Text style={mbs.matchCardTitle} numberOfLines={1}>{title}</Text>
@@ -104,12 +104,12 @@ const GroupMatchCard = React.memo(function GroupMatchCard({
 const mbs = StyleSheet.create({
   // Group match card — one per matching result.
   // Warm-port (decision 1a): was a plain white card on a 20%-brand border. The
-  // reference reskins match/inventory cards to a warm cream surface (#FFFFFF) on
-  // a soft beige border with a low warm shadow. The score pill and the verified
+  // reference reskins match/inventory cards to a white surface (#FFFFFF) on
+  // a soft neutral border with a low shadow. The score pill and the verified
   // tick elsewhere keep their meaning colours; only the card surface changed.
   matchCard: {
-    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F6ECDD', padding: 12, gap: 6,
-    shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
+    backgroundColor: colors.bgSurface, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 12, gap: 6,
+    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1,
   },
   matchCardHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   matchScorePill: { flexShrink: 0, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },

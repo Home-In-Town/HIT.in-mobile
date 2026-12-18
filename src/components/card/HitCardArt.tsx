@@ -3,7 +3,7 @@
 // (groupChat/SharedVisitingCard), so both always look the same.
 //
 // Drawn on a 320 x 162 canvas and scaled to `width`. Three looks:
-//   classic : cream-mint, green border + waves, orange avatar, skyline
+//   classic : white, blue brand border + waves, orange avatar, skyline
 //   dark    : deep forest green, white type, orange accents
 //   minimal : off-white, hairline border, soft orange accents, no skyline
 // Display only: no buttons. Fields that are empty are simply not drawn.
@@ -12,6 +12,7 @@ import { View, Text, Image } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { Phone, Globe, MapPin, Home } from '../../icons';
 import { isSafeHttpUrl } from '../../lib/safeUrl';
+import { colors } from '../../theme';
 import type { CardTemplate } from '../../lib/api';
 
 export const CARD_BASE_W = 320;
@@ -52,19 +53,21 @@ const W_BOT_DARK = { left: -30, right: -8, bottom: -42, height: 56, radius: 120 
 
 const THEMES: Record<CardTemplate, Theme> = {
   classic: {
-    bg: '#F3FBF5', border: '#2E8B4F', borderW: 1.5,
-    name: '#14452F', sub: '#2E8B4F', company: '#14452F', text: '#1B3B2D',
-    rule: 'rgba(31,77,58,0.16)', ring: '#9ED8AF', ringBg: '#D5F0DC', divider: '#1F4D3A',
-    iconBg: '#14452F', iconFg: '#FFFFFF',
-    logoMain: '#14452F', logoAccent: ORANGE,
-    qrBorder: '#14452F',
+    // Brand look follows the theme tokens (blue on white); dark/minimal below
+    // stay deliberate template variants. Was green #1F4D3A / mint #F3FBF5.
+    bg: colors.white, border: colors.brand, borderW: 1.5,
+    name: colors.ink, sub: colors.brand, company: colors.ink, text: colors.ink,
+    rule: colors.line, ring: colors.blueBorder, ringBg: colors.primaryLight, divider: colors.brand,
+    iconBg: colors.brand, iconFg: '#FFFFFF',
+    logoMain: colors.brand, logoAccent: ORANGE,
+    qrBorder: colors.brand,
     waves: [
-      { style: W_TOP_LIGHT, color: '#58B574', opacity: 0.45 },
-      { style: W_TOP_DARK, color: '#2E8B4F' },
-      { style: W_BOT_LIGHT, color: '#58B574', opacity: 0.55 },
-      { style: W_BOT_DARK, color: '#2E8B4F' },
+      { style: W_TOP_LIGHT, color: colors.blue, opacity: 0.45 },
+      { style: W_TOP_DARK, color: colors.brand },
+      { style: W_BOT_LIGHT, color: colors.blue, opacity: 0.55 },
+      { style: W_BOT_DARK, color: colors.brand },
     ],
-    skyline: 'rgba(63,164,99,0.24)',
+    skyline: colors.brandTint,
   },
   dark: {
     bg: '#0F3B28', border: '#1E6B47', borderW: 1,
@@ -224,7 +227,7 @@ const HitCardArt = forwardRef<View, HitCardArtProps>(function HitCardArt(props, 
             borderWidth: Math.max(1, z(2)), borderColor: t.qrBorder,
           }}
         >
-          <QRCode value={qrValue} size={Math.max(20, z(60))} color="#14452F" backgroundColor="#FFFFFF" quietZone={0} />
+          <QRCode value={qrValue} size={Math.max(20, z(60))} color={colors.brandDark} backgroundColor="#FFFFFF" quietZone={0} />
         </View>
       )}
     </View>

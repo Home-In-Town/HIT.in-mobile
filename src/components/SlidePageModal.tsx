@@ -9,6 +9,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, Modal, PanResponder, StyleSheet, View } from 'react-native';
+import { colors } from '../theme';
 
 const EDGE = 24;          // width of the left-edge swipe zone (dp)
 const CLOSE_DX = 0.28;    // fraction of the screen width that commits a close
@@ -20,7 +21,7 @@ export default function SlidePageModal({
   children,
   transparent = false,
   statusBarTranslucent = true,
-  backgroundColor = '#EAF8EE',
+  backgroundColor = colors.cream,
 }: {
   visible: boolean;
   onRequestClose: () => void;

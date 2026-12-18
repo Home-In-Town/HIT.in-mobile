@@ -172,7 +172,7 @@ const km = StyleSheet.create({
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: 8 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, paddingBottom: 6 },
   headTitle: { flex: 1, fontSize: 20, fontWeight: '800', color: colors.ink, marginRight: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: '#ECE5D8' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: colors.line },
   rowIcon: { width: 30, alignItems: 'center' },
   // flex: 1 so the longer "Captain: <name> · Change" label truncates inside the
   // row instead of pushing the row wider than the sheet.
@@ -989,7 +989,7 @@ export default function ProjectsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EAF8EE' },
+  root: { flex: 1, backgroundColor: colors.cream },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 12.5, color: colors.muted2, fontWeight: '600', marginTop: 1 },

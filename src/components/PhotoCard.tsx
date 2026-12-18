@@ -13,7 +13,7 @@
  * The photo is inset (rounded, with padding around it) and stretches to the
  * height of the info column, so it always lines up with the text. All three
  * bottom pills sit in the info column, to the right of the photo.
- * Green theme (app brand #1F4D3A) instead of the reference's orange.
+ * Blue theme (app brand token colors.brand) instead of the reference's orange.
  */
 
 import React from 'react';
@@ -23,23 +23,7 @@ import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import PlotCardImage from './plotmap/PlotCardImage';
 import { colors } from '../theme';
 
-export const CARD_GREEN = '#1F4D3A';
 
-const G = {
-  bg: '#FFFFFF',
-  border: 'rgba(31,77,58,0.10)',
-  name: '#17233A',
-  loc: '#4B5A66',
-  chip: '#E7F0EA',
-  chipText: '#1A3B2E',
-  price: '#17233A',
-  priceSep: '#C8DDD2',
-  priceSub: '#5A6672',
-  pillBorder: '#CFE0D6',
-  pillBg: '#FFFFFF',
-  pillText: '#17233A',
-  chatBg: '#F1F8F4',
-};
 
 export default function PhotoCard({
   image, seed, price, chips = [], title, location,
@@ -126,7 +110,7 @@ export default function PhotoCard({
 
           {(!!location || !!status) && (
             <View style={s.locRow}>
-              <MapPin size={14} color={CARD_GREEN} fill={CARD_GREEN} />
+              <MapPin size={14} color={colors.brand} fill={colors.brand} />
               <Text style={s.loc} numberOfLines={2}>
                 {location}
                 {!!status && <Text style={s.statusInline}>{location ? '  ·  ' : ''}{status}</Text>}
@@ -138,19 +122,19 @@ export default function PhotoCard({
             <View style={s.chips}>
               {!!bhk && (
                 <View style={s.chip}>
-                  <BedDouble size={11} color={CARD_GREEN} />
+                  <BedDouble size={11} color={colors.brand} />
                   <Text style={s.chipTxt} numberOfLines={1}>{bhk}</Text>
                 </View>
               )}
               {!!area && (
                 <View style={s.chip}>
-                  <Ruler size={11} color={CARD_GREEN} />
+                  <Ruler size={11} color={colors.brand} />
                   <Text style={s.chipTxt} numberOfLines={1}>{area}</Text>
                 </View>
               )}
               {!!type && (
                 <View style={s.chip}>
-                  <HomeIcon size={11} color={CARD_GREEN} />
+                  <HomeIcon size={11} color={colors.brand} />
                   <Text style={s.chipTxt} numberOfLines={1}>{type}</Text>
                 </View>
               )}
@@ -181,7 +165,7 @@ export default function PhotoCard({
                   accessibilityRole="button"
                   accessibilityLabel="View Project"
                 >
-                  <Eye size={13} color={CARD_GREEN} />
+                  <Eye size={13} color={colors.brand} />
                   <Text style={s.pillTxt} numberOfLines={1}>View Project</Text>
                 </Pressable>
               )}
@@ -193,8 +177,8 @@ export default function PhotoCard({
                   accessibilityRole="button"
                   accessibilityLabel="Chat"
                 >
-                  <MessageCircle size={13} color={CARD_GREEN} />
-                  <Text style={[s.pillTxt, { color: CARD_GREEN }]} numberOfLines={1}>Chat</Text>
+                  <MessageCircle size={13} color={colors.brand} />
+                  <Text style={[s.pillTxt, { color: colors.brand }]} numberOfLines={1}>Chat</Text>
                 </Pressable>
               )}
             </View>
@@ -215,13 +199,13 @@ export function PhotoCardIcon({ onPress, label, children }: { onPress: () => voi
 
 const s = StyleSheet.create({
   card: {
-    backgroundColor: G.bg,
+    backgroundColor: colors.bgSurface,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: G.border,
+    borderColor: colors.line,
     padding: 10,
-    shadowColor: CARD_GREEN,
-    shadowOpacity: 0.08,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 3 },
     elevation: 3,
@@ -233,38 +217,38 @@ const s = StyleSheet.create({
     minHeight: 120,
     borderRadius: 16,
     overflow: 'hidden',
-    backgroundColor: G.chip,
+    backgroundColor: colors.primaryLight,
   },
   badge: {
     position: 'absolute', top: 8, left: 8,
-    backgroundColor: CARD_GREEN,
+    backgroundColor: colors.brand,
     paddingHorizontal: 10, paddingVertical: 4,
     borderRadius: 14,
   },
-  badgeTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  badgeTxt: { color: colors.white, fontSize: 11, fontWeight: '800' },
   info: { flex: 1, minWidth: 0, gap: 5, justifyContent: 'flex-start' },
-  name: { fontSize: 18, fontWeight: '800', color: G.name, lineHeight: 23 },
+  name: { fontSize: 18, fontWeight: '800', color: colors.ink, lineHeight: 23 },
   nameWithActions: { paddingRight: 84 },
   // Title on the left; broker (full name + green tick) in the top-right corner.
   nameRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
   broker: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', flexShrink: 0, paddingTop: 2 },
-  brokerTxt: { flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: CARD_GREEN, textAlign: 'right' },
+  brokerTxt: { flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: colors.brand, textAlign: 'right' },
   corner: { position: 'absolute', top: 8, right: 8, flexDirection: 'row', alignItems: 'center', gap: 6, zIndex: 5 },
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  loc: { flex: 1, fontSize: 12, color: G.loc, fontWeight: '500', lineHeight: 16 },
-  statusInline: { fontSize: 12, color: CARD_GREEN, fontWeight: '700' },
+  loc: { flex: 1, fontSize: 12, color: colors.muted2, fontWeight: '500', lineHeight: 16 },
+  statusInline: { fontSize: 12, color: colors.brand, fontWeight: '700' },
   // Chips share one line when they fit and wrap only on very narrow screens.
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: G.chip, borderRadius: 12,
+    backgroundColor: colors.primaryLight, borderRadius: 12,
     paddingHorizontal: 7, paddingVertical: 4, maxWidth: '100%',
   },
-  chipTxt: { fontSize: 10, fontWeight: '600', color: G.chipText, flexShrink: 1 },
+  chipTxt: { fontSize: 10, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   priceRow: { flexDirection: 'row', alignItems: 'center' },
-  price: { fontSize: 22, fontWeight: '900', color: G.price },
-  priceSep: { width: 1.5, height: 18, backgroundColor: G.priceSep, marginHorizontal: 8 },
-  priceSub: { flexShrink: 1, fontSize: 11.5, color: G.priceSub, fontWeight: '500' },
+  price: { fontSize: 22, fontWeight: '900', color: colors.ink },
+  priceSep: { width: 1.5, height: 18, backgroundColor: colors.line, marginHorizontal: 8 },
+  priceSub: { flexShrink: 1, fontSize: 11.5, color: colors.muted2, fontWeight: '500' },
   // All three pills on one line, to the right of the photo.
   // marginTop:auto pushes the row to the bottom of the info column; flex-end puts
   // View Project then Chat in the bottom-right corner.
@@ -273,9 +257,9 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 3,
     paddingHorizontal: 9, paddingVertical: 5,
     borderRadius: 16, borderWidth: 1,
-    borderColor: CARD_GREEN, backgroundColor: G.chatBg,
+    borderColor: colors.brand, backgroundColor: colors.bgSurface,
   },
-  chatPill: { borderColor: CARD_GREEN, backgroundColor: G.chatBg },
-  pillTxt: { fontSize: 10.5, fontWeight: '700', color: CARD_GREEN },
+  chatPill: { borderColor: colors.brand, backgroundColor: colors.bgSurface },
+  pillTxt: { fontSize: 10.5, fontWeight: '700', color: colors.brand },
   iconBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
 });

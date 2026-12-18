@@ -206,7 +206,7 @@ export default function ShareActions({ project, onClose, onJoinGroup, showJoinGr
               }}
               style={s.actionRow}
             >
-              <View style={[s.actionIcon, { backgroundColor: '#F0FDF4' }]}>
+              <View style={[s.actionIcon, { backgroundColor: colors.greenBg }]}>
                 <Users size={20} color='#16A34A' />
               </View>
               <View style={{ flex: 1 }}>
@@ -222,7 +222,7 @@ export default function ShareActions({ project, onClose, onJoinGroup, showJoinGr
             disabled={openingBrochure}
             style={[s.actionRow, { borderBottomWidth: 0 }, openingBrochure && { opacity: 0.5 }]}
           >
-            <View style={[s.actionIcon, { backgroundColor: '#FEF2F2' }]}>
+            <View style={[s.actionIcon, { backgroundColor: colors.redBg }]}>
               {openingBrochure
                 ? <ActivityIndicator size="small" color={colors.red} />
                 : <FileText size={20} color={colors.red} />}

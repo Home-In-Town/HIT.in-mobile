@@ -712,7 +712,7 @@ function Detail({ icon, label, value }: { icon: React.ReactNode; label: string; 
 const m = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   backdropTouch: { ...StyleSheet.absoluteFillObject },
-  sheet: { backgroundColor: '#FFF9F2', borderTopLeftRadius: 26, borderTopRightRadius: 26, height: '90%', overflow: 'hidden' },
+  sheet: { backgroundColor: colors.bgSurface, borderTopLeftRadius: 26, borderTopRightRadius: 26, height: '90%', overflow: 'hidden' },
   scroll: { flex: 1 },
   topBar: { paddingTop: 10, paddingBottom: 4, alignItems: 'center', justifyContent: 'center' },
   grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line },
@@ -731,14 +731,14 @@ const m = StyleSheet.create({
   badgeNeutral: { backgroundColor: '#F7EBDA', borderColor: '#F0E3D0' },
   badgeRera: { backgroundColor: colors.brandTint, borderColor: `${colors.brand}33` },
   badgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
-  priceCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: '#F3E8D8', borderRadius: 20, padding: 16, marginTop: 16 },
+  priceCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFDF9', borderWidth: 1, borderColor: colors.line, borderRadius: 20, padding: 16, marginTop: 16 },
   priceLabel: { fontSize: 9, fontWeight: '700', color: colors.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
   priceValue: { fontSize: 21, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 },
   priceValueSmall: { fontSize: 14, fontWeight: '700', color: colors.ink },
   pricePerSqft: { marginLeft: 'auto', alignItems: 'flex-end' },
   sectionTitle: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 22, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  detailBox: { width: (SCREEN_W - 18 * 2 - 10) / 2, backgroundColor: '#FFFDF9', borderRadius: 16, borderWidth: 1, borderColor: '#F3E8D8', padding: 12 },
+  detailBox: { width: (SCREEN_W - 18 * 2 - 10) / 2, backgroundColor: '#FFFDF9', borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 12 },
   detailHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   detailLabel: { fontSize: 9, fontWeight: '700', color: colors.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
   detailValue: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
@@ -796,7 +796,7 @@ const m = StyleSheet.create({
   videoPlayOverlay: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
   // ── QR modal ──────────────────────────────────────────────────────────────
   qrOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
-  qrSheet: { backgroundColor: '#FFF9F2', borderRadius: 24, padding: 24, alignItems: 'center', width: 280, position: 'relative' },
+  qrSheet: { backgroundColor: colors.bgSurface, borderRadius: 24, padding: 24, alignItems: 'center', width: 280, position: 'relative' },
   qrTitle: { fontSize: 16, fontWeight: '800', color: colors.ink, marginBottom: 4 },
   qrSub: { fontSize: 12, color: colors.muted2, marginBottom: 20, maxWidth: 220, textAlign: 'center' },
   qrBox: { padding: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: colors.line },
@@ -804,11 +804,6 @@ const m = StyleSheet.create({
   qrClose: { position: 'absolute', top: 12, right: 12, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
 });
 
-// ─── Green variant ───
-const G = {
-  bg: '#EAF8EE', card: '#FFFFFF', green: '#1F4D3A', greenSoft: '#E7F0EA',
-  greenLine: '#C9DCCF', ink: '#1B2420', muted: '#7C847F', line: '#ECE5D8',
-};
 
 function isRent(p: Project): boolean {
   const t = [p.type, p.category, p.propertyType, p.projectStatus, p.name].filter(Boolean).join(' ').toLowerCase();
@@ -859,10 +854,10 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
   const hasCta = !!(call || wa);
 
   const facts = [
-    !plot && project.bhkOptions?.length ? { icon: <BedDouble size={18} color={G.green} />, label: 'Config', value: project.bhkOptions.join(', ') } : null,
-    area ? { icon: <Ruler size={18} color={G.green} />, label: 'Area', value: area } : null,
-    { icon: <Building2 size={18} color={G.green} />, label: 'Type', value: propertyLabel(project) },
-    { icon: <Layers size={18} color={G.green} />, label: 'Status', value: statusLabel(project.projectStatus) },
+    !plot && project.bhkOptions?.length ? { icon: <BedDouble size={18} color={colors.brand} />, label: 'Config', value: project.bhkOptions.join(', ') } : null,
+    area ? { icon: <Ruler size={18} color={colors.brand} />, label: 'Area', value: area } : null,
+    { icon: <Building2 size={18} color={colors.brand} />, label: 'Type', value: propertyLabel(project) },
+    { icon: <Layers size={18} color={colors.brand} />, label: 'Status', value: statusLabel(project.projectStatus) },
   ].filter(Boolean) as { icon: React.ReactNode; label: string; value: string }[];
 
   const openMaps = () => {
@@ -896,16 +891,16 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
               )}
               <View style={g.grabber} />
               <Pressable onPress={onClose} hitSlop={10} style={g.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
-                <X size={20} color={G.ink} />
+                <X size={20} color={colors.ink} />
               </Pressable>
               <View style={g.heroBadges}>
-                <View style={[g.pill, { backgroundColor: G.green }]}>
+                <View style={[g.pill, { backgroundColor: colors.brand }]}>
                   <Text style={[g.pillText, { color: '#fff' }]}>{rent ? 'For Rent' : 'For Sale'}</Text>
                 </View>
                 {project.reraApproved && (
                   <View style={[g.pill, { backgroundColor: '#FFFFFFEE' }]}>
                     <ShieldCheck size={12} color={colors.verifiedBlue} />
-                    <Text style={[g.pillText, { color: G.green }]}>RERA</Text>
+                    <Text style={[g.pillText, { color: colors.brand }]}>RERA</Text>
                   </View>
                 )}
               </View>
@@ -967,9 +962,9 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
             <View style={g.pad}>
               <Text style={g.name}>{project.name}</Text>
               <Pressable style={g.locRow} onPress={openMaps} accessibilityRole="link" accessibilityLabel="Open location in maps">
-                <MapPin size={15} color={G.green} />
+                <MapPin size={15} color={colors.brand} />
                 <Text style={g.loc} numberOfLines={2}>{place || 'Location on request'}</Text>
-                <Navigation size={14} color={G.green} />
+                <Navigation size={14} color={colors.brand} />
               </Pressable>
 
               {/* Price strip */}
@@ -1093,8 +1088,8 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
               <Text style={g.section}>Overview</Text>
               {loading && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                  <ActivityIndicator size="small" color={G.green} />
-                  <Text style={{ fontSize: 12, color: G.muted }}>Loading full property details…</Text>
+                  <ActivityIndicator size="small" color={colors.brand} />
+                  <Text style={{ fontSize: 12, color: colors.muted2 }}>Loading full property details…</Text>
                 </View>
               )}
               <View style={g.listCard}>
@@ -1122,7 +1117,7 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
                   <View style={g.chips}>
                     {project.amenities.map((a) => (
                       <View key={a} style={g.chip}>
-                        <Check size={13} color={G.green} />
+                        <Check size={13} color={colors.brand} />
                         <Text style={g.chipText}>{a}</Text>
                       </View>
                     ))}
@@ -1156,7 +1151,7 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
             <View style={[g.contactBar, { paddingBottom: 10 + Math.max(bottomInset, 8) }]}>
               {!!call && (
                 <Pressable style={g.contactItem} onPress={() => Linking.openURL(`tel:${call}`).catch(() => {})} hitSlop={10} accessibilityRole="button" accessibilityLabel="Call">
-                  <Phone size={18} color={G.green} />
+                  <Phone size={18} color={colors.brand} />
                   <Text style={g.contactText}>Call</Text>
                 </Pressable>
               )}
@@ -1174,7 +1169,7 @@ function GreenDetails({ visible = true, project, onClose, bottomInset, topInset 
               )}
               {action && (
                 <Pressable style={g.contactItem} onPress={action.onPress} disabled={action.loading} hitSlop={10} accessibilityRole="button" accessibilityLabel={action.label}>
-                  {action.loading ? <ActivityIndicator size="small" color={G.green} /> : <Users size={18} color={G.green} />}
+                  {action.loading ? <ActivityIndicator size="small" color={colors.brand} /> : <Users size={18} color={colors.brand} />}
                   <Text style={g.contactText}>{action.kind === 'chat' ? 'Group Chat' : 'Join Group'}</Text>
                 </Pressable>
               )}
@@ -1227,9 +1222,9 @@ const FACT_W = (SCREEN_W - 18 * 2 - 10) / 2;
 const g = StyleSheet.create({
   // Full-screen page (was a 92% bottom sheet over a tappable backdrop, which
   // left the scroll height unreliable on Android and cut the last rows off).
-  overlay: { flex: 1, backgroundColor: G.bg },
-  sheet: { flex: 1, backgroundColor: G.bg },
-  hero: { width: '100%', height: 260, backgroundColor: G.greenSoft },
+  overlay: { flex: 1, backgroundColor: colors.cream },
+  sheet: { flex: 1, backgroundColor: colors.cream },
+  hero: { width: '100%', height: 260, backgroundColor: colors.primaryLight },
   grabber: { position: 'absolute', top: 8, alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: '#FFFFFFCC' },
   closeBtn: { position: 'absolute', top: 16, right: 14, width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFFF2', alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 4 },
   heroBadges: { position: 'absolute', left: 14, bottom: 14, flexDirection: 'row', gap: 8 },
@@ -1241,14 +1236,14 @@ const g = StyleSheet.create({
   // Gallery/Videos section titles outside g.pad carry their own side padding.
   sectionPad: { paddingHorizontal: 18 },
   // Highlights the gallery tile whose image is on the hero above it.
-  thumbActiveBorder: { borderWidth: 2, borderColor: G.green },
-  thumb: { width: 62, height: 46, borderRadius: 10, backgroundColor: G.greenSoft, borderWidth: 2, borderColor: 'transparent' },
-  thumbActive: { borderColor: G.green },
+  thumbActiveBorder: { borderWidth: 2, borderColor: colors.brand },
+  thumb: { width: 62, height: 46, borderRadius: 10, backgroundColor: colors.primaryLight, borderWidth: 2, borderColor: 'transparent' },
+  thumbActive: { borderColor: colors.brand },
   pad: { paddingHorizontal: 18, paddingTop: 16 },
-  name: { fontSize: 25, fontWeight: '800', color: G.ink, letterSpacing: -0.3 },
+  name: { fontSize: 25, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  loc: { fontSize: 13, color: G.muted, fontWeight: '600', flexShrink: 1 },
-  priceCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: G.green, borderRadius: 20, padding: 16, marginTop: 16 },
+  loc: { fontSize: 13, color: colors.muted2, fontWeight: '600', flexShrink: 1 },
+  priceCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.brand, borderRadius: 20, padding: 16, marginTop: 16 },
   priceLabel: { fontSize: 10, fontWeight: '700', color: '#CFE3D6', letterSpacing: 0.6, textTransform: 'uppercase' },
   priceValue: { fontSize: 26, fontWeight: '800', color: '#fff', marginTop: 2 },
   priceSub: { fontSize: 11.5, color: '#CFE3D6', marginTop: 2 },
@@ -1256,31 +1251,31 @@ const g = StyleSheet.create({
   priceLabelLight: { fontSize: 10, fontWeight: '700', color: '#CFE3D6', letterSpacing: 0.6, textTransform: 'uppercase' },
   perSqftValue: { fontSize: 16, fontWeight: '800', color: '#fff', marginTop: 2 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14 },
-  fact: { width: FACT_W, backgroundColor: G.card, borderRadius: 16, borderWidth: 1, borderColor: G.line, padding: 12 },
-  factIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: G.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  factLabel: { fontSize: 10, fontWeight: '700', color: G.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
-  factValue: { fontSize: 13.5, fontWeight: '800', color: G.ink, marginTop: 2 },
-  section: { fontSize: 16, fontWeight: '800', color: G.ink, marginTop: 22, marginBottom: 10 },
-  listCard: { backgroundColor: G.card, borderRadius: 16, borderWidth: 1, borderColor: G.line, paddingHorizontal: 14 },
+  fact: { width: FACT_W, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 12 },
+  factIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  factLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2, letterSpacing: 0.5, textTransform: 'uppercase' },
+  factValue: { fontSize: 13.5, fontWeight: '800', color: colors.ink, marginTop: 2 },
+  section: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 22, marginBottom: 10 },
+  listCard: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, gap: 12 },
-  rowLine: { borderBottomWidth: 1, borderBottomColor: G.line },
-  rowLabel: { fontSize: 13, color: G.muted, fontWeight: '600' },
-  rowValue: { fontSize: 13, color: G.ink, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  rowLine: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  rowLabel: { fontSize: 13, color: colors.muted2, fontWeight: '600' },
+  rowValue: { fontSize: 13, color: colors.ink, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: G.greenSoft, borderWidth: 1, borderColor: G.greenLine, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18 },
-  chipText: { fontSize: 12, fontWeight: '700', color: G.green },
-  owner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: G.card, borderRadius: 16, borderWidth: 1, borderColor: G.line, padding: 12 },
-  ownerAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: G.green, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primaryLight, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18 },
+  chipText: { fontSize: 12, fontWeight: '700', color: colors.brand },
+  owner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 12 },
+  ownerAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   ownerInitial: { color: '#fff', fontSize: 17, fontWeight: '800' },
-  ownerName: { fontSize: 14.5, fontWeight: '800', color: G.ink },
-  ownerRole: { fontSize: 12, color: G.muted, fontWeight: '600', marginTop: 1, textTransform: 'capitalize' },
+  ownerName: { fontSize: 14.5, fontWeight: '800', color: colors.ink },
+  ownerRole: { fontSize: 12, color: colors.muted2, fontWeight: '600', marginTop: 1, textTransform: 'capitalize' },
   // Boxless contact bar: items share the width equally (same spacing).
-  contactBar: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingTop: 10, backgroundColor: G.bg, borderTopWidth: 1, borderTopColor: G.line },
+  contactBar: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingTop: 10, backgroundColor: colors.cream, borderTopWidth: 1, borderTopColor: colors.line },
   contactItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 4 },
-  contactText: { fontSize: 12, fontWeight: '700', color: G.green },
+  contactText: { fontSize: 12, fontWeight: '700', color: colors.brand },
   // End-of-page contact links: small green text, no box.
-  ctaRow: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 22, paddingTop: 14, borderTopWidth: 1, borderTopColor: G.line },
+  ctaRow: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 22, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
   ctaLink: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
-  ctaLinkText: { fontSize: 13, fontWeight: '700', color: G.green },
+  ctaLinkText: { fontSize: 13, fontWeight: '700', color: colors.brand },
 });
 

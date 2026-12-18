@@ -15,7 +15,6 @@ import {
   Menu, BarChart3, Home, Users, Search, MessageCircle, Tag, KeyRound, Zap, MapIcon,
   Building2, Target, UserPlus, GraduationCap, Upload, Landmark, Plus,
 } from '../../src/icons';
-import { HG } from '../../src/components/PropertiesHome';
 import AiAssistant from '../../src/components/AiAssistant';
 import {
   crmBridgeApi, CrmAnalytics, analyticsApi,
@@ -60,7 +59,7 @@ function BottomNavItem({ active, icon, label, badge, onPress, suppressActiveBg }
   onPress: () => void;
   suppressActiveBg?: boolean;
 }) {
-  const color = active ? HG.green : '#5E6661';
+  const color = active ? colors.brand : colors.muted2;
   return (
     <Pressable
       style={({ pressed }) => [s.navItem, active && !suppressActiveBg && s.navItemActive, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
@@ -507,12 +506,12 @@ export default function HomeDashboard() {
           {tab === 'leadmatch' && (
             <>
               <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => lmActionsRef.current?.post()} hitSlop={4} accessibilityRole="button" accessibilityLabel="My Post">
-                <Building2 size={19} color={HG.green} strokeWidth={2.2} />
+                <Building2 size={19} color={colors.brand} strokeWidth={2.2} />
                 <Text style={s.hdrActText}>My Post</Text>
               </Pressable>
               <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => lmActionsRef.current?.matching()} hitSlop={4} accessibilityRole="button" accessibilityLabel={lmBadge ? `Matching, ${lmBadge}` : 'Matching'}>
                 <View>
-                  <Target size={19} color={HG.green} strokeWidth={2.2} />
+                  <Target size={19} color={colors.brand} strokeWidth={2.2} />
                   {!!lmBadge && <View style={s.hdrBadge}><Text style={s.hdrBadgeText}>{lmBadge > 99 ? '99+' : lmBadge}</Text></View>}
                 </View>
                 <Text style={s.hdrActText}>Matching</Text>
@@ -524,7 +523,7 @@ export default function HomeDashboard() {
                 accessibilityRole="button"
                 accessibilityLabel={lmSearchOpen ? 'Close property search' : 'Search properties'}
               >
-                <Search size={19} color={HG.green} strokeWidth={lmSearchOpen ? 2.8 : 2.2} />
+                <Search size={19} color={colors.brand} strokeWidth={lmSearchOpen ? 2.8 : 2.2} />
                 <Text style={[s.hdrActText, lmSearchOpen && { textDecorationLine: 'underline' }]}>Search</Text>
               </Pressable>
             </>
@@ -534,11 +533,11 @@ export default function HomeDashboard() {
           {tab === 'crm' && (
             <>
               <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => setCrmAddSignal((n) => n + 1)} hitSlop={4} accessibilityRole="button" accessibilityLabel="New lead">
-                <UserPlus size={19} color={HG.green} strokeWidth={2.2} />
+                <UserPlus size={19} color={colors.brand} strokeWidth={2.2} />
                 <Text style={s.hdrActText}>New Lead</Text>
               </Pressable>
               <Pressable style={({ pressed }) => [s.hdrAct, pressed && s.hdrActPressed]} onPress={() => setCrmLearnSignal((n) => n + 1)} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: crmMode === 'course' }} accessibilityLabel="Learn about lead qualification">
-                <GraduationCap size={19} color={HG.green} strokeWidth={crmMode === 'course' ? 2.8 : 2.2} />
+                <GraduationCap size={19} color={colors.brand} strokeWidth={crmMode === 'course' ? 2.8 : 2.2} />
                 <Text style={[s.hdrActText, crmMode === 'course' && { textDecorationLine: 'underline' }]}>Learn</Text>
               </Pressable>
             </>
@@ -552,7 +551,7 @@ export default function HomeDashboard() {
               accessibilityRole="button"
               accessibilityLabel={crmSearch ? 'Close lead search' : 'Search leads'}
             >
-              <Search size={19} color={HG.green} strokeWidth={crmSearch ? 2.8 : 2.2} />
+              <Search size={19} color={colors.brand} strokeWidth={crmSearch ? 2.8 : 2.2} />
               <Text style={[s.hdrActText, crmSearch && { textDecorationLine: 'underline' }]}>Search</Text>
             </Pressable>
           )}
@@ -565,7 +564,7 @@ export default function HomeDashboard() {
               accessibilityRole="button"
               accessibilityLabel="Lead Upload"
             >
-              <Upload size={19} color={HG.green} strokeWidth={2.2} />
+              <Upload size={19} color={colors.brand} strokeWidth={2.2} />
               <Text style={s.hdrActText}>Upload</Text>
             </Pressable>
           )}
@@ -580,7 +579,7 @@ export default function HomeDashboard() {
                 accessibilityRole="button"
                 accessibilityLabel={groupSearchOpen ? 'Close group search' : 'Search groups'}
               >
-                <Search size={19} color={HG.green} strokeWidth={groupSearchOpen ? 2.8 : 2.2} />
+                <Search size={19} color={colors.brand} strokeWidth={groupSearchOpen ? 2.8 : 2.2} />
                 <Text style={[s.hdrActText, groupSearchOpen && { textDecorationLine: 'underline' }]}>Search</Text>
               </Pressable>
             </>
@@ -674,7 +673,7 @@ export default function HomeDashboard() {
                 accessibilityState={{ selected: subTab === item.key }}
                 accessibilityLabel={item.label}
               >
-                <item.Icon size={16} color={HG.green} strokeWidth={subTab === item.key ? 2.6 : 1.8} />
+                <item.Icon size={16} color={colors.brand} strokeWidth={subTab === item.key ? 2.6 : 1.8} />
                 <Text style={[s.subTabText, subTab === item.key && s.subTabTextActive]}>{item.label}</Text>
               </Pressable>
             ))}
@@ -694,19 +693,19 @@ export default function HomeDashboard() {
       {/* Lead Match search field (opened by the header search icon). */}
       {tab === 'leadmatch' && lmSearchOpen && (
         <View style={s.lmSearchRow}>
-          <Search size={16} color={HG.muted} />
+          <Search size={16} color={colors.muted2} />
           <TextInput
             value={lmQuery}
             onChangeText={setLmQuery}
             placeholder="Search property, area, city, BHK"
-            placeholderTextColor={HG.muted}
+            placeholderTextColor={colors.muted2}
             style={s.lmSearchInput}
             autoFocus
             returnKeyType="search"
           />
           {!!lmQuery && (
             <Pressable onPress={() => setLmQuery('')} hitSlop={8} accessibilityLabel="Clear search">
-              <Text style={{ color: HG.muted, fontSize: 18 }}>×</Text>
+              <Text style={{ color: colors.muted2, fontSize: 18 }}>×</Text>
             </Pressable>
           )}
         </View>
@@ -821,7 +820,7 @@ export default function HomeDashboard() {
             ] as const).map(({ k, label, hint, Icon }) => (
               <Pressable key={k} style={({ pressed }) => [s.ipRow, pressed && { opacity: 0.85 }]} onPress={() => startAi(k)}
                 accessibilityRole="button" accessibilityLabel={label}>
-                <View style={s.ipIcon}><Icon size={20} color={HG.green} /></View>
+                <View style={s.ipIcon}><Icon size={20} color={colors.brand} /></View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.ipLabel}>{label}</Text>
                   <Text style={s.ipHint}>{hint}</Text>
@@ -852,7 +851,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.62)', overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)',
+    borderWidth: 1, borderColor: 'rgba(49,85,231,0.10)',
   },
   navLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   menuBtn: { padding: 2 },
@@ -860,43 +859,43 @@ const s = StyleSheet.create({
   // App logo: transparent, green house icon, tighter.
   logoBox: { width: 26, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   logoImg: { width: 26, height: 26 },
-  brandName: { fontSize: 15.5, fontWeight: '800', color: HG.green, letterSpacing: 0.1, flexShrink: 1 },
+  brandName: { fontSize: 15.5, fontWeight: '800', color: colors.brand, letterSpacing: 0.1, flexShrink: 1 },
   // Lead Match header actions: boxless icon with a tiny label below.
   hdrAct: { alignItems: 'center', justifyContent: 'center', minWidth: 40, paddingHorizontal: 2, gap: 2 },
-  hdrActText: { fontSize: 9, fontWeight: '700', color: HG.green },
+  hdrActText: { fontSize: 9, fontWeight: '700', color: colors.brand },
   hdrActPressed: { opacity: 0.6, transform: [{ scale: 0.94 }] },
-  hdrUploadPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: HG.green, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
+  hdrUploadPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.brand, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 8 },
   hdrUploadText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
-  hdrBadge: { position: 'absolute', top: -5, right: -9, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: '#E0475B', alignItems: 'center', justifyContent: 'center' },
+  hdrBadge: { position: 'absolute', top: -5, right: -9, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center' },
   hdrBadgeText: { fontSize: 8.5, fontWeight: '800', color: '#fff' },
   // Green "+" upload box in the bottom nav.
-  navPlus: { width: 42, height: 34, borderRadius: 12, backgroundColor: HG.green, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  navPlus: { width: 42, height: 34, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   brandTagline: { fontSize: 9.5, fontWeight: '600', color: colors.brand, marginTop: 1 },
   navRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // Rounded translucent pill (matches the floating footer): see-through white,
   // faint green outline, no shadow, no per-button boxes.
-  glassPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)' },
+  glassPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(49,85,231,0.10)' },
   // Floats under the header pill (inside floatHeaderWrap), so it is a frosted
   // pill too; a bit more opaque so typed text stays readable over the cards.
-  lmSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, paddingHorizontal: 14, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.85)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.14)' },
-  lmSearchInput: { flex: 1, fontSize: 14, color: HG.ink, paddingVertical: 0 },
+  lmSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, paddingHorizontal: 14, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.85)', borderWidth: 1, borderColor: 'rgba(49,85,231,0.14)' },
+  lmSearchInput: { flex: 1, fontSize: 14, color: colors.ink, paddingVertical: 0 },
   // Buy / Sell / Rent popup
   ipOverlay: { flex: 1, backgroundColor: 'rgba(10,20,15,0.45)', justifyContent: 'center', padding: 24 },
-  ipCard: { backgroundColor: HG.bg, borderRadius: 22, padding: 20, gap: 10 },
-  ipTitle: { fontSize: 18, fontWeight: '800', color: HG.ink },
-  ipSub: { fontSize: 13, color: HG.muted, marginBottom: 6 },
-  ipRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: HG.line },
-  ipIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: HG.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  ipLabel: { fontSize: 16, fontWeight: '800', color: HG.ink },
-  ipHint: { fontSize: 12, color: HG.muted, marginTop: 1 },
+  ipCard: { backgroundColor: colors.cream, borderRadius: 22, padding: 20, gap: 10 },
+  ipTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  ipSub: { fontSize: 13, color: colors.muted2, marginBottom: 6 },
+  ipRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  ipIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+  ipLabel: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  ipHint: { fontSize: 12, color: colors.muted2, marginTop: 1 },
   ipCancel: { alignSelf: 'center', paddingVertical: 8, marginTop: 4 },
-  ipCancelText: { fontSize: 14, fontWeight: '700', color: HG.green },
-  searchBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: HG.greenSoft },
-  uploadBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: HG.green, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  ipCancelText: { fontSize: 14, fontWeight: '700', color: colors.brand },
+  searchBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight },
+  uploadBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   uploadText: { color: '#fff', fontSize: 13, fontWeight: '700' },
 
-  // Welcome card — warm brandDark orange surface (was near-black #1C1917) so it
-  // reads as part of the warm palette against the cream background.
+  // Welcome card — brandDark surface (was near-black #1C1917) so it
+  // reads as part of the blue palette against the white background.
   welcomeCard: {
     marginHorizontal: 12, marginTop: 12,
     borderRadius: 16, backgroundColor: colors.brandDark,
@@ -912,23 +911,21 @@ const s = StyleSheet.create({
   welcomeStatLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 8, fontWeight: '800', letterSpacing: 0.6, marginTop: 1 },
 
   // CRM "hot lead" badge, overlaid on that segment's icon.
-  hotDotInline: { position: 'absolute', top: -3, right: -4, width: 7, height: 7, borderRadius: 4, backgroundColor: '#EF4444', borderWidth: 1, borderColor: colors.white },
+  hotDotInline: { position: 'absolute', top: -3, right: -4, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.red, borderWidth: 1, borderColor: colors.white },
 
-  // ── Section switcher: outlined peach pills in a horizontal-scroll track ────
+  // -- Section switcher: neutral pills in a horizontal track ---------------
   // tabRow is the full-width band on the page background; tabTrack is the
-  // rounded peach container; tabPill is its scroll content laying out the pills
-  // in a row. Hardcoded warm hexes here match the reference exactly (lighter
-  // than the theme tokens): track #EEF3EE on #DCE5DE, pills #FFFBF5 on #DCE5DE,
-  // active fill #E7F0EA on #C9DCCF.
-  tabRow: { paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#EAF8EE' },
+  // rounded container; tabPill lays out the pills in a row. Values are theme
+  // tokens now (they were hardcoded warm hexes before the blue/white re-skin).
+  tabRow: { paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.cream },
   // Full-width track so the three pills can be spread evenly across the row (was
   // a horizontal-scroll track sized to its content, which left the pills bunched
   // at the left with empty space on the right).
   tabTrack: {
     alignSelf: 'stretch',
-    backgroundColor: '#EEF3EE',
+    backgroundColor: colors.slateBg,
     borderWidth: 1,
-    borderColor: '#DCE5DE',
+    borderColor: colors.slateBorder,
     borderRadius: 24,
   },
   // space-evenly puts an equal gap between Lead Match · CRM · Project AND equal
@@ -946,8 +943,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#DCE5DE',
-    backgroundColor: '#FFFBF5',
+    borderColor: colors.slateBorder,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -955,9 +952,9 @@ const s = StyleSheet.create({
   // Animated active fill. Absolute so it never affects layout.
   segmentFill: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-    backgroundColor: '#E7F0EA',
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C9DCCF',
+    borderColor: colors.line,
     borderRadius: 18,
   },
   segmentInner: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -967,24 +964,24 @@ const s = StyleSheet.create({
   segmentLabelActive: { color: colors.ink, fontWeight: '700' },
 
   // ── Back bar on Map View / Ask AI ──
-  subBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: HG.bg, borderBottomWidth: 1, borderBottomColor: HG.line },
+  subBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.cream, borderBottomWidth: 1, borderBottomColor: colors.line },
   subBack: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  subTitle: { fontSize: 17, fontWeight: '800', color: HG.ink },
+  subTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
 
   // ── Floating bottom navigation (rounded translucent pill) ──
   // Full-width solid white bar fixed at the bottom (a normal flex child).
   floatFootWrap: { position: 'absolute', left: 12, right: 12, zIndex: 20 },
-  bottomNavPill: { borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)', paddingHorizontal: 6, overflow: 'hidden' },
-  floatNavWrap: { backgroundColor: '#FFFFFF', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E3E6E4' },
+  bottomNavPill: { borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(49,85,231,0.10)', paddingHorizontal: 6, overflow: 'hidden' },
+  floatNavWrap: { backgroundColor: '#FFFFFF', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   bottomNav: {
     // Row of equal slots inside the white bar (the bar itself is floatNavWrap).
     flexDirection: 'row', alignItems: 'center', height: 56,
     backgroundColor: 'transparent', borderWidth: 0,
   },
   navItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 999 },
-  navItemActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
+  navItemActive: { backgroundColor: 'rgba(49,85,231,0.10)' },
   // Top tab row: same frosted pill as the header, directly under it.
-  topTabs: { flexDirection: 'row', alignItems: 'center', height: 50, marginTop: 6, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(31,77,58,0.10)', overflow: 'hidden' },
+  topTabs: { flexDirection: 'row', alignItems: 'center', height: 50, marginTop: 6, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(49,85,231,0.10)', overflow: 'hidden' },
   // Sliding pill behind the active tab button — absolutely positioned so it
   // never affects the flex layout of the tab row.  left and width are both
   // Animated.Values driven by Animated.spring() on each tab switch.
@@ -995,20 +992,20 @@ const s = StyleSheet.create({
     top: 4,
     bottom: 4,
     borderRadius: 999,
-    backgroundColor: 'rgba(31,77,58,0.13)',
+    backgroundColor: 'rgba(49,85,231,0.13)',
   },
   navIconWrap: { position: 'relative', width: 46, height: 28, alignItems: 'center', justifyContent: 'center' },
   // Round "+" in the middle, like the reference footer.
-  navPlusCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F3F2', borderWidth: 1, borderColor: '#D9DEDB' },
+  navPlusCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.line },
   // Active-tab marker under the icon (transparent when inactive, so all icons
   // keep the same vertical position).
   navDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
   navLabel: { fontSize: 10.5, fontWeight: '600', marginTop: 1 },
   // Round green Ask AI (chat) button.
-  aiRound: { width: 40, height: 40, borderRadius: 20, backgroundColor: HG.green, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
-  aiRoundActive: { borderWidth: 2, borderColor: HG.greenSoft },
+  aiRound: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  aiRoundActive: { borderWidth: 2, borderColor: colors.primaryLight },
   // Translucent green tint for the selected tab (matches the glass bar).
-  navIconWrapActive: { backgroundColor: 'rgba(31,77,58,0.10)' },
+  navIconWrapActive: { backgroundColor: 'rgba(49,85,231,0.10)' },
 
   // ── Row 2: My Group sub-tab bar ──
   row2Wrap: {
@@ -1016,7 +1013,7 @@ const s = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(31,77,58,0.10)',
+    borderColor: 'rgba(49,85,231,0.10)',
     overflow: 'hidden',
   },
   row2Inner: {
@@ -1039,17 +1036,17 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   subTabPillActive: {
-    backgroundColor: 'rgba(31,77,58,0.12)',
-    borderColor: 'rgba(31,77,58,0.20)',
+    backgroundColor: 'rgba(49,85,231,0.12)',
+    borderColor: 'rgba(49,85,231,0.20)',
   },
   subTabPressed: { opacity: 0.55 },
-  subTabText: { fontSize: 10, fontWeight: '600', color: HG.green },
+  subTabText: { fontSize: 10, fontWeight: '600', color: colors.brand },
   subTabTextActive: { fontWeight: '800' },
   createPill: {
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: HG.green,
+    backgroundColor: colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -24,7 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Menu, Search, X, MapIcon, SlidersHorizontal, Heart, MapPin,
-  BedDouble, Bath, SquareParking, Ruler, RefreshCw, Home, Plus,
+  BedDouble, Bath, SquareParking, Ruler, RefreshCw, Plus,
 } from '../icons';
 import { Project, projectsApiExtended, invalidatePublicProjects } from '../lib/api';
 import { favouritePropertiesStorage } from '../lib/storage';
@@ -35,19 +35,12 @@ import { useAuth } from '../lib/authContext';
 import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import ProjectDetailsModal from './ProjectDetailsModal';
 import PhotoCard from './PhotoCard';
+import { colors } from '../theme';
 
-// ── Palette: premium cream + dark green (Properties page only) ──
-export const HG = {
-  bg: '#EAF8EE',
-  card: '#FFFFFF',
-  green: '#1F4D3A',
-  greenSoft: '#E7F0EA',
-  greenLine: '#C9DCCF',
-  ink: '#1B2420',
-  muted: '#7C847F',
-  line: '#ECE5D8',
-  heart: '#E0475B',
-};
+const LOGO = require('../../assets/logo.png');
+
+// Colours come from the shared theme tokens (see src/theme.ts); this page used
+// to carry its own cream/green palette that duplicated them.
 
 type Category = 'all' | 'sale' | 'rent';
 type Sort = 'newest' | 'priceAsc' | 'priceDesc';
@@ -204,7 +197,7 @@ export function PropertyCard({ project: p, onPress, actions, tag, footerNote, on
       onChat={onShare}
       imageHeight={110}
       footer={!!footerNote ? (
-        <Text style={{ fontSize: 11, color: '#1F4D3A', marginTop: 2 }} numberOfLines={1}>● {footerNote}</Text>
+        <Text style={{ fontSize: 11, color: colors.brand, marginTop: 2 }} numberOfLines={1}>● {footerNote}</Text>
       ) : undefined}
       accessibilityLabel={`${p.name}, ${rent ? 'for rent' : 'for sale'}, ${fmtPrice(p.startingPrice, rent)}`}
     />
@@ -331,7 +324,7 @@ export default function PropertiesHome({
             accessibilityRole="button"
             accessibilityLabel={fav ? 'Remove from favourites' : 'Add to favourites'}
           >
-            <Heart size={18} color={fav ? HG.heart : HG.ink} fill={fav ? HG.heart : 'transparent'} />
+            <Heart size={18} color={fav ? colors.red : colors.ink} fill={fav ? colors.red : 'transparent'} />
           </Pressable>
         }
       />
@@ -349,7 +342,7 @@ export default function PropertiesHome({
         <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false} nestedScrollEnabled>
           {top}
           {loading ? (
-            <View style={st.center}><ActivityIndicator color={HG.green} /></View>
+            <View style={st.center}><ActivityIndicator color={colors.brand} /></View>
           ) : (
             <View style={st.center}>
               <Text style={st.emptyTitle}>Could not load properties</Text>
@@ -377,7 +370,7 @@ export default function PropertiesHome({
         // intercepting each other's touch events.
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} colors={[HG.green]} tintColor={HG.green} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} colors={[colors.brand]} tintColor={colors.brand} />}
         ListEmptyComponent={
           <View style={st.center}>
             <Text style={st.emptyTitle}>
@@ -424,10 +417,10 @@ export default function PropertiesHome({
       <View style={st.header}>
         <View style={st.headerLeft}>
           <Pressable onPress={onOpenSidebar} hitSlop={10} accessibilityRole="button" accessibilityLabel="Open menu">
-            <Menu size={22} color={HG.ink} />
+            <Menu size={22} color={colors.ink} />
           </Pressable>
           {/* App brand: home logo + name (was the "Properties" heading). */}
-          <View style={st.logoBox}><Home size={20} color="#fff" strokeWidth={2.4} /></View>
+          <Image source={LOGO} style={st.logoImg} resizeMode="contain" />
           <Text style={st.title}>HomeInTown</Text>
         </View>
         {/* Search · Filter · Upload, all in the header (search + filter sit
@@ -435,7 +428,7 @@ export default function PropertiesHome({
         <View style={st.headerRight}>
           <Pressable style={st.settingsBtn} onPress={() => setShowSearch((v) => !v)} hitSlop={6}
             accessibilityRole="button" accessibilityLabel={showSearch ? 'Close search' : 'Search properties'}>
-            <Search size={21} color={HG.green} strokeWidth={showSearch ? 2.8 : 2} />
+            <Search size={21} color={colors.brand} strokeWidth={showSearch ? 2.8 : 2} />
           </Pressable>
           <Pressable
             style={st.settingsBtn}
@@ -444,7 +437,7 @@ export default function PropertiesHome({
             accessibilityRole="button"
             accessibilityLabel="Filter settings"
           >
-            <SlidersHorizontal size={21} color={HG.green} strokeWidth={activeFilterCount > 0 ? 2.8 : 2} />
+            <SlidersHorizontal size={21} color={colors.brand} strokeWidth={activeFilterCount > 0 ? 2.8 : 2} />
             {activeFilterCount > 0 && <View style={st.filterDot}><Text style={st.filterDotText}>{activeFilterCount}</Text></View>}
           </Pressable>
           {canUpload && (
@@ -462,18 +455,18 @@ export default function PropertiesHome({
       {showSearch && (
       <View style={st.toolRow}>
           <View style={st.searchBox}>
-            <Search size={16} color={HG.muted} />
+            <Search size={16} color={colors.muted2} />
             <TextInput
               style={st.searchInput}
               value={query}
               onChangeText={setQuery}
               placeholder="Search name, area, city"
-              placeholderTextColor={HG.muted}
+              placeholderTextColor={colors.muted2}
               autoFocus
               returnKeyType="search"
             />
             <Pressable onPress={() => { setQuery(''); setShowSearch(false); }} hitSlop={8} accessibilityLabel="Close search">
-              <X size={16} color={HG.muted} />
+              <X size={16} color={colors.muted2} />
             </Pressable>
           </View>
       </View>
@@ -485,7 +478,7 @@ export default function PropertiesHome({
           <Chip label="All Properties" active={category === 'all'} onPress={() => setCategory('all')} />
           <Chip label="For Sale" active={category === 'sale'} onPress={() => setCategory('sale')} />
           <Chip label="For Rent" active={category === 'rent'} onPress={() => setCategory('rent')} />
-          <Chip label="Map View" active={false} onPress={onOpenMap} icon={<MapIcon size={15} color={HG.green} />} />
+          <Chip label="Map View" active={false} onPress={onOpenMap} icon={<MapIcon size={15} color={colors.brand} />} />
         </ScrollView>
       </View>
       </>)}
@@ -497,7 +490,7 @@ export default function PropertiesHome({
           <View style={[st.sheet, { paddingBottom: insets.bottom + 16 }]}>
             <View style={st.sheetHead}>
               <Text style={st.sheetTitle}>Filter settings</Text>
-              <Pressable onPress={() => setShowFilters(false)} hitSlop={10} accessibilityLabel="Close"><X size={20} color={HG.ink} /></Pressable>
+              <Pressable onPress={() => setShowFilters(false)} hitSlop={10} accessibilityLabel="Close"><X size={20} color={colors.ink} /></Pressable>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text style={st.group}>Property type</Text>
@@ -545,37 +538,38 @@ export default function PropertiesHome({
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: HG.bg },
+  root: { flex: 1, backgroundColor: colors.cream },
 
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 6 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
-  title: { fontSize: 20, fontWeight: '800', color: HG.ink, letterSpacing: 0.2, flexShrink: 1 },
-  logoBox: { width: 38, height: 38, borderRadius: 12, backgroundColor: HG.green, alignItems: 'center', justifyContent: 'center', marginRight: -4 },
+  title: { fontSize: 20, fontWeight: '800', color: colors.ink, letterSpacing: 0.2, flexShrink: 1 },
+  // Was a green box with a lucide Home glyph; now the brand logo asset.
+  logoImg: { width: 38, height: 38, marginRight: -4 },
   // Green circular "+" button (same as the My Group / CRM header).
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  upload: { marginLeft: 4, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: HG.green, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  upload: { marginLeft: 4, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
 
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 4, paddingBottom: 8 },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: HG.card, borderWidth: 1, borderColor: HG.line },
-  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, borderRadius: 19, paddingHorizontal: 12, backgroundColor: HG.card, borderWidth: 1, borderColor: HG.greenLine },
-  searchInput: { flex: 1, fontSize: 14, color: HG.ink, paddingVertical: 0 },
+  iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 38, borderRadius: 19, paddingHorizontal: 12, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  searchInput: { flex: 1, fontSize: 14, color: colors.ink, paddingVertical: 0 },
   askAi: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 4, paddingVertical: 8 },
-  askAiText: { fontSize: 14, fontWeight: '700', color: HG.green },
+  askAiText: { fontSize: 14, fontWeight: '700', color: colors.brand },
 
-  filterWrap: { marginHorizontal: 18, marginBottom: 6, borderBottomWidth: 1, borderBottomColor: HG.line },
+  filterWrap: { marginHorizontal: 18, marginBottom: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
   filterRow: { gap: 14, alignItems: 'center' },
   // Boxless text tabs: no border/background; the active one is dark green, bold
   // and underlined with a short green bar.
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 6, position: 'relative' },
   chipActive: {},
-  chipText: { fontSize: 14, fontWeight: '600', color: HG.muted },
-  chipUnderline: { position: 'absolute', left: 6, right: 6, bottom: 0, height: 3, borderRadius: 2, backgroundColor: HG.green },
-  countText: { fontSize: 12, color: HG.muted, paddingHorizontal: 18, paddingBottom: 8 },
-  chipTextActive: { color: HG.green, fontWeight: '800' },
+  chipText: { fontSize: 14, fontWeight: '600', color: colors.muted2 },
+  chipUnderline: { position: 'absolute', left: 6, right: 6, bottom: 0, height: 3, borderRadius: 2, backgroundColor: colors.brand },
+  countText: { fontSize: 12, color: colors.muted2, paddingHorizontal: 18, paddingBottom: 8 },
+  chipTextActive: { color: colors.brand, fontWeight: '800' },
   // Boxless filter icon (no circle / fill); active state = bolder stroke + count dot.
   settingsBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   settingsBtnActive: {},
-  filterDot: { position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: HG.heart, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  filterDot: { position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   filterDotText: { color: '#fff', fontSize: 9, fontWeight: '800' },
 
   list: { paddingHorizontal: 16, paddingTop: 4, gap: 14 },
@@ -588,19 +582,19 @@ const st = StyleSheet.create({
     padding: 10, borderRadius: 20,
     backgroundColor: 'rgba(255,255,255,0.78)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.95)',
-    shadowColor: '#1F4D3A', shadowOpacity: 0.02, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 0,
+    shadowColor: colors.brand, shadowOpacity: 0.02, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 0,
   },
   imgWrap: { position: 'relative', borderRadius: 14, overflow: 'hidden' },
-  img: { width: '100%', height: 200, backgroundColor: HG.greenSoft },
+  img: { width: '100%', height: 200, backgroundColor: colors.primaryLight },
   badge: { position: 'absolute', top: 12, left: 12, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
-  badgeSale: { backgroundColor: HG.green },
-  badgeRent: { backgroundColor: '#FFFFFFEE', borderWidth: 1, borderColor: HG.greenLine },
+  badgeSale: { backgroundColor: colors.brand },
+  badgeRent: { backgroundColor: '#FFFFFFEE', borderWidth: 1, borderColor: colors.line },
   badgeText: { fontSize: 11, fontWeight: '800', color: '#fff', letterSpacing: 0.3 },
   // Badges row (For Sale/Rent + optional tag) and the right-side action icons.
   badgeRow: { position: 'absolute', top: 12, left: 12, flexDirection: 'row', gap: 6 },
   badgeInline: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   actions: { position: 'absolute', top: 10, right: 10, flexDirection: 'row', gap: 8 },
-  footerNote: { fontSize: 12, color: HG.green, fontWeight: '700', marginTop: 2 },
+  footerNote: { fontSize: 12, color: colors.brand, fontWeight: '700', marginTop: 2 },
   // Round white icon button on the photo (heart, share, menu). Positioned by
   // the `actions` row, so it is not absolute itself.
   heartBtn: {
@@ -609,36 +603,36 @@ const st = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, elevation: 2,
   },
   body: { paddingHorizontal: 2, paddingTop: 12, gap: 6 },
-  name: { fontSize: 17, fontWeight: '800', color: HG.green },
+  name: { fontSize: 17, fontWeight: '800', color: colors.brand },
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  meta: { fontSize: 12.5, color: HG.muted, flexShrink: 1 },
-  metaArea: { fontSize: 12.5, color: HG.muted, flexShrink: 0, maxWidth: '45%' },
-  dot: { width: 3, height: 3, borderRadius: 2, backgroundColor: HG.muted, marginHorizontal: 5 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: HG.line, gap: 8 },
+  meta: { fontSize: 12.5, color: colors.muted2, flexShrink: 1 },
+  metaArea: { fontSize: 12.5, color: colors.muted2, flexShrink: 0, maxWidth: '45%' },
+  dot: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.muted2, marginHorizontal: 5 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line, gap: 8 },
   features: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1, flexWrap: 'wrap' },
   feat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  featText: { fontSize: 12.5, color: HG.ink, fontWeight: '600' },
-  price: { fontSize: 17, fontWeight: '800', color: HG.green },
+  featText: { fontSize: 12.5, color: colors.ink, fontWeight: '600' },
+  price: { fontSize: 17, fontWeight: '800', color: colors.brand },
 
   center: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, paddingHorizontal: 30 },
-  emptyTitle: { fontSize: 15, fontWeight: '700', color: HG.ink, textAlign: 'center' },
-  emptySub: { fontSize: 12.5, color: HG.muted, marginTop: 6, textAlign: 'center' },
-  retry: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, backgroundColor: HG.green, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 18 },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'center' },
+  emptySub: { fontSize: 12.5, color: colors.muted2, marginTop: 6, textAlign: 'center' },
+  retry: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, backgroundColor: colors.brand, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 18 },
   retryText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 
   sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { backgroundColor: HG.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 16, maxHeight: '80%' },
+  sheet: { backgroundColor: colors.cream, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 16, maxHeight: '80%' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  sheetTitle: { fontSize: 18, fontWeight: '800', color: HG.ink },
-  group: { fontSize: 13, fontWeight: '700', color: HG.muted, marginTop: 14, marginBottom: 8 },
+  sheetTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  group: { fontSize: 13, fontWeight: '700', color: colors.muted2, marginTop: 14, marginBottom: 8 },
   opts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  opt: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 16, backgroundColor: HG.card, borderWidth: 1, borderColor: HG.line },
-  optActive: { backgroundColor: HG.green, borderColor: HG.green },
-  optText: { fontSize: 13, color: HG.ink, fontWeight: '600' },
+  opt: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  optActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  optText: { fontSize: 13, color: colors.ink, fontWeight: '600' },
   optTextActive: { color: '#fff' },
   sheetActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
-  resetBtn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: HG.greenLine, backgroundColor: HG.card },
-  resetText: { fontSize: 14, fontWeight: '700', color: HG.green },
-  applyBtn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: HG.green },
+  resetBtn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  resetText: { fontSize: 14, fontWeight: '700', color: colors.brand },
+  applyBtn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
   applyText: { fontSize: 14, fontWeight: '700', color: '#fff' },
 });

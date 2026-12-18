@@ -8,6 +8,7 @@ import Svg, {
   G,
   Path,
 } from 'react-native-svg';
+import { colors } from '../theme';
 
 // Real estate photograph bundled in the project (modern luxury home).
 const PROPERTY_PHOTO = require('../../assets/property.jpg');
@@ -32,7 +33,7 @@ const AUTH_PHOTO = require('../../assets/property.jpg');
  * left + bottom edges are painted over with the page colour so the photo melts into
  * the background with no hard edge or seam. `fade` must equal the page background.
  */
-export function PropertyPhotoCorner({ width, height, fade = '#EAF8EE' }: { width: number; height: number; fade?: string }) {
+export function PropertyPhotoCorner({ width, height, fade = colors.cream }: { width: number; height: number; fade?: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <PropertyCorner width={width} height={height} />;
   return (
@@ -214,9 +215,9 @@ export function LeafDecor() {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0 }}>
       <Svg width={110} height={150} viewBox="0 0 110 150">
-        <Path d="M10 150 C 4 110 18 70 52 40 C 58 82 46 122 10 150 Z" fill="#3A7A5E" opacity={0.55} />
-        <Path d="M30 150 C 30 118 52 92 88 80 C 84 112 62 140 30 150 Z" fill="#1F4D3A" opacity={0.4} />
-        <Path d="M0 150 C 0 128 14 108 36 98 C 36 122 22 142 0 150 Z" fill="#173D2E" opacity={0.35} />
+        <Path d="M10 150 C 4 110 18 70 52 40 C 58 82 46 122 10 150 Z" fill={colors.brand} opacity={0.55} />
+        <Path d="M30 150 C 30 118 52 92 88 80 C 84 112 62 140 30 150 Z" fill={colors.brand} opacity={0.4} />
+        <Path d="M0 150 C 0 128 14 108 36 98 C 36 122 22 142 0 150 Z" fill={colors.brandDark} opacity={0.35} />
       </Svg>
     </View>
   );
@@ -234,7 +235,7 @@ export function LeafDecor() {
 const APP_BG = require('../../assets/app_bg.png');
 export function PageBackdrop() {
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#EAF8EE' }]}>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.cream }]}>
       <Image source={APP_BG} resizeMode="cover" style={StyleSheet.absoluteFill} />
     </View>
   );
@@ -247,8 +248,8 @@ export function PageBackdropLegacy() {
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="pbBg" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#EAF8EE" />
-            <Stop offset="1" stopColor="#EEF3EE" />
+            <Stop offset="0" stopColor={colors.cream} />
+            <Stop offset="1" stopColor={colors.slateBg} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#pbBg)" />
@@ -259,12 +260,12 @@ export function PageBackdropLegacy() {
         <Svg width="100%" height="150" viewBox="0 0 360 150" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="pbWaveA" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#DCEADF" stopOpacity="0.9" />
+              <Stop offset="0" stopColor={colors.primaryLight} stopOpacity="0.9" />
               <Stop offset="1" stopColor="#9FC3AE" stopOpacity="0.95" />
             </LinearGradient>
             <LinearGradient id="pbWaveB" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#C9DCCF" stopOpacity="0.55" />
-              <Stop offset="1" stopColor="#2F6B52" stopOpacity="0.85" />
+              <Stop offset="0" stopColor={colors.line} stopOpacity="0.55" />
+              <Stop offset="1" stopColor={colors.brandDark} stopOpacity="0.85" />
             </LinearGradient>
           </Defs>
           <Path d="M0 150 L0 70 C 90 40 170 40 250 62 C 300 76 335 70 360 52 L360 150 Z" fill="url(#pbWaveA)" />
@@ -297,7 +298,7 @@ export function PhotoHeader({
   photoWidth = 190,
   // Matches the top of PageBackdrop so the photo's fade blends into the page
   // now that the header itself is transparent.
-  fade = '#EAF8EE',
+  fade = colors.cream,
   style,
 }: {
   children: React.ReactNode;
@@ -317,7 +318,7 @@ export function PhotoHeader({
           // Transparent: the screen's own backdrop shows through the header.
           backgroundColor: 'transparent',
           borderBottomWidth: 1,
-          borderBottomColor: '#ECE5D8',
+          borderBottomColor: colors.line,
           overflow: 'hidden',
         },
         style,
@@ -336,8 +337,8 @@ export function OrangeFill({ radius }: { radius?: number }) {
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="ofOrange" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#2F6B52" />
-            <Stop offset="1" stopColor="#1F4D3A" />
+            <Stop offset="0" stopColor={colors.brandDark} />
+            <Stop offset="1" stopColor={colors.brand} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#ofOrange)" />

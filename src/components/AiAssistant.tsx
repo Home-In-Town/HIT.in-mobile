@@ -26,7 +26,7 @@ import { shouldAutoScrollToEnd } from '../lib/autoScroll';
 import { waUrl } from '../lib/phone';
 import { useAuth } from '../lib/authContext';
 import { useToast } from './Toast';
-import { colors } from '../theme';
+import { colors, WHATSAPP_GREEN } from '../theme';
 
 const SKIP_VALUE = '__skipped__';
 const TYPING_MS = 600;
@@ -1959,7 +1959,6 @@ const MATCH_PREVIEW_COUNT = 3;
  * must be exactly one match card in the app. Pure extraction: the markup and the
  * `rs` styles are byte-identical, so the AI Assist chat looks the same.
  */
-const G_GREEN = '#1F4D3A';
 
 export const MatchResultCard = React.memo(function MatchResultCard({ match: m, onJoinGroup, isJoined, green = false }: {
   match: MatchCard;
@@ -2007,7 +2006,7 @@ export const MatchResultCard = React.memo(function MatchResultCard({ match: m, o
               {m.isVerifiedBuilder && <BadgeCheck size={13} color={colors.verifiedBlue} />}
             </View>
             <View style={rs.gAction}>
-              <UsersIcon size={14} color={G_GREEN} />
+              <UsersIcon size={14} color={colors.brand} />
               <Text style={rs.gActionText}>{isJoined ? 'View Group' : 'Join Group'}</Text>
             </View>
           </View>
@@ -2234,7 +2233,7 @@ const ResultsBubble = React.memo(function ResultsBubble({ msg, onViewProject, on
               ) : (
                 // Buy direction: same as before — seller's inventory listing
                 <View style={rs.cardTop}>
-                  <View style={[rs.icon, { backgroundColor: '#F0FDF4' }]}>
+                  <View style={[rs.icon, { backgroundColor: colors.greenBg }]}>
                     <UsersIcon size={20} color={colors.greenText} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -2422,15 +2421,15 @@ const rs = StyleSheet.create({
   aiBadgeText: { fontSize: 9.5, fontWeight: '900', color: colors.greenText, letterSpacing: 0.2 },
 
   // Project match card (thumbnail + title/score/spec/builder + actions).
-  matchCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 10, gap: 10 },
+  matchCard: { backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 12, gap: 10, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   matchTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  thumb: { width: 54, height: 54, borderRadius: 12, backgroundColor: colors.brandTint },
+  thumb: { width: 60, height: 60, borderRadius: 12, backgroundColor: colors.primaryLight },
   thumbFallback: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   matchName: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '800', color: colors.brand },
-  scorePill: { paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 8, backgroundColor: colors.greenBg, borderWidth: 1, borderColor: colors.greenBorder },
-  scorePillText: { fontSize: 9.5, fontWeight: '900', color: colors.greenText },
-  matchSpec: { fontSize: 11, color: colors.ink, marginTop: 3 },
+  scorePill: { paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 8, backgroundColor: colors.primaryLight, borderWidth: 1, borderColor: `${colors.brand}33` },
+  scorePillText: { fontSize: 9.5, fontWeight: '900', color: colors.brand },
+  matchSpec: { fontSize: 11, color: colors.ink, marginTop: 4 },
   matchBuilder: { fontSize: 10.5, color: colors.muted2, marginTop: 2 },
 
   // Results footer: tagline + "View all" toggle.
@@ -2441,7 +2440,7 @@ const rs = StyleSheet.create({
   cardCol: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 12, gap: 10 },
   // Member-posted listing (from the Sell flow) — green edge distinguishes it from
   // a published builder project.
-  cardColLead: { borderColor: colors.greenBorder, backgroundColor: '#FBFEFB' },
+  cardColLead: { borderColor: colors.greenBorder, backgroundColor: colors.bgSurface },
   sectionLabel: { fontSize: 10.5, fontWeight: '800', color: colors.muted2, letterSpacing: 0.3, marginTop: 4, marginLeft: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icon: { width: 46, height: 46, borderRadius: 12, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
@@ -2457,27 +2456,27 @@ const rs = StyleSheet.create({
   actionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, height: 30, borderRadius: 11 },
   // Green PhotoCard footer action (text link, not a pill).
   gAction: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
-  gActionText: { fontSize: 13, fontWeight: '800', color: G_GREEN },
+  gActionText: { fontSize: 13, fontWeight: '800', color: colors.brand },
   actionBtnGhost: { borderWidth: 1, borderColor: `${colors.brand}55`, backgroundColor: colors.brandTint },
   actionBtnPrimary: { backgroundColor: colors.brand },
-  actionBtnSecondary: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CFE0D6', shadowColor: '#2B4A3C', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  actionBtnWhatsapp: { backgroundColor: '#25D366' },
+  actionBtnSecondary: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  actionBtnWhatsapp: { backgroundColor: WHATSAPP_GREEN },
   actionText: { fontSize: 11.5, fontWeight: '800' },
   // Buyer-lead badge (sell/rent direction inventory cards). Replaces the
   // ScoreRing + View Details button — there is no group room for a raw lead,
   // so a pressable with no destination would have been dead UI.
-  buyerBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: colors.greenBorder },
+  buyerBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.greenBg, borderWidth: 1, borderColor: colors.greenBorder },
   buyerBadgeText: { fontSize: 10, fontWeight: '800', color: colors.greenText },
   // Compact buyer lead card styles (sell/rent direction)
   buyerLeadCard: { paddingVertical: 10, paddingHorizontal: 12 },
   buyerLeadInner: { gap: 2 },
   buyerLeadTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  buyerLeadAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F0FDF4', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  buyerLeadAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.greenBg, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   buyerLeadName: { fontSize: 14, fontWeight: '800', color: colors.ink },
   buyerLeadReq: { fontSize: 11, color: colors.muted2, marginTop: 2, lineHeight: 16 },
   buyerLeadActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  buyerLeadBtn: { flex: 1, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: colors.greenBorder, backgroundColor: '#F0FDF4', alignItems: 'center' },
-  buyerLeadBtnWa: { backgroundColor: '#25D366', borderColor: '#25D366' },
+  buyerLeadBtn: { flex: 1, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: colors.greenBorder, backgroundColor: colors.greenBg, alignItems: 'center' },
+  buyerLeadBtnWa: { backgroundColor: WHATSAPP_GREEN, borderColor: WHATSAPP_GREEN },
   buyerLeadBtnText: { fontSize: 12, fontWeight: '700', color: colors.greenText },
 });
 
@@ -2499,7 +2498,7 @@ const cc = StyleSheet.create({
     backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line,
   },
   btn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line },
-  btnEnd: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+  btnEnd: { backgroundColor: colors.redBg, borderColor: colors.redBorder },
   btnDim: { opacity: 0.4 },
   btnText: { fontSize: 10.5, fontWeight: '700', color: colors.muted2 },
   resumeBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.brand, paddingHorizontal: 20, paddingVertical: 11, borderRadius: 14, marginTop: 18 },

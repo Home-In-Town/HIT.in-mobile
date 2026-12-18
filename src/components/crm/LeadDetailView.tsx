@@ -11,6 +11,7 @@ import {
   ProjectAsset, humanLeadsApi, MatchedProperty, LeadMatchesResponse, LeadStage,
 } from '../../lib/api';
 import { colors } from '../../theme';
+import { WHATSAPP_GREEN } from '../../theme';
 
 /** Compact rupee formatting for property prices. */
 function fmtPrice(v: number): string {
@@ -377,7 +378,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
         <View style={s.clientGlow} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={s.clientAvatar}>
-            <Text style={{ color: '#1F4D3A', fontWeight: '800', fontSize: 15 }}>{lead.name.split(' ').map((n) => n[0]).join('')}</Text>
+            <Text style={{ color: colors.brand, fontWeight: '800', fontSize: 15 }}>{lead.name.split(' ').map((n) => n[0]).join('')}</Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: '800', color: '#fff' }}>{lead.name}</Text>
@@ -421,7 +422,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
       <View>
         <View style={[s.rowBetween, { marginBottom: 8 }]}>
           <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.ink }}>Sales Journey</Text>
-          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1F4D3A' }}>{lead.stage}</Text>
+          <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.brand }}>{lead.stage}</Text>
         </View>
 
         {/* Journey type toggle — same mini-pill look as Call / WhatsApp. Active
@@ -434,7 +435,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                 key={t}
                 onPress={() => { setJourneyType(t); setExpanded(null); }}
                 hitSlop={6}
-                style={[s.ctaMini, active && { backgroundColor: '#1F4D3A', borderColor: '#1F4D3A' }]}
+                style={[s.ctaMini, active && { backgroundColor: colors.brand, borderColor: colors.brand }]}
               >
                 <Text style={[s.ctaMiniText, active && { color: '#fff' }]}>{t === 'inbound' ? 'Inbound' : t === 'outbound' ? 'Outbound' : 'AI Guide'}</Text>
               </Pressable>
@@ -457,9 +458,9 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
             const lastEdit = stage.editHistory?.length ? stage.editHistory[stage.editHistory.length - 1] : null;
             const editProps = { stageId: stage.id, editingField, setEditingField, enabled: canEditJourney };
             return (
-              <View key={stage.id} style={[s.stageCard, { borderColor: '#1F4D3A' + '4D', backgroundColor: done ? '#fff' : colors.cream }]}>
+              <View key={stage.id} style={[s.stageCard, { borderColor: colors.brand + '4D', backgroundColor: done ? '#fff' : colors.cream }]}>
                 <View style={s.stageHeader}>
-                  <View style={[s.stageNum, { backgroundColor: done ? '#1F4D3A' : colors.line }]}>
+                  <View style={[s.stageNum, { backgroundColor: done ? colors.brand : colors.line }]}>
                     <Text style={{ color: done ? '#fff' : colors.muted, fontWeight: '700', fontSize: 11 }}>{actualIdx + 1}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
@@ -470,7 +471,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                       </Text>
                     )}
                   </View>
-                  <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#1F4D3A' }}>{stage.duration}</Text>
+                  <Text style={{ fontSize: 9, fontWeight: 'bold', color: colors.brand }}>{stage.duration}</Text>
                 </View>
 
                 <View style={s.stageBody}>
@@ -486,10 +487,10 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
 
                   {/* View project assets */}
                   <Pressable onPress={() => setAssetsModalStageId(stage.id)} style={[s.ctaMini, { alignSelf: 'flex-start' }]} hitSlop={6}>
-                    <FolderOpen size={13} color={'#1F4D3A'} />
+                    <FolderOpen size={13} color={colors.brand} />
                     <Text style={s.ctaMiniText}>View Assets</Text>
                     {projectAssets.length > 0 && (
-                      <View style={s.assetCountBadge}><Text style={{ fontSize: 8, fontWeight: 'bold', color: '#1F4D3A' }}>{projectAssets.length}</Text></View>
+                      <View style={s.assetCountBadge}><Text style={{ fontSize: 8, fontWeight: 'bold', color: colors.brand }}>{projectAssets.length}</Text></View>
                     )}
                   </Pressable>
 
@@ -523,12 +524,12 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                                   <Image source={{ uri: asset.url }} style={{ width: 90, height: 70 }} />
                                 ) : (
                                   <View style={{ width: 90, height: 70, backgroundColor: colors.night, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-                                    {asset.type === 'video' ? <VideoIcon size={22} color={'#1F4D3A'} /> : <FileText size={22} color={'#1F4D3A'} />}
+                                    {asset.type === 'video' ? <VideoIcon size={22} color={colors.brand} /> : <FileText size={22} color={colors.brand} />}
                                     <Text style={{ color: '#fff', fontSize: 8, fontWeight: '700', textTransform: 'uppercase' }}>{asset.type}</Text>
                                   </View>
                                 )}
                                 {canEditJourney && typedIndex >= 0 && (
-                                  <Pressable onPress={() => deleteAsset(stage.id, typedIndex)} style={{ position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: 9, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' }}>
+                                  <Pressable onPress={() => deleteAsset(stage.id, typedIndex)} style={{ position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center' }}>
                                     <X size={12} color="#fff" strokeWidth={2.5} />
                                   </Pressable>
                                 )}
@@ -586,7 +587,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                   <View style={s.ctaRow}>
                     <Pressable
                       onPress={() => Linking.openURL(`tel:${lead.phone.replace(/\s/g, '')}`)}
-                      style={[s.ctaBtn, { backgroundColor: '#1F4D3A' }]}
+                      style={[s.ctaBtn, { backgroundColor: colors.brand }]}
                       hitSlop={6}
                       accessibilityRole="button"
                       accessibilityLabel="Call"
@@ -596,7 +597,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                     </Pressable>
                     <Pressable
                       onPress={() => Linking.openURL(waUrl(lead.phone, fill(stage.scriptMessage, lead)))}
-                      style={[s.ctaBtn, { backgroundColor: '#1F4D3A' }]}
+                      style={[s.ctaBtn, { backgroundColor: colors.brand }]}
                       hitSlop={6}
                       accessibilityRole="button"
                       accessibilityLabel="WhatsApp"
@@ -608,11 +609,11 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
 
                   {/* Note / Reminder toggles */}
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Pressable onPress={() => { setShowNote(showNote === stage.id ? null : stage.id); setShowReminder(null); }} style={[s.toggleChip, showNote === stage.id ? { borderColor: '#1F4D3A', backgroundColor: '#E7F0EA' } : { borderColor: colors.line }]}>
-                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: showNote === stage.id ? '#1F4D3A' : colors.muted2 }}>Note</Text>
+                    <Pressable onPress={() => { setShowNote(showNote === stage.id ? null : stage.id); setShowReminder(null); }} style={[s.toggleChip, showNote === stage.id ? { borderColor: colors.brand, backgroundColor: colors.primaryLight } : { borderColor: colors.line }]}>
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: showNote === stage.id ? colors.brand : colors.muted2 }}>Note</Text>
                     </Pressable>
-                    <Pressable onPress={() => { setShowReminder(showReminder === stage.id ? null : stage.id); setShowNote(null); }} style={[s.toggleChip, showReminder === stage.id ? { borderColor: '#1F4D3A', backgroundColor: '#E7F0EA' } : { borderColor: colors.line }]}>
-                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: showReminder === stage.id ? '#1F4D3A' : colors.muted2 }}>Reminder</Text>
+                    <Pressable onPress={() => { setShowReminder(showReminder === stage.id ? null : stage.id); setShowNote(null); }} style={[s.toggleChip, showReminder === stage.id ? { borderColor: colors.brand, backgroundColor: colors.primaryLight } : { borderColor: colors.line }]}>
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: showReminder === stage.id ? colors.brand : colors.muted2 }}>Reminder</Text>
                     </Pressable>
                   </View>
 
@@ -650,7 +651,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                   ))}
                   {/* Saved reminders */}
                   {reminders[stage.id]?.map((r, i) => (
-                    <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 8, borderRadius: 8, backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1 }}>
+                    <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 8, borderRadius: 8, backgroundColor: colors.blueBg, borderColor: '#BFDBFE', borderWidth: 1 }}>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: 9, color: colors.ink }}>{r.text}</Text>
                         <Text style={{ fontSize: 8, marginTop: 2, color: '#2563EB' }}>{r.date}</Text>
@@ -668,7 +669,7 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
       <View>
         <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.ink, marginBottom: 8 }}>Full Activity</Text>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-          <View style={{ borderRadius: 999, backgroundColor: '#1F4D3A', marginTop: 6, width: 8, height: 8 }} />
+          <View style={{ borderRadius: 999, backgroundColor: colors.brand, marginTop: 6, width: 8, height: 8 }} />
           <View>
             <Text style={{ fontSize: 9, color: colors.muted }}>{lead.date}</Text>
             <Text style={{ fontSize: 11, fontWeight: '500', color: colors.ink }}>Lead Added - {lead.source}</Text>
@@ -699,9 +700,9 @@ export default function LeadDetailView({ lead, onBack, stages, onStageChange, pr
                       {asset.type === 'image' ? (
                         <Image source={{ uri: asset.url }} style={{ width: '100%', height: 150 }} resizeMode="cover" />
                       ) : asset.type === 'video' ? (
-                        <View style={{ alignItems: 'center', gap: 8 }}><VideoIcon size={34} color={'#1F4D3A'} /><Text style={{ color: '#fff', fontSize: 9, fontWeight: 'bold' }}>Video</Text></View>
+                        <View style={{ alignItems: 'center', gap: 8 }}><VideoIcon size={34} color={colors.brand} /><Text style={{ color: '#fff', fontSize: 9, fontWeight: 'bold' }}>Video</Text></View>
                       ) : (
-                        <View style={{ alignItems: 'center', gap: 8 }}><FileText size={34} color={'#1F4D3A'} /><Text style={{ color: '#fff', fontSize: 9, fontWeight: 'bold' }}>Brochure PDF</Text></View>
+                        <View style={{ alignItems: 'center', gap: 8 }}><FileText size={34} color={colors.brand} /><Text style={{ color: '#fff', fontSize: 9, fontWeight: 'bold' }}>Brochure PDF</Text></View>
                       )}
                     </View>
                     <View style={{ padding: 10 }}>
@@ -734,8 +735,8 @@ function Tag({ text, dark }: { text: string; dark?: boolean }) {
   // pill with brand-orange text (the app theme), matching the coloured
   // INBOUND / Negotiation chips beside them instead of a plain navy block.
   return (
-    <View style={{ backgroundColor: dark ? '#E7F0EA' : '#F5F5F4', borderColor: dark ? '#C9DCCF' : colors.line, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-      <Text style={{ color: dark ? '#173D2E' : colors.muted2, fontSize: 9, fontWeight: '700' }}>{text}</Text>
+    <View style={{ backgroundColor: dark ? colors.primaryLight : '#F5F5F4', borderColor: dark ? colors.line : colors.line, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+      <Text style={{ color: dark ? colors.brandDark : colors.muted2, fontSize: 9, fontWeight: '700' }}>{text}</Text>
     </View>
   );
 }
@@ -805,12 +806,12 @@ const s = StyleSheet.create({
   infoText: { fontSize: 11, color: colors.ink, fontWeight: '500' },
   // Warm brand-dark surface to match the app theme (was the flat near-black
   // colors.night). overflow:hidden clips the decorative glow.
-  clientCard: { borderRadius: 16, backgroundColor: '#173D2E', padding: 14, overflow: 'hidden', position: 'relative' },
+  clientCard: { borderRadius: 16, backgroundColor: colors.brandDark, padding: 14, overflow: 'hidden', position: 'relative' },
   clientGlow: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.07)', top: -45, right: -25 },
   clientAvatar: { width: 42, height: 42, borderRadius: 999, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   sectionLabel: { fontSize: 9, fontWeight: 'bold', color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 },
   pill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  pillActive: { backgroundColor: '#1F4D3A' },
+  pillActive: { backgroundColor: colors.brand },
   pillInactive: { backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line },
   pillText: { fontSize: 10, fontWeight: 'bold' },
   // "Step N" stage chips — just the step number now.
@@ -825,9 +826,9 @@ const s = StyleSheet.create({
   rematchBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 10, paddingVertical: 5,
-    borderRadius: 8, borderWidth: 1, borderColor: '#1F4D3A' + '55',
+    borderRadius: 8, borderWidth: 1, borderColor: colors.brand + '55',
   },
-  rematchText: { fontSize: 10, fontWeight: 'bold', color: '#1F4D3A' },
+  rematchText: { fontSize: 10, fontWeight: 'bold', color: colors.brand },
 
   matchCard: {
     backgroundColor: '#fff',
@@ -839,18 +840,18 @@ const s = StyleSheet.create({
 
   scoreBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   scoreBadgeExact: { backgroundColor: '#DCFCE7' },
-  scoreBadgeClose: { backgroundColor: '#FEF3C7' },
+  scoreBadgeClose: { backgroundColor: colors.amberBg },
   scoreBadgeText: { fontSize: 10, fontWeight: 'bold', color: colors.ink },
 
   matchFactsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  matchPrice: { fontSize: 12.5, fontWeight: 'bold', color: '#1F4D3A' },
+  matchPrice: { fontSize: 12.5, fontWeight: 'bold', color: colors.brand },
   matchFact: { fontSize: 10.5, color: colors.muted2, fontWeight: '600' },
 
   matchBuilderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   matchBuilder: { fontSize: 10.5, color: colors.muted2, flexShrink: 1 },
   verifiedChip: {
     flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE',
+    backgroundColor: colors.blueBg, borderWidth: 1, borderColor: '#BFDBFE',
     paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6,
   },
   verifiedChipText: { fontSize: 8.5, fontWeight: 'bold', color: colors.verifiedBlue },
@@ -861,8 +862,8 @@ const s = StyleSheet.create({
   reraChipText: { fontSize: 8.5, fontWeight: 'bold', color: colors.muted2 },
 
   reasonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  reasonChip: { backgroundColor: '#E7F0EA', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
-  reasonChipText: { fontSize: 8.5, fontWeight: 'bold', color: '#1F4D3A' },
+  reasonChip: { backgroundColor: colors.primaryLight, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  reasonChipText: { fontSize: 8.5, fontWeight: 'bold', color: colors.brand },
 
   matchActions: { flexDirection: 'row', gap: 8, marginTop: 2 },
   matchSendBtn: {
@@ -890,23 +891,23 @@ const s = StyleSheet.create({
   editArea: { fontSize: 13, color: colors.muted2, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 10 },
   editAreaSm: { fontSize: 11, color: colors.ink, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 8 },
   viewAssetsBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.night, alignSelf: 'flex-start' },
-  assetCountBadge: { marginLeft: 2, paddingHorizontal: 6, borderRadius: 999, backgroundColor: '#E7F0EA' },
+  assetCountBadge: { marginLeft: 2, paddingHorizontal: 6, borderRadius: 999, backgroundColor: colors.primaryLight },
   attachBox: { borderRadius: 8, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, padding: 12 },
   attachChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line },
   attachChipText: { fontSize: 9, fontWeight: 'bold', color: colors.muted2 },
   scriptBox: { borderRadius: 8, borderWidth: 1, borderColor: colors.line, backgroundColor: '#fff', padding: 12 },
   callBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.night, alignItems: 'center' },
-  waBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: '#25D366' },
+  waBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: WHATSAPP_GREEN },
   toggleChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
-  inputCard: { borderRadius: 8, borderWidth: 1, borderColor: '#1F4D3A33', backgroundColor: '#E7F0EA', padding: 12, gap: 8 },
-  saveChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#1F4D3A' },
+  inputCard: { borderRadius: 8, borderWidth: 1, borderColor: colors.brandTint, backgroundColor: colors.primaryLight, padding: 12, gap: 8 },
+  saveChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.brand },
   cancelChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.line },
-  addStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: '#1F4D3A' + '4D' },
+  addStageBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.brand + '4D' },
   modalOverlayBottom: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20, borderBottomWidth: 1, borderBottomColor: colors.line },
   assetOpenBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.night },
-  assetWaBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, borderRadius: 8, backgroundColor: '#25D366' },
-  ctaMini: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 30, borderRadius: 11, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EFE3D1' },
-  ctaMiniText: { fontSize: 11, fontWeight: '800', color: '#17233A' },
+  assetWaBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, borderRadius: 8, backgroundColor: WHATSAPP_GREEN },
+  ctaMini: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 30, borderRadius: 11, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line },
+  ctaMiniText: { fontSize: 11, fontWeight: '800', color: colors.ink },
 });

@@ -7,6 +7,13 @@ import { View, Text, ScrollView } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '../src/lib/authContext';
 import { ToastProvider } from '../src/components/Toast';
+import {
+  useFonts,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+} from '@expo-google-fonts/inter';
 import { colors } from '../src/theme';
 import { applyFontScaling } from '../src/lib/fontScale';
 
@@ -77,10 +84,20 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
+  const fontsReady = fontsLoaded || !!fontError;
   useEffect(() => {
-    // Hide the splash once the root layout has mounted.
-    SplashScreen.hideAsync().catch(() => {});
-  }, []);
+    // Hide the splash only once Inter is loaded (previously on mount), so no
+    // text flashes in the system font first. A font load error still hides it
+    // so the app is never stuck on the splash; text then falls back to System.
+    if (fontsReady) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsReady]);
+  if (!fontsReady) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.cream }}>

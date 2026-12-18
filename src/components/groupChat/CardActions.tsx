@@ -26,7 +26,7 @@ const CardActions = React.memo(function CardActions({ actions, tone }: {
   //   • solid action  → orange (brand) fill, white label
   //   • ghost action  → cream pill with a soft border + light shadow, navy label
   const solidBg = tone === 'green' ? colors.greenText : colors.brand;
-  const divider = tone === 'green' ? '#DCFCE7' : `${colors.brand}22`;
+  const divider = tone === 'green' ? colors.greenBorder : `${colors.brand}22`;
 
   return (
     <View style={[mbs.cardActions, { borderTopColor: divider }]}>
@@ -46,7 +46,7 @@ const CardActions = React.memo(function CardActions({ actions, tone }: {
           >
             <Icon size={13} color={color} />
             <Text
-              style={[mbs.cardActionText, { color: action.ghost ? '#17233A' : '#fff' }]}
+              style={[mbs.cardActionText, { color: action.ghost ? colors.ink : '#fff' }]}
               numberOfLines={1}
               adjustsFontSizeToFit
             >
@@ -90,11 +90,11 @@ const mbs = StyleSheet.create({
   },
   // Cream pill with a soft warm border + light shadow — the Lead Match card look.
   ghostPill: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#EFE3D1',
-    shadowColor: '#2B4A3C',
-    shadowOpacity: 0.1,
+    borderColor: colors.line,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,

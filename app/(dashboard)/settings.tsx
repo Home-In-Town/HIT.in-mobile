@@ -14,8 +14,7 @@ import { PageBackdrop, PhotoHeader, GradientCircle } from '../../src/components/
 // Warm card tokens (hardcoded to match the reference; near-white warm surfaces
 // that intentionally sit a shade off the cream page background).
 const CARD_BG = '#FFFFFF';
-const CARD_LINE = '#F3E8D8';
-const TILE_BG = '#E7F0EA';
+const CARD_LINE = colors.line;
 const SUB = '#64718C';
 
 function Row({ icon, label, sub, onPress, danger }: {
@@ -108,12 +107,12 @@ export default function SettingsScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EAF8EE' },
+  root: { flex: 1, backgroundColor: colors.cream },
   backBtn: { width: 34, padding: 2 },
   title: { flex: 1, textAlign: 'center', fontSize: 24, fontWeight: '800', color: colors.ink },
   card: {
     backgroundColor: CARD_BG, borderRadius: 20, borderWidth: 1, borderColor: CARD_LINE, overflow: 'hidden',
-    shadowColor: '#2B4A3C', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   profileCard: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 16, paddingVertical: 16 },
   profileName: { fontSize: 20, fontWeight: '800', color: colors.ink },
@@ -123,7 +122,7 @@ const s = StyleSheet.create({
   sectionBar: { width: 4, height: 16, borderRadius: 2, backgroundColor: colors.brand },
   sectionLabel: { fontSize: 14, fontWeight: '800', color: colors.ink, letterSpacing: 0.4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingVertical: 14 },
-  rowIcon: { width: 60, height: 52, borderRadius: 16, backgroundColor: TILE_BG, alignItems: 'center', justifyContent: 'center' },
+  rowIcon: { width: 60, height: 52, borderRadius: 16, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { fontSize: 16.5, fontWeight: '800', color: colors.ink },
   rowSub: { fontSize: 13.5, color: SUB, marginTop: 3 },
   divider: { height: 1, backgroundColor: '#F4EADB', marginLeft: 92, marginRight: 16 },

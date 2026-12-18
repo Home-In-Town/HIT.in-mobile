@@ -55,9 +55,9 @@ const s = StyleSheet.create({
   // Hardcoded hexes (not theme tokens) because they are the exact placeholder
   // shades from the reference, slightly lighter than night2/line.
   tile: {
-    backgroundColor: '#E7F0EA',
+    backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C9DCCF',
+    borderColor: colors.line,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

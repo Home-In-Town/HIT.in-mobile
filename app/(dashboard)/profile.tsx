@@ -27,9 +27,9 @@ function HeroBackdrop() {
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="heroGrad" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#1F4D3A" />
-            <Stop offset="0.55" stopColor="#1F4D3A" />
-            <Stop offset="1" stopColor="#2F6B52" />
+            <Stop offset="0" stopColor={colors.brand} />
+            <Stop offset="0.55" stopColor={colors.brand} />
+            <Stop offset="1" stopColor={colors.brandDark} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill="url(#heroGrad)" />
@@ -42,8 +42,8 @@ function HeroBackdrop() {
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="heroFade" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0.3" stopColor="#1F4D3A" stopOpacity="0.95" />
-            <Stop offset="1" stopColor="#1F4D3A" stopOpacity="0" />
+            <Stop offset="0.3" stopColor={colors.brand} stopOpacity="0.95" />
+            <Stop offset="1" stopColor={colors.brand} stopOpacity="0" />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill="url(#heroFade)" />
@@ -282,15 +282,15 @@ export default function ProfileScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EAF8EE' },
+  root: { flex: 1, backgroundColor: colors.cream },
 
   // Hero
-  hero: { backgroundColor: '#1F4D3A', paddingHorizontal: 18, paddingBottom: 18, overflow: 'hidden', position: 'relative' },
+  hero: { backgroundColor: colors.brand, paddingHorizontal: 18, paddingBottom: 18, overflow: 'hidden', position: 'relative' },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, marginBottom: 16 },
   heroTopLabel: { fontSize: 13, fontWeight: '700', color: '#fff', letterSpacing: 1.2, textTransform: 'uppercase' },
-  heroTopUnderline: { width: 30, height: 3, borderRadius: 2, backgroundColor: '#C9DCCF', marginTop: 5 },
+  heroTopUnderline: { width: 30, height: 3, borderRadius: 2, backgroundColor: colors.line, marginTop: 5 },
   // Reference Sign Out: cream pill, orange icon and label.
-  signOutBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, backgroundColor: '#EEF3EE', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
+  signOutBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, backgroundColor: colors.slateBg, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
   signOutText: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 },
   avatarWrap: { position: 'relative' },
@@ -298,9 +298,9 @@ const s = StyleSheet.create({
   avatarFallback: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: 'rgba(255,243,228,0.9)', shadowColor: colors.brandDark, shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   avatarImg: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: 'rgba(255,243,228,0.9)' },
   avatarLetter: { color: '#fff', fontSize: 30, fontWeight: '700' },
-  onlineDot: { position: 'absolute', width: 18, height: 18, borderRadius: 9, bottom: 2, right: 2, backgroundColor: '#22C55E', borderWidth: 3, borderColor: '#EEF3EE' },
+  onlineDot: { position: 'absolute', width: 18, height: 18, borderRadius: 9, bottom: 2, right: 2, backgroundColor: '#22C55E', borderWidth: 3, borderColor: colors.slateBg },
   heroName: { fontSize: 22, fontWeight: '700', color: '#fff', marginBottom: 6 },
-  roleBadge: { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20, backgroundColor: '#EEF3EE' },
+  roleBadge: { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 20, backgroundColor: colors.slateBg },
   roleBadgeText: { fontSize: 13, fontWeight: '600', color: colors.brandDark },
   heroPhone: { fontSize: 14, fontWeight: '500', color: 'rgba(255,255,255,0.95)', marginTop: 6 },
   editBtn: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: 'rgba(255,243,228,0.45)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
@@ -313,7 +313,7 @@ const s = StyleSheet.create({
   heroStatDivider: { width: 1, marginVertical: 4, backgroundColor: 'rgba(23,35,58,0.14)' },
 
   // Form
-  formCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#ECE5D8', padding: 18, gap: 12, shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  formCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 18, gap: 12, shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
   sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.ink, textTransform: 'uppercase', letterSpacing: 1.2 },
   // Short orange underline under a section title (reference).
   sectionUnderline: { width: 32, height: 3, borderRadius: 2, backgroundColor: colors.brand, marginTop: 5, marginBottom: 6 },
@@ -325,14 +325,14 @@ const s = StyleSheet.create({
   saveBtnText: { color: '#fff', fontSize: 13, fontWeight: '800' },
 
   // Details
-  detailsCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#ECE5D8', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 6, gap: 0, shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
-  detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#ECE5D8' },
+  detailsCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 6, gap: 0, shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
   detailLabel: { fontSize: 14, color: colors.ink, fontWeight: '400' },
   detailValue: { fontSize: 14, fontWeight: '700', color: colors.ink, maxWidth: '60%' },
 
   // My Card row — warm card tokens (restyled from the white/line version for
   // consistency with the orange hero/cards above).
-  linkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#ECE5D8', padding: 16, shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  linkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 16, shadowColor: colors.brandDark, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
   linkIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.brandTint, alignItems: 'center', justifyContent: 'center' },
   linkTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
   linkSub: { fontSize: 12, color: colors.muted, marginTop: 1 },

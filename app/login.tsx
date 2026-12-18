@@ -9,15 +9,18 @@ import {
   Platform,
   ActivityIndicator,
   StyleSheet,
+  Image,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck, Home, Check, Eye, EyeOff, HardHat, Building2 } from '../src/icons';
+import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck, Check, Eye, EyeOff, HardHat, Building2 } from '../src/icons';
 import { authApi } from '../src/lib/api';
 import { useAuth } from '../src/lib/authContext';
 import { useToast } from '../src/components/Toast';
-import { colors } from '../src/theme';
+import { colors, fonts } from '../src/theme';
+
+const LOGO = require('../assets/logo.png');
 import { PropertyPhotoCorner, BottomWave, PageBackdrop } from '../src/components/AuthDecor';
 
 type Screen = 'login' | 'register' | 'forgot-phone' | 'otp' | 'reset-mpin';
@@ -25,26 +28,16 @@ type Screen = 'login' | 'register' | 'forgot-phone' | 'otp' | 'reset-mpin';
 const MUTED = colors.muted;
 
 // Platform serif family for headings (built-in fonts — no asset bundling needed).
-const SERIF = Platform.select({
-  android: 'serif',
-  ios: 'Georgia',
-  default: 'Georgia, "Times New Roman", serif',
-});
+// Colours come from the shared theme tokens (blue brand on white); the login
+// screens previously carried a local warm palette that duplicated them.
+// Headings now use Inter semibold (fonts.semiBold). They were a platform serif
+// (Georgia / Android 'serif'), which clashed with the one-family Inter type
+// system. Phone inputs below deliberately keep 'monospace'.
+const HEADING_FONT = fonts.semiBold;
 
 // ── Warm orange / cream palette (matches reference screenshots) ──
 // Intentional LOCAL palette for the login/register re-skin; not theme tokens
 // (the friend reference hardcoded these warm hexes and we match that look here).
-const O = {
-  primary: '#1F4D3A',     // primary dark green (button / logo / icons)
-  deep: '#173D2E',        // deep green (pressed / accents)
-  cream: '#EAF8EE',       // page background: mint (same as the app background)
-  cardCream: '#F6FAF7',   // card / input fill: green-tinted white
-  beige: '#C8DDD2',       // card border: soft green
-  white: '#FFFFFF',
-  navy: '#17233A',        // dark navy headings
-  sub: '#5F6F66',         // secondary text (green-grey)
-  border: '#BCD5C7',      // input border: green
-};
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -206,7 +199,7 @@ export default function LoginScreen() {
   };
 
   const isOrangeScreen = screen === 'login' || screen === 'register';
-  const pageBg = O.cream;
+  const pageBg = colors.cream;
 
   // decorative art sizing (top-right corner)
   const artW = Math.min(width * 0.62, 270);
@@ -222,7 +215,7 @@ export default function LoginScreen() {
       <PageBackdrop />
       {false && isOrangeScreen && (
         <View pointerEvents="none" style={[st.cornerArt, { width: artW, height: artH, top: 0, right: 0 }]}>
-          <PropertyPhotoCorner width={artW} height={artH} fade={O.cream} />
+          <PropertyPhotoCorner width={artW} height={artH} fade={colors.cream} />
         </View>
       )}
       {false && isOrangeScreen && (
@@ -241,9 +234,7 @@ export default function LoginScreen() {
           <View style={o.wrap}>
             {/* Brand (centered row: logo + wordmark) */}
             <View style={o.brandCenter}>
-              <View style={o.logoSquare}>
-                <Home size={30} color={O.white} strokeWidth={2.4} />
-              </View>
+              <Image source={LOGO} style={o.logoImg} resizeMode="contain" />
               <View style={{ marginLeft: 12 }}>
                 <Text style={o.brandName}>HomeInTown</Text>
                 <Text style={o.brandTag}>SALES INTELLIGENCE</Text>
@@ -253,27 +244,27 @@ export default function LoginScreen() {
             <View style={o.card}>
               <View style={o.accentBar} />
               <Text style={o.h1}>Welcome</Text>
-              <Text style={o.sub}>Enter your credentials to continue</Text>
+              <Text style={{ color: colors.muted2 }}>Enter your credentials to continue</Text>
 
               <View style={{ height: 22 }} />
 
-              <OField icon={<Phone size={20} color={O.primary} />}>
-                <TextInput placeholder="Mobile Number" placeholderTextColor={O.sub} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(sanitizePhone(t))} style={[o.input, { fontSize: 16 }]} />
+              <OField icon={<Phone size={20} color={colors.brand} />}>
+                <TextInput placeholder="Mobile Number" placeholderTextColor={colors.muted2} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(sanitizePhone(t))} style={[o.input, { fontSize: 16 }]} />
               </OField>
 
               <View style={{ height: 14 }} />
 
-              <OField icon={<Lock size={20} color={O.primary} />} right={
+              <OField icon={<Lock size={20} color={colors.brand} />} right={
                 <Pressable onPress={() => setShowMpin((v) => !v)} hitSlop={10}>
-                  {showMpin ? <Eye size={20} color={O.sub} /> : <EyeOff size={20} color={O.sub} />}
+                  {showMpin ? <Eye size={20} color={colors.muted2} /> : <EyeOff size={20} color={colors.muted2} />}
                 </Pressable>
               }>
-                <TextInput placeholder="Enter MPIN" placeholderTextColor={O.sub} secureTextEntry={!showMpin} maxLength={6} keyboardType="number-pad" value={mpin} onChangeText={setMpin} style={[o.input, { fontSize: 17 }]} />
+                <TextInput placeholder="Enter MPIN" placeholderTextColor={colors.muted2} secureTextEntry={!showMpin} maxLength={6} keyboardType="number-pad" value={mpin} onChangeText={setMpin} style={[o.input, { fontSize: 17 }]} />
               </OField>
 
               <View style={{ height: 22 }} />
 
-              <OButton loading={loading} onPress={onLogin} label="Login" icon={<ArrowRight size={20} color={O.white} />} />
+              <OButton loading={loading} onPress={onLogin} label="Login" icon={<ArrowRight size={20} color={colors.white} />} />
 
               <View style={o.rowBetween}>
                 <Pressable onPress={() => { resetFields(); setForgotPhone(''); setScreen('forgot-phone'); }}>
@@ -292,9 +283,7 @@ export default function LoginScreen() {
           <View style={o.wrap}>
             {/* Brand (top-left row) */}
             <View style={o.brandLeft}>
-              <View style={o.logoSquare}>
-                <Home size={28} color={O.white} strokeWidth={2.4} />
-              </View>
+              <Image source={LOGO} style={o.logoImg} resizeMode="contain" />
               <View style={{ marginLeft: 12 }}>
                 <Text style={o.brandName}>HomeInTown</Text>
                 <Text style={o.brandTag}>SALES INTELLIGENCE</Text>
@@ -304,21 +293,21 @@ export default function LoginScreen() {
             <View style={o.accentBarLeft} />
             <Text style={o.h2}>Create Account</Text>
             <Text style={o.joinSerif}>Join HomeInTown</Text>
-            <Text style={[o.sub, { marginTop: 8, maxWidth: 360 }]}>Sign up to access your projects, marketplace inventory and lead pipeline.</Text>
+            <Text style={[{ color: colors.muted2 }, { marginTop: 8, maxWidth: 360 }]}>Sign up to access your projects, marketplace inventory and lead pipeline.</Text>
 
             <View style={{ height: 18 }} />
 
             <View style={o.card}>
-              <OField icon={<User size={20} color={O.primary} />}>
-                <TextInput placeholder="Full Name" placeholderTextColor={O.sub} value={name} onChangeText={setName} style={o.input} />
+              <OField icon={<User size={20} color={colors.brand} />}>
+                <TextInput placeholder="Full Name" placeholderTextColor={colors.muted2} value={name} onChangeText={setName} style={o.input} />
               </OField>
               <View style={{ height: 12 }} />
-              <OField icon={<Phone size={20} color={O.primary} />}>
-                <TextInput placeholder="Mobile Number" placeholderTextColor={O.sub} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(sanitizePhone(t))} style={o.input} />
+              <OField icon={<Phone size={20} color={colors.brand} />}>
+                <TextInput placeholder="Mobile Number" placeholderTextColor={colors.muted2} keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(sanitizePhone(t))} style={o.input} />
               </OField>
               <View style={{ height: 12 }} />
-              <OField icon={<Mail size={20} color={O.primary} />}>
-                <TextInput placeholder="Email (Optional)" placeholderTextColor={O.sub} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} style={o.input} />
+              <OField icon={<Mail size={20} color={colors.brand} />}>
+                <TextInput placeholder="Email (Optional)" placeholderTextColor={colors.muted2} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} style={o.input} />
               </OField>
 
               <View style={{ height: 14 }} />
@@ -333,11 +322,11 @@ export default function LoginScreen() {
                   const active = role === r;
                   return (
                     <Pressable key={r} onPress={() => setRole(r)} style={[o.roleCard, active ? o.roleCardActive : o.roleCardIdle]}>
-                      {React.cloneElement(icon as React.ReactElement, { color: active ? O.white : O.primary })}
-                      <Text style={[o.roleCardText, { color: active ? O.white : O.navy }]} numberOfLines={1}>{label}</Text>
+                      {React.cloneElement(icon as React.ReactElement, { color: active ? colors.white : colors.brand })}
+                      <Text style={[o.roleCardText, { color: active ? colors.white : colors.ink }]} numberOfLines={1}>{label}</Text>
                       {active && (
                         <View style={o.roleCheck}>
-                          <Check size={11} color={O.primary} strokeWidth={3.5} />
+                          <Check size={11} color={colors.brand} strokeWidth={3.5} />
                         </View>
                       )}
                     </Pressable>
@@ -348,8 +337,8 @@ export default function LoginScreen() {
               {role === 'builder' && (
                 <>
                   <View style={{ height: 12 }} />
-                  <OField icon={<User size={20} color={O.primary} />}>
-                    <TextInput placeholder="Company Name *" placeholderTextColor={O.sub} value={companyName} onChangeText={setCompanyName} style={o.input} />
+                  <OField icon={<User size={20} color={colors.brand} />}>
+                    <TextInput placeholder="Company Name *" placeholderTextColor={colors.muted2} value={companyName} onChangeText={setCompanyName} style={o.input} />
                   </OField>
                 </>
               )}
@@ -358,28 +347,28 @@ export default function LoginScreen() {
 
               <View style={o.mpinRow}>
                 <View style={{ flex: 1 }}>
-                  <OField icon={<Lock size={18} color={O.primary} />} right={
+                  <OField icon={<Lock size={18} color={colors.brand} />} right={
                     <Pressable onPress={() => setShowMpin((v) => !v)} hitSlop={8}>
-                      {showMpin ? <Eye size={18} color={O.sub} /> : <EyeOff size={18} color={O.sub} />}
+                      {showMpin ? <Eye size={18} color={colors.muted2} /> : <EyeOff size={18} color={colors.muted2} />}
                     </Pressable>
                   }>
-                    <TextInput placeholder="Set MPIN" placeholderTextColor={O.sub} secureTextEntry={!showMpin} maxLength={6} keyboardType="number-pad" value={mpin} onChangeText={setMpin} style={[o.input, { fontSize: 14 }]} />
+                    <TextInput placeholder="Set MPIN" placeholderTextColor={colors.muted2} secureTextEntry={!showMpin} maxLength={6} keyboardType="number-pad" value={mpin} onChangeText={setMpin} style={[o.input, { fontSize: 14 }]} />
                   </OField>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <OField icon={<Lock size={18} color={O.primary} />} right={
+                  <OField icon={<Lock size={18} color={colors.brand} />} right={
                     <Pressable onPress={() => setShowConfirm((v) => !v)} hitSlop={8}>
-                      {showConfirm ? <Eye size={18} color={O.sub} /> : <EyeOff size={18} color={O.sub} />}
+                      {showConfirm ? <Eye size={18} color={colors.muted2} /> : <EyeOff size={18} color={colors.muted2} />}
                     </Pressable>
                   }>
-                    <TextInput placeholder="Confirm" placeholderTextColor={O.sub} secureTextEntry={!showConfirm} maxLength={6} keyboardType="number-pad" value={confirmMpin} onChangeText={setConfirmMpin} style={[o.input, { fontSize: 14 }]} />
+                    <TextInput placeholder="Confirm" placeholderTextColor={colors.muted2} secureTextEntry={!showConfirm} maxLength={6} keyboardType="number-pad" value={confirmMpin} onChangeText={setConfirmMpin} style={[o.input, { fontSize: 14 }]} />
                   </OField>
                 </View>
               </View>
 
               <View style={{ height: 18 }} />
 
-              <OButton loading={loading} onPress={onRegister} label="Register" icon={<ArrowRight size={20} color={O.white} />} />
+              <OButton loading={loading} onPress={onRegister} label="Register" icon={<ArrowRight size={20} color={colors.white} />} />
 
               <Pressable onPress={() => { resetFields(); setScreen('login'); }} style={{ alignItems: 'center', marginTop: 14 }}>
                 <Text style={o.subSm}>Already have an account? <Text style={o.linkOrange}>Login</Text></Text>
@@ -393,9 +382,7 @@ export default function LoginScreen() {
           <>
             <View style={s.logoHeader}>
               <View style={s.logoRow}>
-                <View style={s.logoBox}>
-                  <Text style={s.logoLetter}>H</Text>
-                </View>
+                <Image source={LOGO} style={s.logoImg} resizeMode="contain" />
                 <View>
                   <Text style={s.logoTitle}>HomeInTown</Text>
                   <Text style={s.logoSub}>SALES INTELLIGENCE</Text>
@@ -407,7 +394,7 @@ export default function LoginScreen() {
               {screen === 'forgot-phone' && (
                 <View style={{ gap: 24 }}>
                   <View style={s.centerGap}>
-                    <View style={s.iconCircle}><Lock size={40} color={'#1F4D3A'} /></View>
+                    <View style={s.iconCircle}><Lock size={40} color={colors.brand} /></View>
                     <Text style={s.h2}>Forgot MPIN</Text>
                     <Text style={s.subtext}>Enter your registered phone number</Text>
                   </View>
@@ -424,7 +411,7 @@ export default function LoginScreen() {
               {screen === 'otp' && (
                 <View style={{ gap: 32 }}>
                   <View style={s.centerGap}>
-                    <View style={s.iconCircle}>{isResetFlow ? <Lock size={40} color={'#1F4D3A'} /> : <ShieldCheck size={40} color={'#1F4D3A'} />}</View>
+                    <View style={s.iconCircle}>{isResetFlow ? <Lock size={40} color={colors.brand} /> : <ShieldCheck size={40} color={colors.brand} />}</View>
                     <Text style={s.h1}>{isResetFlow ? 'Reset MPIN' : 'Verify Phone'}</Text>
                     <Text style={s.subtext}>{isResetFlow ? 'Enter OTP sent to' : 'Sent to'} <Text style={s.boldMono}>{isResetFlow ? forgotPhone : phone}</Text></Text>
                   </View>
@@ -455,7 +442,7 @@ export default function LoginScreen() {
               {screen === 'reset-mpin' && (
                 <View style={{ gap: 32 }}>
                   <View style={s.centerGap}>
-                    <View style={s.iconCircle}><Lock size={40} color={'#1F4D3A'} /></View>
+                    <View style={s.iconCircle}><Lock size={40} color={colors.brand} /></View>
                     <Text style={s.h1}>New MPIN</Text>
                     <Text style={[s.subtext, { textAlign: 'center' }]}>Create a new MPIN for <Text style={s.boldMono}>{forgotPhone}</Text></Text>
                   </View>
@@ -495,9 +482,9 @@ function OField({ icon, children, right }: { icon: React.ReactNode; children: Re
 // ── Orange primary button ──
 function OButton({ loading, onPress, label, icon }: { loading?: boolean; onPress: () => void; label: string; icon?: React.ReactNode }) {
   return (
-    <Pressable onPress={onPress} disabled={loading} style={({ pressed }) => [o.btn, { backgroundColor: pressed ? O.deep : O.primary, opacity: loading ? 0.7 : 1 }]}>
+    <Pressable onPress={onPress} disabled={loading} style={({ pressed }) => [o.btn, { backgroundColor: pressed ? colors.brandDark : colors.brand, opacity: loading ? 0.7 : 1 }]}>
       {loading ? (
-        <ActivityIndicator color={O.white} />
+        <ActivityIndicator color={colors.white} />
       ) : (
         <>
           <Text style={o.btnText}>{label}</Text>
@@ -543,84 +530,81 @@ const o = StyleSheet.create({
   wrap: { width: '100%', maxWidth: 460, alignSelf: 'center' },
   brandCenter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
   brandLeft: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
-  logoSquare: {
-    width: 56, height: 56, borderRadius: 16, backgroundColor: O.primary,
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: O.deep, shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 5,
-  },
-  brandName: { fontSize: 21, fontWeight: '800', color: O.navy, letterSpacing: 0.2 },
-  brandTag: { fontSize: 10, fontWeight: '700', color: O.primary, letterSpacing: 3, marginTop: 1 },
-  accentBar: { width: 48, height: 5, borderRadius: 3, backgroundColor: O.primary, marginBottom: 14 },
-  accentBarLeft: { width: 48, height: 5, borderRadius: 3, backgroundColor: O.primary, marginBottom: 12 },
+  // Was a green square with a lucide Home glyph; now the brand logo asset (transparent art, so no fill behind it).
+  logoImg: { width: 44, height: 44 },
+  brandName: { fontSize: 21, fontWeight: '800', color: colors.ink, letterSpacing: 0.2 },
+  brandTag: { fontSize: 10, fontWeight: '700', color: colors.brand, letterSpacing: 3, marginTop: 1 },
+  accentBar: { width: 48, height: 5, borderRadius: 3, backgroundColor: colors.brand, marginBottom: 14 },
+  accentBarLeft: { width: 48, height: 5, borderRadius: 3, backgroundColor: colors.brand, marginBottom: 12 },
   card: {
-    width: '100%', padding: 22, borderRadius: 26, backgroundColor: O.cardCream,
-    borderWidth: 1, borderColor: O.beige,
-    shadowColor: O.deep, shadowOpacity: 0.1, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 5,
+    width: '100%', padding: 22, borderRadius: 26, backgroundColor: colors.white,
+    borderWidth: 1, borderColor: colors.line,
+    shadowColor: colors.brandDark, shadowOpacity: 0.1, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 5,
   },
-  h1: { fontFamily: SERIF, fontSize: 42, fontWeight: '700', color: O.navy, letterSpacing: -0.5 },
-  h2: { fontFamily: SERIF, fontSize: 36, fontWeight: '700', color: O.navy, letterSpacing: -0.5 },
-  joinSerif: { fontFamily: SERIF, fontSize: 27, fontWeight: '700', fontStyle: 'italic', color: O.primary, marginTop: 2 },
-  sub: { color: O.sub, fontSize: 15, marginTop: 4, lineHeight: 21 },
-  subSm: { color: O.sub, fontSize: 13 },
+  h1: { fontFamily: HEADING_FONT, fontSize: 38, color: colors.ink, letterSpacing: -0.5 },
+  h2: { fontFamily: HEADING_FONT, fontSize: 32, color: colors.ink, letterSpacing: -0.5 },
+  joinSerif: { fontFamily: HEADING_FONT, fontSize: 26, color: colors.brand, marginTop: 2 },
+  sub: { color: colors.muted2, fontSize: 15, marginTop: 4, lineHeight: 21 },
+  subSm: { color: colors.muted2, fontSize: 13 },
   field: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: O.cardCream,
-    borderWidth: 1.5, borderColor: O.border, borderRadius: 14, paddingHorizontal: 16, minHeight: 56,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white,
+    borderWidth: 1.5, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 16, minHeight: 56,
   },
-  input: { flex: 1, color: O.navy, paddingVertical: 15, fontSize: 15 },
+  input: { flex: 1, color: colors.ink, paddingVertical: 15, fontSize: 15 },
   roleRow: { flexDirection: 'row', gap: 8 },
   roleCard: {
     flex: 1, flexDirection: 'row', paddingVertical: 14, borderRadius: 14,
     alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5,
   },
-  roleCardActive: { backgroundColor: O.primary, borderColor: O.primary },
-  roleCardIdle: { backgroundColor: O.cardCream, borderColor: O.border },
+  roleCardActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  roleCardIdle: { backgroundColor: colors.white, borderColor: colors.line },
   roleCardText: { fontWeight: '700', fontSize: 12.5 },
-  roleCheck: { width: 16, height: 16, borderRadius: 8, backgroundColor: O.white, alignItems: 'center', justifyContent: 'center', marginLeft: 2 },
+  roleCheck: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginLeft: 2 },
   mpinRow: { flexDirection: 'row', gap: 12 },
   btn: {
     width: '100%', borderRadius: 14, paddingVertical: 17,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    shadowColor: O.deep, shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    shadowColor: colors.brandDark, shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   btnText: {
-    color: O.white, fontWeight: '700', fontSize: 16.5,
+    color: colors.white, fontWeight: '700', fontSize: 16.5,
     textShadowColor: 'transparent', textShadowRadius: 0, textShadowOffset: { width: 0, height: 0 },
     includeFontPadding: false,
   },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, paddingHorizontal: 2 },
-  linkNavy: { color: O.navy, fontSize: 13.5, fontWeight: '700' },
-  linkOrange: { color: O.primary, fontWeight: '800' },
+  linkNavy: { color: colors.ink, fontSize: 13.5, fontWeight: '700' },
+  linkOrange: { color: colors.brand, fontWeight: '800' },
 });
 
 const s = StyleSheet.create({
   logoHeader: { alignItems: 'center', marginBottom: 24 },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  logoBox: { width: 44, height: 44, borderRadius: 16, backgroundColor: '#1F4D3A', alignItems: 'center', justifyContent: 'center' },
-  logoLetter: { color: '#fff', fontWeight: 'bold', fontSize: 19 },
+  // Was an "H" letter on a green box; now the brand logo asset.
+  logoImg: { width: 44, height: 44 },
   logoTitle: { fontSize: 19, fontWeight: 'bold', color: colors.ink },
-  logoSub: { fontSize: 9, fontWeight: 'bold', color: '#1F4D3A', letterSpacing: 2 },
+  logoSub: { fontSize: 9, fontWeight: 'bold', color: colors.brand, letterSpacing: 2 },
   card: {
     width: '100%', maxWidth: 448, alignSelf: 'center', padding: 24, borderRadius: 24,
-    backgroundColor: '#F6FAF7', borderWidth: 1, borderColor: '#C8DDD2',
-    shadowColor: '#1F4D3A', shadowOpacity: 0.05, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 3,
+    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
+    shadowColor: colors.brand, shadowOpacity: 0.05, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 3,
   },
   centerGap: { alignItems: 'center', gap: 8 },
   h1: { fontSize: 33, fontWeight: 'bold', color: colors.ink },
   h2: { fontSize: 27, fontWeight: 'bold', color: colors.ink },
   subtext: { color: colors.muted2 },
-  field: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F6FAF7', borderWidth: 1, borderColor: '#BCD5C7', borderRadius: 16, paddingHorizontal: 16 },
+  field: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, paddingHorizontal: 16 },
   input: { flex: 1, color: colors.ink, paddingVertical: 14 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-  linkBrand: { color: '#1F4D3A', fontSize: 13, fontWeight: 'bold' },
-  linkBrandInline: { color: '#1F4D3A', fontWeight: 'bold' },
+  linkBrand: { color: colors.brand, fontSize: 13, fontWeight: 'bold' },
+  linkBrandInline: { color: colors.brand, fontWeight: 'bold' },
   mutedSm: { color: colors.muted, fontSize: 13 },
   boldMono: { color: colors.ink, fontWeight: 'bold', fontFamily: 'monospace' },
-  iconCircle: { width: 80, height: 80, backgroundColor: '#E7F0EA', borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#1F4D3A33' },
-  otpInput: { width: '100%', backgroundColor: '#F6FAF7', borderWidth: 2, borderColor: '#BCD5C7', borderRadius: 16, paddingVertical: 20, textAlign: 'center', fontSize: 33, fontWeight: 'bold', color: '#1F4D3A' },
+  iconCircle: { width: 80, height: 80, backgroundColor: colors.primaryLight, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.brandTint },
+  otpInput: { width: '100%', backgroundColor: colors.white, borderWidth: 2, borderColor: colors.line, borderRadius: 16, paddingVertical: 20, textAlign: 'center', fontSize: 33, fontWeight: 'bold', color: colors.brand },
   primaryBtn: {
-    width: '100%', backgroundColor: '#1F4D3A', borderRadius: 16, paddingVertical: 16,
+    width: '100%', backgroundColor: colors.brand, borderRadius: 16, paddingVertical: 16,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    shadowColor: '#1F4D3A', shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
+    shadowColor: colors.brand, shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
   },
   primaryBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
 });

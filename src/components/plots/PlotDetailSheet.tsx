@@ -43,6 +43,7 @@ import {
 } from '../../lib/statusControl';
 import { patchPlotStatus, ServerPlotCounts } from '../../lib/plotStatusApi';
 import type { LayoutPlot, PublicLayout, PlotStatus } from '../../types/plots';
+import { WHATSAPP_GREEN } from '../../theme';
 
 export type PlotDetailSheetProps = {
   plot: LayoutPlot;
@@ -497,7 +498,7 @@ const s = StyleSheet.create({
     backgroundColor: colors.brand,
   },
   ctaBtnWhatsApp: {
-    backgroundColor: '#25D366',
+    backgroundColor: WHATSAPP_GREEN,
   },
   ctaBtnTextPrimary: {
     color: '#fff',
