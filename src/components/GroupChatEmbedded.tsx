@@ -5843,13 +5843,30 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   </Pressable>
                 )}
 
-                {/* Always show even if empty, so the sheet never looks completely blank */}
-                {!viewProperty?.brochureUrl && !viewProperty?.layoutImage && 
-                 (viewProperty?.videos || []).length === 0 && !viewProperty?.googleMapLink && 
+                {/* When no media/actions exist but the card has basic fields
+                    (Property Type, BHK, Location etc. built from InventoryCard
+                    fallback), show those fields instead of "No resources" message.
+                    Previous behaviour: showed "No resources available" even when
+                    the card had perfectly good structured data to display — the
+                    fields were built by handlePropertyViewDetails but never rendered
+                    in this sheet. */}
+                {!viewProperty?.brochureUrl && !viewProperty?.layoutImage &&
+                 (viewProperty?.videos || []).length === 0 && !viewProperty?.googleMapLink &&
                  !viewProperty?.latitude && (viewProperty?.galleryImages || []).length === 0 && (
-                  <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                    <Text style={{ fontSize: 13, color: colors.muted }}>No resources available for this property yet.</Text>
-                  </View>
+                  (viewProperty?.fields || []).length > 0 ? (
+                    <View style={{ paddingHorizontal: 2, gap: 6 }}>
+                      {(viewProperty.fields as Array<{ label: string; value: string }>).map((f, i) => (
+                        <View key={i} style={{ flexDirection: 'row', gap: 8, paddingVertical: 6, borderBottomWidth: i < viewProperty.fields.length - 1 ? 1 : 0, borderBottomColor: colors.line }}>
+                          <Text style={{ fontSize: 12, color: colors.muted, flex: 1 }}>{f.label}</Text>
+                          <Text style={{ fontSize: 12, color: colors.ink, flex: 2, textAlign: 'right' }}>{f.value}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                      <Text style={{ fontSize: 13, color: colors.muted }}>No details available for this property yet.</Text>
+                    </View>
+                  )
                 )}
               </View>
             </ScrollView>
