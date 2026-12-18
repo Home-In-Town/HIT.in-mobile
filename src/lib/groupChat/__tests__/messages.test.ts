@@ -52,6 +52,12 @@ describe('normalizeMsg', () => {
     expect(normalizeMsg({ _id: 'a' }, 'r1').sender.id).toBe('');
   });
 
+  it('maps sender.profilePictureUrl, and a missing or blank one to undefined', () => {
+    expect(normalizeMsg({ _id: 'a', sender: { _id: 's', profilePictureUrl: ' https://x/y.jpg ' } }, 'r1').sender.profilePictureUrl).toBe('https://x/y.jpg');
+    expect(normalizeMsg({ _id: 'a', sender: { _id: 's' } }, 'r1').sender.profilePictureUrl).toBeUndefined();
+    expect(normalizeMsg({ _id: 'a', sender: { _id: 's', profilePictureUrl: '  ' } }, 'r1').sender.profilePictureUrl).toBeUndefined();
+  });
+
   it('flattens unitUpdate.project the same way', () => {
     const populated = normalizeMsg({ _id: 'a', unitUpdate: { project: { _id: 'p1' }, label: 'A-101', toStatus: 'booked' } }, 'r1');
     expect(populated.unitUpdate!.project).toBe('p1');

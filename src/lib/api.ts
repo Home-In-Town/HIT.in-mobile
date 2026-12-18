@@ -2459,6 +2459,8 @@ export interface GroupMessage {
     companyName?: string;
     isVerified?: boolean;
     verificationStatus?: { builder?: string };
+    /** Profile photo URL for the chat avatar. Absent for most users (and on a backend that does not populate it yet), so initials are the main path. */
+    profilePictureUrl?: string;
     /**
      * Only sent for inventory cards — it powers the card's Call button, which
      * dials whoever posted the property. Absent on every other message type.

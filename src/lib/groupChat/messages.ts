@@ -56,6 +56,12 @@ export function normalizeMsg(m: any, roomId: string): GroupMessage {
       companyName: m.sender?.companyName,
       isVerified: m.sender?.isVerified === true,
       verificationStatus: m.sender?.verificationStatus,
+      // Not selected by the backend before feat/sender-profile-picture, so a
+      // non-string (or empty) value must map to undefined, not '' (an empty uri
+      // would try to load an image and fire onError for every row).
+      profilePictureUrl: typeof m.sender?.profilePictureUrl === 'string' && m.sender.profilePictureUrl.trim()
+        ? m.sender.profilePictureUrl.trim()
+        : undefined,
       // Present on inventory cards only — the card's Call button dials it.
       phone: m.sender?.phone,
     },

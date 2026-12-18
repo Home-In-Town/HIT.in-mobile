@@ -59,6 +59,9 @@ import PostCard from './groupChat/PostCard';
 import BuilderPropertyCard from './groupChat/BuilderPropertyCard';
 import Field from './groupChat/Field';
 import MessageBubble from './groupChat/MessageBubble';
+import ChatWallpaper from './groupChat/ChatWallpaper';
+import { buildThreadRows, rowIndexOfMessage } from '../lib/groupChat/threadRows';
+import type { ThreadRow } from '../lib/groupChat/threadRows';
 // `Tag`, `CardActions` and `GroupMatchCard` are deliberately NOT imported here
 // either: their only call sites in this file were inside MessageBubble, which
 // moved out in phase 3, so `<Tag`, `<CardActions` and `<GroupMatchCard` now
@@ -79,7 +82,7 @@ import { cleanAreaText } from '../lib/displayText';
 import { isPlotData, plotRows, plotSizeLabel } from '../lib/plotSummary';
 import { mediaUrls, oneUrl } from '../lib/groupChat/media';
 import { CARD_GAP, BUILDER_STRIP_AUTOSCROLL_MS, cardStride } from '../lib/groupChat/stripGeometry';
-import { normalizeMsg } from '../lib/groupChat/messages';
+import { normalizeMsg, isProjectSummaryMessage } from '../lib/groupChat/messages';
 // buildUnitDayGroups stays: the day grouping is still computed HERE, once, in a
 // useMemo, and handed to each bubble as a prop. unitStatusMeta went with
 // MessageBubble, which is the only thing that renders a status label.
@@ -655,13 +658,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // safety-net effect below has run.
   const aiActive = aiMode && aiAllowed;
 
-  // Decision 5a — display filter for the HEADERLESS AI room ONLY. That view (the
-  // Lead Matching pane embedded by the hub) is a feed of property inventory cards
-  // in the reference; chat text ("i need a flat in besa") and "New project"
-  // announcement cards are not shown there. This hides nothing permanently — the
-  // messages stay in the room and render in full in every OTHER view of it
-  // (Groups tab, property groups). Scoped strictly to `headerless && isAiRoom`,
-  // so normal groups and 1:1 chats keep their complete thread.
+  // (The old Decision 5a inventory-card-only feed filter for the headerless AI
+  // room was removed; see threadMessages below.)
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   // Feed-only = Lead Match's AI room. A property room opened from the feed is a
@@ -673,31 +671,46 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // last rows slid under the floating chrome.
   const floatTop = useFloatTop();
   const floatBottom = useFloatBottom();
+  // Previous behaviour (Decision 5a): for the headerless AI room this kept ONLY
+  // inventory cards, newest first, plus my own text at the end, so the Lead Match
+  // tab was a property feed and other people's chat, images, files and system
+  // messages never showed. The universal room is now a chronological WhatsApp
+  // chat, so every message type shows in order (oldest at top). A typed search
+  // query is the only thing that still filters, and only while it is non-empty.
   const threadMessages = useMemo(
     () => {
       if (!(headerless && isAiRoom)) return messages;
-      let cards = messages.filter(m => m.messageType === 'inventory_card');
-      // Lead Match feed reads top-down, newest first, so the banner (list
-      // header) sits above the latest properties and scrolls away with them.
-      if (readOnly) cards = [...cards].reverse();
       const q = feedQuery.trim().toLowerCase();
-      // Lead Match chat box: what the user typed shows at the END of the feed.
-      const mine = (readOnly && showComposer)
-        ? messages.filter(m => m.messageType === 'text' && !!user?.id && m.sender?.id === user.id)
-        : [];
-      if (!q) return mine.length ? [...cards, ...mine] : cards;
-      const matched = cards.filter(m => {
+      if (!q) return messages;
+      return messages.filter(m => {
         const c: any = m.inventoryCard || {};
         const proj: any = typeof c.project === 'object' && c.project ? c.project : {};
-        const hay = [c.projectName, proj.projectName, c.propertyType, (c.bhkOptions || []).join(' '), c.area, c.city, c.description, m.sender?.name]
+        const hay = [c.projectName, proj.projectName, c.propertyType, (c.bhkOptions || []).join(' '), c.area, c.city, c.description, m.messageType === 'inventory_card' ? '' : m.content, m.sender?.name]
           .filter(Boolean).join(' ').toLowerCase();
         return hay.includes(q);
       });
-      return mine.length ? [...matched, ...mine] : matched;
     },
-    [headerless, isAiRoom, messages, feedQuery, readOnly, showComposer, user?.id],
+    [headerless, isAiRoom, messages, feedQuery],
   );
 
+  // WhatsApp-style chat rows (date pills + run-grouping flags) for the universal
+  // room ONLY; every other room keeps the plain message list and 'classic'
+  // bubbles. unitDayGroups is declared here (it used to sit next to
+  // renderMessage) because the rows below and the scroll-to-source effect both
+  // need it before that point.
+  const chatMode = !!activeRoom?.isUniversal;
+  const unitDayGroups = useMemo(() => buildUnitDayGroups(messages, new Date()), [messages]);
+  const threadRows = useMemo(() => {
+    if (!chatMode) return null;
+    return buildThreadRows(
+      threadMessages,
+      user?.id || '',
+      new Date(),
+      // Messages MessageBubble renders as nothing: drop them so they leave no
+      // blank gap and do not split a run.
+      m => isProjectSummaryMessage(m) || (m.messageType === 'unit_update' && !!m.unitUpdate && !unitDayGroups.has(m.id)),
+    );
+  }, [chatMode, threadMessages, user?.id, unitDayGroups]);
   // Safety net: if the active room changes to one where AI Assist doesn't belong,
   // shut it down rather than leaving a stale assistant mounted over the thread.
   useEffect(() => {
@@ -2758,10 +2771,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // `messages` array. In the filtered AI-room view the two differ, and using
     // the raw index would scroll to the wrong card. For every other view
     // threadMessages === messages, so this is identical to the old behaviour.
-    if (viewProperty?.sourceMessageId && threadMessages.length > 0 && flatRef.current) {
+    // In the universal-room chat the list data is threadRows (date rows are
+    // interleaved), so the index must come from there; threadMessages.findIndex
+    // would land on the wrong row.
+    const listLen = threadRows ? threadRows.length : threadMessages.length;
+    if (viewProperty?.sourceMessageId && listLen > 0 && flatRef.current) {
       const srcMsgId = viewProperty.sourceMessageId;
-      const idx = threadMessages.findIndex(m => m.id === srcMsgId);
-      if (idx >= 0 && idx < threadMessages.length) {
+      const idx = threadRows ? rowIndexOfMessage(threadRows, srcMsgId) : threadMessages.findIndex(m => m.id === srcMsgId);
+      if (idx >= 0 && idx < listLen) {
         setTimeout(() => {
           if (flatRef.current) {
             flatRef.current.scrollToIndex({
@@ -2775,7 +2792,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         }, 300);
       }
     }
-  }, [viewProperty?.sourceMessageId, threadMessages]);
+  }, [viewProperty?.sourceMessageId, threadMessages, threadRows]);
 
   /**
    * Close property detail sheet.
@@ -3556,7 +3573,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // A thread left open across local midnight also keeps yesterday's label until
   // `messages` changes — accepted, because the alternative is a timer-driven
   // re-render per bubble for a cosmetic word.
-  const unitDayGroups = useMemo(() => buildUnitDayGroups(messages, new Date()), [messages]);
+  // unitDayGroups itself is built higher up (next to threadRows, which needs it).
   const unitDayKeyOf = useCallback(
     (m: GroupMessage) => unitDayGroups.get(m.id)?.dateKey || '',
     [unitDayGroups]
@@ -3565,8 +3582,22 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Stable renderItem so the memoised MessageBubble can actually bail out.
   // Previously this was an inline arrow with a fresh onInterested on every
   // render, which defeated memoisation entirely.
+  // Serves both list shapes: a plain GroupMessage (every room except the
+  // universal one) renders exactly as before; a ThreadRow (universal-room chat)
+  // is either a date pill or a message drawn with the 'chat' variant. Run flags
+  // reach the bubble as primitives so React.memo still bails out.
   const renderMessage = useCallback(
-    ({ item: msg }: { item: GroupMessage }) => (
+    ({ item }: { item: GroupMessage | ThreadRow }) => {
+      const row = 'kind' in item ? item : null;
+      if (row && row.kind === 'date') {
+        return (
+          <View style={s.datePillRow}>
+            <Text style={s.datePill}>{row.label}</Text>
+          </View>
+        );
+      }
+      const msg = row ? row.msg : (item as GroupMessage);
+      const bubble = (
       <MessageBubble 
         msg={msg} 
         meId={user?.id || ''} 
@@ -3591,8 +3622,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         unitDay={msg.messageType === 'unit_update' ? unitDayGroups.get(msg.id) : undefined}
         unitDayExpanded={expandedUnitDates.has(unitDayKeyOf(msg))}
         setExpandedUnitDates={setExpandedUnitDates}
+        variant={row ? 'chat' : 'classic'}
+        showHeader={row && row.kind === 'msg' ? row.showHeader : true}
+        isLastInRun={row && row.kind === 'msg' ? row.isLastInRun : true}
       />
-    ),
+      );
+      // WhatsApp spacing: 2px inside a run, 8px between runs (the list `gap` is 0
+      // in chat mode; it used to be a flat 8-12px between every message).
+      return row && row.kind === 'msg' ? <View style={{ marginTop: row.showHeader ? 8 : 2 }}>{bubble}</View> : bubble;
+    },
     // `expandedUnitDates` stays in the deps — the boolean above would otherwise
     // go stale. That recreates renderMessage on a toggle, but every bubble's own
     // props still compare equal, so the memo keeps blocking their re-renders.
@@ -5164,11 +5202,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       {/* Messages — the group chat is ALWAYS the base view. */}
       {loadingMsgs ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : (
         <View style={{ flex: 1 }}>
+          {/* One static doodle wallpaper behind the universal-room list. The list
+              has no background of its own, so it shows through. The AI overlay
+              (aiOverlay, opaque cream) sits above and simply covers it. */}
+          {chatMode && <ChatWallpaper />}
           <FlatList
             ref={flatRef}
-            data={threadMessages}
-            keyExtractor={m => m.id}
-            contentContainerStyle={{ paddingHorizontal: 12, paddingTop: feedOnly ? Math.max(floatTop - 6, 0) : 4, paddingBottom: feedOnly && !showComposer ? FLOAT_NAV_SPACE : 12, gap: feedOnly ? 8 : 12 }}
+            data={(threadRows || threadMessages) as (GroupMessage | ThreadRow)[]}
+            keyExtractor={(m: GroupMessage | ThreadRow) => ('kind' in m ? m.key : m.id)}
+            // Windowing props for the long universal-room thread (chat mode only,
+            // so other rooms keep FlatList's defaults).
+            {...(chatMode ? { initialNumToRender: 15, windowSize: 9, maxToRenderPerBatch: 10 } : {})}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingTop: feedOnly ? Math.max(floatTop - 6, 0) : 4, paddingBottom: feedOnly && !showComposer ? FLOAT_NAV_SPACE : 12, gap: chatMode ? 0 : (feedOnly ? 8 : 12) }}
             // Lead Match feed: the banner scrolls with the cards (not sticky), inside
             // the same 12px list padding so both are exactly the same width.
             // Property rooms instead get the collapsible property info header —
@@ -5190,8 +5235,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             onContentSizeChange={() => {
               if (didInitialScrollRef.current) return;
               didInitialScrollRef.current = true;
-              // The Lead Match feed starts at the top (banner + newest card).
-              if (feedOnly) return;
+              // The old Lead Match feed started at the top (banner + newest card).
+              // The universal-room chat is oldest-first, so it starts at the bottom.
+              if (feedOnly && !chatMode) return;
               // A property room starts at the top too — its property header is
               // the list header, and a scrollToEnd here would hide it on open.
               if (propertyHeaderActiveInThread) return;
@@ -7552,6 +7598,9 @@ const s = StyleSheet.create({
   aiMenuText: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
   // AI Assist overlay (covers the message area while AI mode is active)
   aiOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.cream },
+  // Universal-room date separator ("Today" / "Yesterday" / "12 Dec 2026").
+  datePillRow: { alignItems: 'center', marginVertical: 8 },
+  datePill: { fontSize: 11, color: colors.muted2, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
   quickChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 18, borderWidth: 1 },
   quickChipText: { fontSize: 11.5, fontWeight: '800' },
   modeRow: { flexDirection: 'row', gap: 6 },

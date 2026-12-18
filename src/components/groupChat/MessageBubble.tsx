@@ -28,20 +28,18 @@ import VisitingCardBubble from './VisitingCardBubble';
 // new cards still go through our server-built visitingCard bubble above.
 import SharedVisitingCard, { parseVisitingCardText } from './SharedVisitingCard';
 
-// Stable per-broker colour for the posted-property card (djb2 hash over the id/name).
-const BROKER_COLORS = ['#1A6B4A', '#2563EB', '#7C3AED', '#BE185D', '#D97706', '#0891B2', '#16A34A', colors.amberText];
-function brokerColor(seed: string): string {
-  let h = 5381;
-  for (let i = 0; i < seed.length; i++) h = ((h << 5) + h) + seed.charCodeAt(i);
-  return BROKER_COLORS[Math.abs(h) % BROKER_COLORS.length];
-}
+import BubbleShell from './BubbleShell';
+import { senderColor as brokerColor } from '../../lib/groupChat/senderStyle';
+import { cardProjectIdOf, inventoryCardKind } from '../../lib/groupChat/inventoryCardKind';
+// brokerColor (the stable per-user colour hash) moved to lib/groupChat/senderStyle
+// so the chat avatar and sender name share it; same palette, same output.
 
 // ── Message bubble ──
 // Memoised: without this, every keystroke in the composer (whose state lives in
 // GroupChatEmbedded) re-rendered every visible bubble in the thread.
 const MessageBubble = React.memo(function MessageBubble({ 
   msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted, groupProjectIds, onOpenCard,
-  unitDay, unitDayExpanded, setExpandedUnitDates
+  unitDay, unitDayExpanded, setExpandedUnitDates, variant = 'classic', showHeader = true, isLastInRun = true
 }: {
   msg: GroupMessage; 
   meId: string; 
@@ -73,6 +71,15 @@ const MessageBubble = React.memo(function MessageBubble({
   unitDayExpanded: boolean;
   /** Toggle a date's expanded state (a useState setter, so already stable). */
   setExpandedUnitDates: React.Dispatch<React.SetStateAction<Set<string>>>;
+  /**
+   * 'chat' = WhatsApp-style rows (universal room only). 'classic' (default) renders
+   * exactly as before, so project / builder / area rooms are untouched.
+   */
+  variant?: 'classic' | 'chat';
+  /** Chat variant: first message of a run from one sender (shows avatar + name). Primitive on purpose, so the memo holds. */
+  showHeader?: boolean;
+  /** Chat variant: last message of a run (gets the tail corner). */
+  isLastInRun?: boolean;
 }) {
   // Toast context moved inside MessageBubble to avoid breaking memo on every
   // parent render. The ToastProvider returns { show, success, error } where
@@ -80,6 +87,30 @@ const MessageBubble = React.memo(function MessageBubble({
   // fresh each render, so passing it as a prop broke memoization.
   const toast = useToast();
   const isMe = msg.sender.id === meId;
+  const chat = variant === 'chat';
+  // Same expression the inventory branch used for its verified tick. Computed
+  // without hooks, so it is safe above the early returns below.
+  const senderVerified = msg.sender.isVerified === true || msg.sender.verificationStatus?.builder === 'verified';
+  // Wraps a body in the chat row layout. A plain function, not a component, and
+  // no hooks, so nothing is added above the hook-bearing inventory branch.
+  const shell = (children: React.ReactNode, extra: { mode?: 'bubble' | 'card'; time?: string; tight?: boolean; onLongPress?: () => void; hint?: string } = {}) => (
+    <BubbleShell
+      isMe={isMe}
+      showHeader={showHeader}
+      isLastInRun={isLastInRun}
+      senderId={msg.sender.id}
+      senderName={msg.sender.name}
+      avatarUrl={msg.sender.profilePictureUrl}
+      verified={senderVerified}
+      mode={extra.mode}
+      time={extra.time}
+      tight={extra.tight}
+      onLongPress={extra.onLongPress}
+      accessibilityHint={extra.hint}
+    >
+      {children}
+    </BubbleShell>
+  );
 
   if (msg.messageType === 'system') {
     // Was `msg.content?.startsWith('📋 Project:')`, which matched nothing — the
@@ -87,7 +118,7 @@ const MessageBubble = React.memo(function MessageBubble({
     // why BOTH the flag and the `^📋` fallback are needed, and for the list of
     // system messages that deliberately keep rendering.
     if (isProjectSummaryMessage(msg)) return null;
-    return <Text style={mbs.system}>{msg.content}</Text>;
+    return <Text style={mbs.system}>{msg.content}</Text>; // chat variant: same centred grey pill, spacing comes from the row wrapper
   }
 
   // Unit status auto-message (server posts it on every PATCH that changes a
@@ -293,7 +324,7 @@ const MessageBubble = React.memo(function MessageBubble({
         : String(matchRef?._id || matchRef?.id || projectId || '');
 
       return (
-        <View style={[mbs.cardWrap, { alignSelf: 'flex-start' }]}>
+        <View style={[mbs.cardWrap, { alignSelf: chat && isMe ? 'flex-end' : 'flex-start' }]}>
           {/* Warm-port (decision 1a): was a solid brandTint card. The reference
               reskins match cards to a warm cream surface on a soft beige border;
               the brand-orange accent stays on the label, and the Join Group /
@@ -361,9 +392,7 @@ const MessageBubble = React.memo(function MessageBubble({
     // project-room card act on the room project even when it represented
     // something else.
     const projectRef = inv.project;
-    const cardProjectId = typeof projectRef === 'string'
-      ? projectRef
-      : String(projectRef?._id || projectRef?.id || projectId || '');
+    const cardProjectId = cardProjectIdOf(projectRef, projectId);
 
     // Populated project (present on cards that reference a real project) gives
     // the card a cover image and a reliable name.
@@ -489,7 +518,7 @@ const MessageBubble = React.memo(function MessageBubble({
     // A card linked to a project opens that project's group, so it shows the
     // project name; an unlinked posted card shows its type. groupProjectIds is
     // optional so existing callers keep the linked-card behaviour.
-    const hasGroup = !!cardProjectId && (groupProjectIds ? groupProjectIds.has(cardProjectId) : true);
+    const hasGroup = inventoryCardKind(cardProjectId, groupProjectIds) === 'uploaded';
     const projectLabel = String(inv.projectName || po.projectName || '').trim();
     const heading = (hasGroup && projectLabel) ? projectLabel : (typeLabel || projectLabel || 'Property');
 
@@ -552,10 +581,14 @@ const MessageBubble = React.memo(function MessageBubble({
     const bubbleSender = senderName !== 'Unknown' ? senderName : '';
 
     if (hasGroup && !!cardProjectId) {
-      return (
-        <Animated.View style={[mbs.upWrap, { backgroundColor: bgColor }]}>
+      // Previous behaviour: upWrap was hard-coded flex-end, so EVERY uploaded card
+      // sat on the right, even other people's. The chat variant lets the shell
+      // align by sender and drops the in-card broker row (the shell shows the
+      // name + avatar above the card instead). No cover photo, by decision.
+      const upNode = (
+        <Animated.View style={[chat ? mbs.upWrapChat : mbs.upWrap, { backgroundColor: bgColor }]}>
           <Pressable onPress={openCard} accessibilityRole="button" accessibilityLabel={`${bubbleName}. Open property group`} style={mbs.upCard}>
-            {!!bubbleSender && (
+            {!!bubbleSender && !chat && (
               <View style={mbs.upBrokerRow}>
                 <Text style={mbs.upBroker} numberOfLines={1}>{bubbleSender}</Text>
                 {showTick && <BadgeCheck size={14} color={colors.verifiedBlue} />}
@@ -596,13 +629,17 @@ const MessageBubble = React.memo(function MessageBubble({
           </Pressable>
         </Animated.View>
       );
+      return chat ? shell(upNode, { mode: 'card' }) : upNode;
     }
 
-    return (
-      <Animated.View style={[isMe ? mbs.propCardWrapMe : mbs.propCardWrapThem, { backgroundColor: bgColor, borderRadius: 14 }]}>
+    // Posted card (no project, or a project with no group): View Details only.
+    // Chat variant: width comes from the shell and the broker row is dropped for
+    // the same reason as above.
+    const postNode = (
+      <Animated.View style={[chat ? mbs.propCardWrapChat : (isMe ? mbs.propCardWrapMe : mbs.propCardWrapThem), { backgroundColor: bgColor, borderRadius: 14 }]}>
         <Pressable onPress={openCard} accessibilityRole="button" accessibilityLabel={`${bubbleName}. View details`} style={mbs.propCard}>
           <View style={{ gap: 3, minWidth: 0 }}>
-            {!!bubbleSender && (
+            {!!bubbleSender && !chat && (
               <View style={mbs.propBrokerRow}>
                 <Text style={[mbs.propBroker, { color: brokerColor(msg.sender.id || bubbleSender) }]} numberOfLines={1}>{bubbleSender}</Text>
                 {showTick && <BadgeCheck size={12} color={colors.verifiedBlue} />}
@@ -640,13 +677,14 @@ const MessageBubble = React.memo(function MessageBubble({
         </Pressable>
       </Animated.View>
     );
+    return chat ? shell(postNode, { mode: 'card' }) : postNode;
   }
 
   if (msg.messageType === 'requirement_card' && msg.requirementCard) {
     const req = msg.requirementCard;
     const matches = msg.matchResults || [];
     return (
-      <View style={[mbs.cardWrap, { alignSelf: 'flex-start', gap: 6 }]}>
+      <View style={[mbs.cardWrap, { alignSelf: chat && isMe ? 'flex-end' : 'flex-start', gap: 6 }]}>
         <View style={[mbs.card, { backgroundColor: colors.amberBg, borderColor: `${colors.brand}44` }]}>
           <Text style={[mbs.cardTag, { color: colors.brand }]}>🔍 Requirement · {msg.sender.name}
             {req.urgency === 'urgent' ? '  ⚡ URGENT' : req.urgency === 'very_urgent' ? '  🔥 VERY URGENT' : ''}
@@ -684,8 +722,27 @@ const MessageBubble = React.memo(function MessageBubble({
   // admin/captain. Matches the server, so a long-press never leads to a 403.
   const canDelete = isMe || canModerate;
 
+  // Chat variant of the three bubble types below. Delete is unchanged (long-press
+  // -> onDeleteMessage under the same isMe || canModerate rule); only the inline
+  // "Hold to delete" text is gone here, the long-press menu comes later.
+  const clock = messageClock(msg.createdAt);
+  const longPressDelete = canDelete ? () => onDeleteMessage(msg) : undefined;
+
   // image attachment
   if (msg.messageType === 'image' && msg.content) {
+    if (chat) {
+      return shell(
+        <Pressable
+          onPress={() => { if (isSafeHttpUrl(msg.content)) Linking.openURL(msg.content.trim()).catch(() => {}); }}
+          onLongPress={longPressDelete}
+          delayLongPress={400}
+          accessibilityHint={canDelete ? 'Long press to delete' : undefined}
+        >
+          <Image source={{ uri: msg.content }} style={mbs.attachImage} resizeMode="cover" />
+        </Pressable>,
+        { time: clock, tight: true },
+      );
+    }
     return (
       <View style={[{ flexDirection: 'row' }, isMe ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
         <View style={[mbs.textBubble, isMe ? mbs.textMe : mbs.textThem, { padding: 4 }]}>
@@ -712,6 +769,21 @@ const MessageBubble = React.memo(function MessageBubble({
   if (msg.messageType === 'file' && msg.content) {
     const urlName = decodeURIComponent(String(msg.content).split('/').pop() || 'File').split('?')[0];
     const fileName = msg.attachment?.name || urlName;
+    if (chat) {
+      return shell(
+        <Pressable
+          onPress={() => { if (isSafeHttpUrl(msg.content)) Linking.openURL(msg.content.trim()).catch(() => {}); }}
+          onLongPress={longPressDelete}
+          delayLongPress={400}
+          style={mbs.fileRow}
+          accessibilityHint={canDelete ? 'Long press to delete' : undefined}
+        >
+          <FileText size={18} color={isMe ? '#fff' : colors.brand} />
+          <Text style={[mbs.fileName, { color: isMe ? '#fff' : colors.ink }]} numberOfLines={1}>{fileName}</Text>
+        </Pressable>,
+        { time: clock },
+      );
+    }
     return (
       <View style={[{ flexDirection: 'row' }, isMe ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
         <View style={[mbs.textBubble, isMe ? mbs.textMe : mbs.textThem]}>
@@ -750,6 +822,13 @@ const MessageBubble = React.memo(function MessageBubble({
         />
       );
     }
+  }
+
+  if (chat) {
+    return shell(
+      <Text style={[mbs.textContent, { color: isMe ? '#fff' : colors.ink }]}>{msg.content}</Text>,
+      { time: clock, onLongPress: longPressDelete, hint: canDelete ? 'Long press to delete' : undefined },
+    );
   }
 
   // text — long-press to delete, matching the image/file pattern already above.
@@ -793,6 +872,9 @@ const mbs = StyleSheet.create({
     backgroundColor: colors.primaryLight, borderRadius: 18, borderWidth: 1, borderColor: colors.line,
     paddingHorizontal: 14, paddingVertical: 12, gap: 5, overflow: 'hidden',
   },
+  // Chat variant: the shell owns alignment and width, so the card just fills it.
+  upWrapChat: { width: '100%', borderRadius: 18 },
+  propCardWrapChat: { width: '100%' },
   upWatermark: { position: 'absolute', bottom: 6, right: 10 },
   upBrokerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   upBroker: { fontSize: 13, fontWeight: '800', color: colors.brand, flexShrink: 1 },
