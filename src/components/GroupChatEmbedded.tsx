@@ -5000,7 +5000,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               {/* Previously only builders could upload properties and have them appear in groups;
                   now all roles can upload properties from within any group via the standard
                   property upload form. The backend auto-creates the property's group on upload. */}
-              <Pressable style={s.menuItem} onPress={() => { setShowGroupMenu(false); router.push('/(dashboard)/add-project' as any); }} accessibilityRole="button">
+              {/* Passes this group's id so add-project posts the published
+                  property back into THIS group (area/builder only; project
+                  groups refuse property cards). It used to push with no
+                  params, so the upload never appeared here. */}
+              <Pressable style={s.menuItem} onPress={() => { setShowGroupMenu(false); onBeforeNavigate?.(); router.push({ pathname: '/(dashboard)/add-project', params: { fromRoomId: activeRoom.id } } as any); }} accessibilityRole="button">
                 <Plus size={15} color={colors.brand} /><Text style={s.menuText}>Upload Properties</Text>
               </Pressable>
             </View>

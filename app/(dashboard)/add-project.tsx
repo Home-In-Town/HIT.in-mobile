@@ -15,7 +15,7 @@ import {
   StyleSheet, ActivityIndicator, Image, Switch, KeyboardAvoidingView, Platform, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -23,7 +23,7 @@ import {
   Sparkles, SlidersHorizontal, IndianRupee, Phone, Plus, X,
   Film, FileText, Save,
 } from '../../src/icons';
-import { projectsApiExtended, mediaApi } from '../../src/lib/api';
+import { projectsApiExtended, mediaApi, groupChatApi } from '../../src/lib/api';
 import { useToast } from '../../src/components/Toast';
 import { colors } from '../../src/theme';
 import UnitSetupForm, { UnitSetupDraft, draftToSetup, emptyUnitDraft } from '../../src/components/units/UnitSetupForm';
@@ -105,6 +105,11 @@ export default function AddProjectScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
+  // Set when this form is opened from a group's ⋮ → "Upload Properties". Before,
+  // that entry point dropped the group: the property got only its own auto
+  // property group and never showed up in the group the user started from.
+  const { fromRoomId } = useLocalSearchParams<{ fromRoomId?: string }>();
+  const sourceRoomId = typeof fromRoomId === 'string' && fromRoomId ? fromRoomId : '';
 
   // Section 1 — Basic
   const [name, setName] = useState('');
@@ -462,7 +467,41 @@ export default function AddProjectScreen() {
 
       createdIdRef.current = null;
       uploadedRef.current = new Set<string>();
+
+      // Opened from a group: share the PUBLISHED property into that group as a
+      // project-linked property card (View Property / Join Group). Drafts are not
+      // shared — a draft must not reach other members before it is published. A
+      // failed share does not undo the saved project; the user is told instead.
+      if (sourceRoomId && publish) {
+        try {
+          setProgress('Adding to group…');
+          const rupees = priceInRupeesOf({ startingPrice, priceUnit });
+          await groupChatApi.postMessage(sourceRoomId, {
+            messageType: 'inventory_card',
+            inventoryCard: {
+              project: id,
+              projectName: name.trim(),
+              propertyType: effectiveType,
+              bhkOptions: isPlot ? [] : bhkOptions,
+              carpetAreaRange: isPlot ? '' : carpetAreaRange,
+              // Cards store price in LAKHS (MessageBubble renders min * 100000).
+              priceRange: { min: rupees ? Math.round((rupees / 100000) * 100) / 100 : 0, max: 0 },
+              area: location.trim(),
+              city: city.trim(),
+              possessionStatus: projectStatus,
+              urgency: 'normal',
+            },
+          });
+          toast.show('Property published and added to the group', 'success');
+        } catch (e: any) {
+          toast.show(`Published, but could not add to the group: ${e?.message || 'try Post Property'}`, 'error');
+        }
+        router.back();
+        return;
+      }
+
       toast.show(publish ? 'Project published' : 'Draft saved', 'success');
+      if (sourceRoomId) { router.back(); return; }
       router.replace('/(dashboard)/projects' as any);
     } catch (e: any) {
       toast.show(`${failingLabel}: ${e?.message || 'Failed to create project'}`, 'error');
