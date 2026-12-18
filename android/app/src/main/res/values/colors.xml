@@ -4,5 +4,5 @@
   <color name="ic_launcher_background">#FFFFFF</color>
   <color name="colorPrimary">#3155E7</color>
   <color name="colorPrimaryDark">#ffffff</color>
-  <color name="activityBackground">#FFFFFF</color>
+  <color name="activityBackground">#F3F6FC</color>
 </resources>

@@ -19,7 +19,7 @@ export const colors = {
   brand: '#3155E7', // primary blue (matches the blue house logo)
   brandDark: '#2645C4', // pressed state
   brandTint: '#3155E714', // ~8% blue tint for subtle backgrounds
-  cream: '#FFFFFF', // app background (was mint #EAF8EE)
+  cream: '#F3F6FC', // app background: Cool Blue (was white, before that mint #EAF8EE)
   ink: '#172554', // primary text (deep navy)
   night: '#172554', // deep navy surface
   night2: '#EAF0FF', // primary-light surface (was pale green #E7F0EA)

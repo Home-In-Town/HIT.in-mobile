@@ -8,7 +8,7 @@
     "scheme": "hitmobile",
     "userInterfaceStyle": "light",
     "newArchEnabled": false,
-    "backgroundColor": "#FFFFFF",
+    "backgroundColor": "#F3F6FC",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "in.homeintown.mobile",

@@ -230,14 +230,13 @@ export function LeafDecor() {
  * leaf branch in the bottom-left corner. Decorative only (never takes touches);
  * render it as the FIRST child of the screen root so content sits above it.
  */
-// App-wide mint background (soft circles top-right / left, green waves at the
-// bottom). Stretches to fill the screen; `cover` keeps the artwork undistorted.
-const APP_BG = require('../../assets/app_bg.png');
+// App-wide backdrop: flat Cool Blue (colors.cream = #F3F6FC). It used to draw
+// assets/app_bg.png, a mint-green image with circles and green waves, so every
+// screen stayed mint after the blue theme change. A solid colour keeps the
+// background on the theme token and removes the 971 KB image from the screen.
 export function PageBackdrop() {
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.cream }]}>
-      <Image source={APP_BG} resizeMode="cover" style={StyleSheet.absoluteFill} />
-    </View>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.cream }]} />
   );
 }
 
