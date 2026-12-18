@@ -16,11 +16,16 @@ import { usePathname, useRouter } from 'expo-router';
 import {
   LayoutDashboard, Building2, BarChart3, ShoppingBag,
   Users, Bell, User, Building, LogOut,
-  X, Shield, Settings, CreditCard, FileText, ChevronRight, Home,
+  X, Shield, Settings, CreditCard, FileText, ChevronRight,
 } from '../icons';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
 import { visibleNavItems } from '../lib/navItems';
+
+// Rebrand: the sidebar brand header now shows the real Portal Home house logo
+// (assets/logo.png, transparent PNG rasterised from the brand SVG) instead of
+// the generic lucide Home glyph. Text label stays.
+const LOGO = require('../../assets/logo.png');
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const DRAWER_W = Math.min(300, SCREEN_W * 0.8);
@@ -143,9 +148,7 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
         {/* Brand header */}
         <View style={st.brandHeader}>
           <View style={st.brandRow}>
-            <View style={st.logoBox}>
-              <Home size={22} color="#fff" strokeWidth={2.4} />
-            </View>
+            <Image source={LOGO} style={st.logoBox} resizeMode="contain" />
             <View>
               <Text style={st.brandName}>HomeInTown</Text>
               <Text style={st.brandSub}>Sales Intelligence</Text>
@@ -251,7 +254,9 @@ const st = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: colors.line,
   },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoBox: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  // Rebrand: was a 40x40 brand-coloured box holding a white Home glyph. Now the
+  // transparent house-logo image itself; nothing sits behind it, so no bg colour.
+  logoBox: { width: 38, height: 38, borderRadius: 10 },
   logoLetter: { color: '#fff', fontWeight: '800', fontSize: 19 },
   brandName: { fontSize: 15, fontWeight: '800', color: colors.ink },
   brandSub: { fontSize: 9, color: colors.brand, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },

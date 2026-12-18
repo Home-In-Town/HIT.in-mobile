@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard, LayoutRectangle,
+  View, Text, Pressable, StyleSheet, BackHandler, Alert, Modal, TextInput, Animated, Easing, Keyboard, LayoutRectangle, Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect, useNavigation } from 'expo-router';
@@ -30,6 +30,10 @@ import { PageBackdrop } from '../../src/components/AuthDecor';
 import CrmLeadsScreen from './crm-leads';
 import LeadMatchingHub from './lead-matching';
 import PropertyMap from '../../src/components/PropertyMap';
+// Rebrand: the top-left header mark is the real Portal Home house logo
+// (assets/logo.png, transparent PNG rasterised from the brand SVG). It replaces
+// the generic lucide Home glyph; the "HomeInTown" text stays untouched.
+const LOGO = require('../../assets/logo.png');
 
 // 'marketplace' is the Project segment. The name is historical — the segment was
 // a marketplace before it became the map — and is kept (decision 4a) because
@@ -491,7 +495,7 @@ export default function HomeDashboard() {
           <Pressable onPress={openSidebar} hitSlop={8} style={s.menuBtn}>
             <Menu size={24} color={colors.ink} />
           </Pressable>
-          <View style={s.logoBox}><Home size={24} color={HG.green} strokeWidth={2.4} /></View>
+          <View style={s.logoBox}><Image source={LOGO} style={s.logoImg} resizeMode="contain" /></View>
           <Text style={s.brandName} numberOfLines={1}>HomeInTown</Text>
         </View>
         {/* Header actions: transparent icons with small labels, no boxes. */}
@@ -855,6 +859,7 @@ const s = StyleSheet.create({
   // Orange rounded square holding the Home icon (was a tiny 'H' letterbox).
   // App logo: transparent, green house icon, tighter.
   logoBox: { width: 26, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  logoImg: { width: 26, height: 26 },
   brandName: { fontSize: 15.5, fontWeight: '800', color: HG.green, letterSpacing: 0.1, flexShrink: 1 },
   // Lead Match header actions: boxless icon with a tiny label below.
   hdrAct: { alignItems: 'center', justifyContent: 'center', minWidth: 40, paddingHorizontal: 2, gap: 2 },
