@@ -739,6 +739,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Any member may use them (every allowed role may share their own card), so
   // this is independent of canUploadMedia.
   const cardActionsAllowed = canUseGroupCardActions(activeRoom, isAiRoom);
+  // "Post Property" (inventory card) in the 📎 menu: area and builder groups.
+  // The InventorySheet form and postInventory() existed, but nothing ever set
+  // postMode to 'inventory', so no group had a way to add a property. And an
+  // area group gave a 'user' member no 📎 at all (both gates above are false
+  // there). Project groups are excluded because the server refuses inventory
+  // cards in them (isCardBlockedInRoom); the universal / AI room is excluded too.
+  const inventoryPostAllowed = !!activeRoom && !isAiRoom && !activeRoom.isUniversal && activeRoom.roomType !== 'project';
+  const attachMenuAllowed = canUploadMedia || cardActionsAllowed || inventoryPostAllowed;
   // "Schedule site visit": project rooms only (see canScheduleSiteVisit).
   const scheduleVisitAllowed = canScheduleSiteVisit(activeRoom, isAiRoom);
   const [showScheduleVisit, setShowScheduleVisit] = useState(false);
@@ -5278,8 +5286,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
             so a plain member had no 📎 at all. The media options keep that gate
             (the server refuses their uploads anyway); the two card actions only
             need a builder/project room, so the row now opens for either. */}
-        {!aiActive && showAttachMenu && (canUploadMedia || cardActionsAllowed) && (
+        {!aiActive && showAttachMenu && attachMenuAllowed && (
           <View style={[s.attachRow, { flexWrap: 'wrap' }]}>
+            {inventoryPostAllowed && (
+              <Pressable
+                onPress={() => { setShowAttachMenu(false); setPostMode('inventory'); }}
+                style={[s.attachOpt, { maxWidth: 76 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Post property"
+              >
+                <View style={[s.attachIcon, { backgroundColor: colors.brandTint }]}><Building2 size={17} color={colors.brand} /></View>
+                <Text style={[s.attachLabel, { textAlign: 'center' }]}>Post Property</Text>
+              </Pressable>
+            )}
             {canUploadMedia && (
               <>
                 <Pressable onPress={pickFromCamera} disabled={uploading} style={s.attachOpt}>
@@ -5326,7 +5345,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
         <View style={s.textRow}>
           {!aiActive ? (
-            (canUploadMedia || cardActionsAllowed) ? (
+            attachMenuAllowed ? (
               <Pressable
                 onPress={() => setShowAttachMenu(v => !v)}
                 disabled={uploading}
