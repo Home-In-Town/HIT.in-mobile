@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapPropertiesApi, MapProperty } from '../lib/mapProperties';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
+import { FloatTopContext, useFloatTop } from '../lib/floatChrome';
 import PlotCardImage from './plotmap/PlotCardImage';
 import GroupChatEmbedded from './GroupChatEmbedded';
 import { PageBackdrop, PhotoHeader } from './AuthDecor';
@@ -60,6 +61,15 @@ const CATEGORY_TABS = [
 
 export default function PropertyMap({ isAdmin = false, focusProjectId = null, active = false }: { isAdmin?: boolean; focusProjectId?: string | null; active?: boolean }) {
   const insets = useSafeAreaInsets();
+  // The map now fills the whole screen, under the floating header and down to
+  // the bottom edge. Before, the dashboard pushed it below the header and above
+  // the safe area, which left blank bands. Overlays that sat at top: 0 /
+  // bottom: N now add these offsets so they stay clear of the header and the
+  // home indicator. chromeTop is 0 outside the dashboard's FloatTopContext.
+  const chromeTop = useFloatTop();
+  const chromeBottom = Math.max(insets.bottom, 0);
+  const chromeRef = useRef({ top: chromeTop, bottom: chromeBottom });
+  chromeRef.current = { top: chromeTop, bottom: chromeBottom };
   const { user } = useAuth();
   const myId = user?.id ? String(user.id) : '';
   const mapRef = useRef<MapView>(null);
@@ -141,7 +151,8 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
       const coords = data.map((p) => ({ latitude: p.lat, longitude: p.lng }));
       setTimeout(() => {
         mapRef.current?.fitToCoordinates(coords, {
-          edgePadding: { top: 150, right: 50, bottom: 260, left: 50 },
+          // Read via ref: this runs in a timeout and must use the current chrome.
+          edgePadding: { top: 150 + chromeRef.current.top, right: 50, bottom: 260 + chromeRef.current.bottom, left: 50 },
           animated: true,
         });
       }, 500);
@@ -364,7 +375,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
-        mapPadding={{ top: 150, right: 0, bottom: 200, left: 0 }}
+        mapPadding={{ top: 150 + chromeTop, right: 0, bottom: 200 + chromeBottom, left: 0 }}
         mapType={resolveMapType(mapBase, mapLabels)}
         showsTraffic={showTraffic}
         // Satellite hides labels through its type (hybrid vs satellite); the
@@ -420,7 +431,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
       </MapView>
 
       {/* Search Overlay */}
-      <View style={styles.searchOverlay}>
+      <View style={[styles.searchOverlay, { top: chromeTop }]}>
 
         <View style={styles.searchRow}>
           {/* Compact search: icon button expands to input inline */}
@@ -493,7 +504,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
       </View>
 
       {/* Right FABs */}
-      <View style={styles.fabColumn}>
+      <View style={[styles.fabColumn, { bottom: 140 + chromeBottom }]}>
         <Pressable style={styles.fab} onPress={() => setShowDirectionsPanel(true)}>
           <Navigation size={20} color={colors.brand} />
         </Pressable>
@@ -504,7 +515,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
 
       {/* Tap-mode hint */}
       {tapMode && (
-        <View style={styles.modeBanner}>
+        <View style={[styles.modeBanner, { top: 108 + chromeTop }]}>
           <Text style={styles.modeBannerText}>
             {tapMode === 'measure'
               ? 'Map par tap karein — points jodkar distance naapein'
@@ -518,7 +529,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
 
       {/* Measure result */}
       {tapMode === 'measure' && (
-        <View style={styles.measureBar}>
+        <View style={[styles.measureBar, { bottom: 132 + chromeBottom }]}>
           <Text style={styles.measureText}>
             {measurePoints.length < 2 ? 'Distance: —' : `Distance: ${formatDistance(measureDistance)}`}
           </Text>
@@ -539,7 +550,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
 
       {/* Count badge — hidden while measuring, the measure bar sits there */}
       {!loading && filteredProperties.length > 0 && tapMode !== 'measure' && (
-        <View style={styles.countBadge}>
+        <View style={[styles.countBadge, { bottom: 132 + chromeBottom }]}>
           <Text style={styles.countText}>
             {filteredProperties.length} {filteredProperties.length === 1 ? 'property' : 'properties'}
           </Text>
@@ -548,7 +559,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
 
       {/* Bottom card carousel */}
       {!loading && filteredProperties.length > 0 && (
-        <View style={styles.cardCarousel}>
+        <View style={[styles.cardCarousel, { paddingBottom: (Platform.OS === 'ios' ? 24 : 12) + chromeBottom }]}>
           <FlatList
             ref={cardListRef}
             data={filteredProperties}
@@ -862,6 +873,10 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
             </Pressable>
             <Text style={styles.groupModalTitle}>Property Group</Text>
           </PhotoHeader>
+          {/* Reset to 0: this modal has its own header. Since the map moved under
+              the dashboard's floating header, the inherited FloatTopContext is
+              the header height, which would push this thread down a second time. */}
+          <FloatTopContext.Provider value={0}>
           {!!joinProjectId && (
             <GroupChatEmbedded
               key={joinProjectId}
@@ -876,6 +891,7 @@ export default function PropertyMap({ isAdmin = false, focusProjectId = null, ac
               topInset={0}
             />
           )}
+          </FloatTopContext.Provider>
         </View>
       </SlidePageModal>
     </View>

@@ -450,7 +450,11 @@ export default function HomeDashboard() {
   const floatTop = insets.top + 6 + headerH + 8;
   // Lead Match / My Group / CRM scroll behind the header (their lists add
   // floatTop as top padding); other tabs simply start below it.
-  const usesFloatTop = tab === 'leadmatch' || tab === 'mygroup' || tab === 'crm';
+  // Project (marketplace) is included so the map fills the whole screen under
+  // the floating header. It used to start below the header, which left an empty
+  // band above the map; PropertyMap now reads floatTop to place its own search
+  // bar and chips below the header instead.
+  const usesFloatTop = tab === 'leadmatch' || tab === 'mygroup' || tab === 'crm' || tab === 'marketplace';
   // Lead Match: its chat box is the bottom element; it keeps the safe area clear.
   const floatingFooter = tab === 'leadmatch';
   const [kbVisible, setKbVisible] = useState(false);
@@ -465,7 +469,9 @@ export default function HomeDashboard() {
   // sat flush against the bottom edge with no safe-area inset — the same gap the
   // Lead Match chat box gets. Added groupRoomOpen to both expressions so the
   // composer clears the home indicator on devices that have one.
-  const contentPad = tab === 'leadmatch' || kbVisible || groupRoomOpen ? 0 : Math.max(insets.bottom, 0);
+  // Project (marketplace) also gets 0 so the map runs to the bottom edge;
+  // PropertyMap lifts its own preview cards and buttons by the safe-area inset.
+  const contentPad = tab === 'leadmatch' || tab === 'marketplace' || kbVisible || groupRoomOpen ? 0 : Math.max(insets.bottom, 0);
   // Was the floating bottom pill's height (56 + gaps), so the chat box sat above it.
   // The pill is gone; the chat box with the Buy/Sell/Rent bar above it only needs the safe area.
   const floatBottom = (floatingFooter || groupRoomOpen) && !kbVisible ? Math.max(insets.bottom, 0) : 0;
@@ -850,8 +856,11 @@ const s = StyleSheet.create({
   navbar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.62)', overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(49,85,231,0.10)',
+    // Solid now. It was rgba(255,255,255,0.62), so map tiles and chat content
+    // scrolling under the floating header showed through and hurt readability.
+    backgroundColor: colors.white,
+    borderWidth: 1, borderColor: colors.line,
+    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   navLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   menuBtn: { padding: 2 },
@@ -981,7 +990,9 @@ const s = StyleSheet.create({
   navItem: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 999 },
   navItemActive: { backgroundColor: 'rgba(49,85,231,0.10)' },
   // Top tab row: same frosted pill as the header, directly under it.
-  topTabs: { flexDirection: 'row', alignItems: 'center', height: 50, marginTop: 6, paddingHorizontal: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.62)', borderWidth: 1, borderColor: 'rgba(49,85,231,0.10)', overflow: 'hidden' },
+  // Solid white (was rgba(255,255,255,0.62)) so content behind the tab bar no
+  // longer shows through. The active tab's blue slidingPill below is unchanged.
+  topTabs: { flexDirection: 'row', alignItems: 'center', height: 50, marginTop: 6, paddingHorizontal: 6, borderRadius: 999, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', elevation: 2 },
   // Sliding pill behind the active tab button — absolutely positioned so it
   // never affects the flex layout of the tab row.  left and width are both
   // Animated.Values driven by Animated.spring() on each tab switch.
