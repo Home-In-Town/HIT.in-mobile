@@ -23,6 +23,7 @@ import { cleanAreaText } from '../lib/displayText';
 import { isPlotData, plotSizeLabel } from '../lib/plotSummary';
 import { postDraftStorage, chatClearedBeforeIdStorage } from '../lib/storage';
 import { shouldAutoScrollToEnd } from '../lib/autoScroll';
+import { isCleanIntentStart } from '../lib/aiIntentStart';
 import { waUrl } from '../lib/phone';
 import { useAuth } from '../lib/authContext';
 import { useToast } from './Toast';
@@ -237,6 +238,9 @@ export default function AiAssistant({
   useEffect(() => { messagesRef.current = messages; }, [messages]);
   // Latest active question template, for stable callbacks.
   const activeTemplateRef = useRef<Template | undefined>(undefined);
+  // True while a Buy / Sell / Rent quick-start is running, so a second tap (or
+  // the host re-draining its pending intent) cannot start a parallel reset.
+  const intentStartingRef = useRef(false);
   // Coordinates of the city chosen in this conversation. Used to bias the
   // locality autocomplete to that city (Civil Lines in Nagpur, not elsewhere).
   const [cityGeo, setCityGeo] = useState<{ lat: number; lng: number } | null>(null);
@@ -404,6 +408,9 @@ export default function AiAssistant({
         // Resume the existing flow exactly where it left off.
         setFlowState(res.flowState);
         setMessages(history);
+        // Mirror synchronously: startWithIntent reads this right after awaiting
+        // open(), before React has rendered and run the mirror effect.
+        messagesRef.current = history;
       } else {
         // Conversation was complete (or empty): append a fresh Step-1 question to
         // continue below the existing history, without deleting it.
@@ -415,7 +422,9 @@ export default function AiAssistant({
         } catch {
           setFlowState(res.flowState);
         }
-        setMessages(freshQuestion ? [...history, freshQuestion] : history);
+        const next = freshQuestion ? [...history, freshQuestion] : history;
+        setMessages(next);
+        messagesRef.current = next; // see the synchronous mirror note above
       }
       // Clear undo/redo history so old state can't be restored.
       setUndoStack([]);
@@ -581,6 +590,8 @@ export default function AiAssistant({
     //    exactly that — it awaits exitChat() then flips aiMode off).
     if (!mountedRef.current) return;
     setMessages([]);
+    messagesRef.current = [];
+    activeTemplateRef.current = undefined;
     setFlowState(null);
     setUndoStack([]);
     setRedoStack([]);
@@ -619,18 +630,39 @@ export default function AiAssistant({
   // quick-start). If the conversation is already past the intent question we
   // reset first, so the chosen intent always applies to a clean flow. The
   // answer goes through the normal submit path — no special-casing downstream.
+  //
+  // Previous behaviour, and why one chip tap reset the flow two or three times
+  // (prod logs, 19 Dec 2026: open, open, new, new, open, open, answer, open,
+  // new, open within ~12 s):
+  //  - It awaited open() only when sessionIdRef was empty. open() sets the
+  //    session id as soon as the first request returns, while its own newLead
+  //    is still running, so this ran concurrently with the mount open().
+  //  - It decided "already at the intent question?" from activeTemplateRef,
+  //    which an effect updates only AFTER React renders. Read straight after
+  //    `await open()` it was still stale, so the decision was wrong.
+  //  - A fresh intent question with an older conversation above it counted as
+  //    "at intent", so the old chat stayed on screen instead of starting over.
+  // Now: wait for any in-flight open, decide from the synchronously mirrored
+  // messages with isCleanIntentStart, and ignore re-entrant taps.
   const startWithIntent = useCallback(async (intentValue: 'sell' | 'buy' | 'rent') => {
-    setEnded(false);
-    if (!sessionIdRef.current) await open();
+    if (intentStartingRef.current) return;
+    intentStartingRef.current = true;
+    try {
+      setEnded(false);
+      if (openInFlightRef.current) await openInFlightRef.current;
+      if (!sessionIdRef.current) await open();
+      if (!sessionIdRef.current) return; // open failed; it already toasted
 
-    // Already sitting on the intent question? Then just answer it.
-    const atIntent = activeTemplateRef.current?.slotId === 'intent';
-    if (!atIntent) {
-      await resetConversation();
-      await open();
+      if (!isCleanIntentStart(messagesRef.current)) {
+        await resetConversation();
+        await open();
+      }
+      if (!mountedRef.current) return;
+
+      submit('intent', intentValue, INTENT_LABEL[intentValue] || intentValue);
+    } finally {
+      intentStartingRef.current = false;
     }
-
-    submit('intent', intentValue, INTENT_LABEL[intentValue] || intentValue);
   }, [open, resetConversation, submit]);
 
   // The "Add to Group" picker (openAddToGroup / addToRoom / shareMatchToRoom,
