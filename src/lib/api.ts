@@ -3303,3 +3303,61 @@ export const groupInfoApi = {
     return handleResponse<{ _id: string }>(response);
   },
 };
+
+// Group "Documentation" (builder and property groups). Contract: plan.md 'Backend API
+// contract'. Write calls are multipart because the backend's PUT shares the upload
+// middleware; like uploadGroupAttachment, no manual Content-Type so fetch sets the boundary.
+export type GroupDocument = {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  url: string;
+  uploadedBy: { id: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+async function groupDocsForm(
+  fields: { name?: string; file?: { uri: string; name: string; mimeType: string } },
+): Promise<{ headers: Record<string, string>; form: FormData }> {
+  const token = await tokenStorage.get();
+  const form = new FormData();
+  if (fields.file) {
+    form.append('file', { uri: fields.file.uri, name: fields.file.name, type: fields.file.mimeType } as any);
+  }
+  if (fields.name) form.append('name', fields.name);
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return { headers, form };
+}
+
+const groupDocsUrl = (roomId: string, docId?: string) =>
+  `${API_URL}/group-chat/rooms/${encodeURIComponent(roomId)}/documents${docId ? `/${encodeURIComponent(docId)}` : ''}`;
+
+export const groupDocsApi = {
+  async list(roomId: string): Promise<{ documents: GroupDocument[]; canManage: boolean }> {
+    const response = await fetch(groupDocsUrl(roomId), { headers: await authHeaders() });
+    return handleResponse<{ documents: GroupDocument[]; canManage: boolean }>(response);
+  },
+  async upload(opts: { roomId: string; uri: string; name: string; mimeType: string }): Promise<GroupDocument> {
+    const { headers, form } = await groupDocsForm({ file: { uri: opts.uri, name: opts.name, mimeType: opts.mimeType }, name: opts.name });
+    const response = await fetch(groupDocsUrl(opts.roomId), { method: 'POST', headers, body: form });
+    return (await handleResponse<{ document: GroupDocument }>(response)).document;
+  },
+  async replace(opts: { roomId: string; docId: string; uri: string; name: string; mimeType: string }): Promise<GroupDocument> {
+    // The document's display name is kept; only the stored file changes.
+    const { headers, form } = await groupDocsForm({ file: { uri: opts.uri, name: opts.name, mimeType: opts.mimeType } });
+    const response = await fetch(groupDocsUrl(opts.roomId, opts.docId), { method: 'PUT', headers, body: form });
+    return (await handleResponse<{ document: GroupDocument }>(response)).document;
+  },
+  async rename(roomId: string, docId: string, name: string): Promise<GroupDocument> {
+    const { headers, form } = await groupDocsForm({ name });
+    const response = await fetch(groupDocsUrl(roomId, docId), { method: 'PUT', headers, body: form });
+    return (await handleResponse<{ document: GroupDocument }>(response)).document;
+  },
+  async remove(roomId: string, docId: string): Promise<void> {
+    const response = await fetch(groupDocsUrl(roomId, docId), { method: 'DELETE', headers: await authHeaders() });
+    await handleResponse<unknown>(response);
+  },
+};
