@@ -151,6 +151,14 @@ export function canScheduleSiteVisit(room?: GroupRoom | null, isAiRoom = false):
   return canUseGroupCardActions(room, isAiRoom) && room?.roomType === 'project' && !!room.project?.id;
 }
 
+/**
+ * The Site Visit / Documentation / Legal Team pill row above the composer.
+ * Builder (company) and project (property) rooms only; never area, universal or
+ * AI Assist. Same eligibility as the server's documents API (isDocumentRoom).
+ */
+export function canShowGroupActionBar(room?: GroupRoom | null, isAiRoom = false): boolean {
+  return !!room && !isAiRoom && !room.isUniversal && (room.roomType === 'builder' || room.roomType === 'project');
+}
 // Display name override: the universal / "HIT Community" room shows as "AI Lead Matching".
 export function roomDisplayName(room?: GroupRoom | null): string {
   if (!room) return '';

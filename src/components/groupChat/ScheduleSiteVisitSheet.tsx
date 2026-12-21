@@ -13,6 +13,7 @@ import { Calendar, Check, X } from '../../icons';
 import { humanLeadsApi, siteVisitsApi, type HumanLead } from '../../lib/api';
 import { colors, radius } from '../../theme';
 import { useToast } from '../Toast';
+import DateField from './DateField';
 import { firstNameOnly, scheduleOutcomeNotice, validateVisitSchedule } from '../../lib/groupChat/siteVisitCard';
 
 export default function ScheduleSiteVisitSheet({ visible, projectId, projectName, onClose }: {
@@ -130,7 +131,7 @@ export default function ScheduleSiteVisitSheet({ visible, projectId, projectName
             ) : null}
 
             <Text style={st.label}>Visit date</Text>
-            <TextInput style={st.input} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" placeholderTextColor={colors.muted} autoCapitalize="none" />
+            <DateField value={date} onChange={setDate} />
             <Text style={st.label}>Visit time</Text>
             <TextInput style={st.input} value={time} onChangeText={setTime} placeholder="e.g. 11:00 AM" placeholderTextColor={colors.muted} />
 

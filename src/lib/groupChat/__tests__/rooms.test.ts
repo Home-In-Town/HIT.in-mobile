@@ -3,7 +3,7 @@
 // `.filter(Boolean).join(' · ')` — so what is really pinned here is which
 // segments are ABSENT: a project count the server has not sent yet, and a
 // project that failed to populate must never reach the row as 'undefined'.
-import { canUseGroupCardActions, quotationParamsForRoom, roomDisplayName, roomIsVerified, roomLines, roomTypeLabel } from '../rooms';
+import { canShowGroupActionBar, canUseGroupCardActions, quotationParamsForRoom, roomDisplayName, roomIsVerified, roomLines, roomTypeLabel } from '../rooms';
 import type { GroupRoom } from '../../api';
 
 const member = (id: string): GroupRoom['members'][number] => ({
@@ -201,5 +201,18 @@ describe('roomIsVerified', () => {
   it('is false for a project room even if a builder object is attached', () => {
     expect(roomIsVerified(room({ roomType: 'project', builder: { id: 'b1', isVerified: true } }))).toBe(false);
     expect(roomIsVerified(null)).toBe(false);
+  });
+});
+
+describe('canShowGroupActionBar', () => {
+  it('is true for builder and project rooms', () => {
+    expect(canShowGroupActionBar(room({ roomType: 'builder' }))).toBe(true);
+    expect(canShowGroupActionBar(room({ roomType: 'project' }))).toBe(true);
+  });
+  it('is false for area, universal and AI rooms', () => {
+    expect(canShowGroupActionBar(room({ roomType: 'area' }))).toBe(false);
+    expect(canShowGroupActionBar(room({ roomType: 'builder', isUniversal: true }))).toBe(false);
+    expect(canShowGroupActionBar(room({ roomType: 'project' }), true)).toBe(false);
+    expect(canShowGroupActionBar(null)).toBe(false);
   });
 });

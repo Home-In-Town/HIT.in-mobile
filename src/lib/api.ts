@@ -2371,8 +2371,9 @@ export interface GroupRoom {
    * and area rooms), so the client must treat it as "may be absent" and only
    * render Call / WhatsApp when it is actually present.
    */
-  // groupRole is the display role within this group (sales_manager | picker_site_visit |
-  // support_team | null). Previously absent from this type, so every check that read it
+  // groupRole is the display role within this group (sales_manager | picker/site_visit |
+  // support_team | legal_team | null). The picker value has a slash because that is the backend enum;
+  // mobile used to send picker_site_visit and got a 400, so Picker never saved. Previously absent from this type, so every check that read it
   // used `(m as any).groupRole` and always saw undefined — transformGroupRoom was not
   // passing it through. Now mapped explicitly in the transformer.
   members: Array<{ user: { id: string; name: string; role: string; companyName?: string; phone?: string }; role: string; groupRole?: string | null; joinedAt?: string }>;

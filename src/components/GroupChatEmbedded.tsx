@@ -87,10 +87,13 @@ import { normalizeMsg, isProjectSummaryMessage } from '../lib/groupChat/messages
 // useMemo, and handed to each bubble as a prop. unitStatusMeta went with
 // MessageBubble, which is the only thing that renders a status label.
 import { buildUnitDayGroups } from '../lib/groupChat/unitSummaries';
-import { GROUP_FILTERS, GROUP_FILTER_LABELS, canScheduleSiteVisit, canUseGroupCardActions, isOrphanedPropertyGroup, isPropertyRoomType, quotationParamsForRoom, roomDisplayName } from '../lib/groupChat/rooms';
+import { GROUP_FILTERS, GROUP_FILTER_LABELS, canScheduleSiteVisit, canShowGroupActionBar, canUseGroupCardActions, isOrphanedPropertyGroup, isPropertyRoomType, quotationParamsForRoom, roomDisplayName } from '../lib/groupChat/rooms';
 import { visitingCardSendError } from '../lib/groupChat/visitingCard';
 import VisitingCardSendSheet from './groupChat/VisitingCardSendSheet';
 import ScheduleSiteVisitSheet from './groupChat/ScheduleSiteVisitSheet';
+import GroupDocumentsSheet from './groupChat/GroupDocumentsSheet';
+import DateField from './groupChat/DateField';
+import { GROUP_ROLE_OPTIONS, groupRoleLabel, membersWithRole } from '../lib/groupChat/roles';
 import { Calendar as CalendarIcon } from '../icons';
 // MatchGroupInfo moved to lib/groupChat/rooms because it has a reader on each
 // side of the phase-3 split: handlePreviewMatch here and GroupMatchCard in
@@ -511,6 +514,12 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [savingSiteVisit, setSavingSiteVisit] = useState(false);
   // Support Team bottom sheet (Part 4).
   const [showSupportTeam, setShowSupportTeam] = useState(false);
+  const [showLegalTeam, setShowLegalTeam] = useState(false);
+  const [showDocuments, setShowDocuments] = useState(false);
+  // Builder rooms hold many properties, so Site Visit first asks which one. The pick
+  // lives here (not in the sheet) so the same ScheduleSiteVisitSheet serves both room types.
+  const [showVisitPicker, setShowVisitPicker] = useState(false);
+  const [siteVisitTarget, setSiteVisitTarget] = useState<{ id: string; name: string } | null>(null);
   // Notification preference for the group (AsyncStorage key: notif_pref_{roomId}).
   const [notifPref, setNotifPref] = useState<'all' | 'mute8h' | 'mute1w' | 'alwaysMute'>('all');
   // Add to Favourites local toggle.
@@ -762,6 +771,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const attachMenuAllowed = canUploadMedia || cardActionsAllowed || inventoryPostAllowed;
   // "Schedule site visit": project rooms only (see canScheduleSiteVisit).
   const scheduleVisitAllowed = canScheduleSiteVisit(activeRoom, isAiRoom);
+  // Site Visit / Documentation / Legal Team pills above the composer (builder + project rooms).
+  const actionBarAllowed = canShowGroupActionBar(activeRoom, isAiRoom);
   const [showScheduleVisit, setShowScheduleVisit] = useState(false);
 
   /**
@@ -1247,6 +1258,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // A company group shows that builder's properties as cards. Reset first so
     // the previous builder's inventory is never visible while this one loads.
     setBuilderProjects([]);
+    // A property picked in the previous builder room must not leak into this one.
+    setSiteVisitTarget(null);
+    setShowVisitPicker(false);
     // Reset the carousel too. `currentCardIndex` was never cleared here, so
     // switching from a builder with 8 properties to one with 2 resumed the
     // auto-scroll at index 5 and the strip sat parked past its own content. The
@@ -1579,6 +1593,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     setShowGroupMenu(false);
     setPropertyDrawerVisible(false);
     setShowScheduleVisit(true);
+  };
+
+  // Action-bar Site Visit pill. Project room: the room's own project, as the attach entry
+  // does. Builder room: previously no site-visit entry existed (no single project), so the
+  // user picks one of the group's properties first.
+  const openSiteVisitPill = () => {
+    if (activeRoom?.roomType === 'builder') {
+      if (builderProjects.length === 0) { toast.show('No properties in this group yet', 'info'); return; }
+      setShowVisitPicker(true);
+      return;
+    }
+    if (scheduleVisitAllowed) openScheduleVisit();
   };
 
   const openCardSend = () => {
@@ -5322,6 +5348,24 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           showed, giving two stacked input rows. */}
       {!composerHidden && !(aiActive && aiOwnsInput({ inputType: aiInputType })) && (
       <View style={s.composer}>
+        {/* Action bar: Site Visit / Documentation / Legal Team. Builder and project rooms only;
+            the attach row and the text row below are untouched. */}
+        {!aiActive && actionBarAllowed && (
+          <View style={s.actionBar}>
+            <Pressable onPress={openSiteVisitPill} style={s.actionPill} accessibilityRole="button" accessibilityLabel="Site Visit">
+              <CalendarIcon size={14} color={colors.brand} />
+              <Text style={s.actionPillText} numberOfLines={1}>Site Visit</Text>
+            </Pressable>
+            <Pressable onPress={() => setShowDocuments(true)} style={s.actionPill} accessibilityRole="button" accessibilityLabel="Documentation">
+              <FileText size={14} color={colors.brand} />
+              <Text style={s.actionPillText} numberOfLines={1}>Documentation</Text>
+            </Pressable>
+            <Pressable onPress={() => setShowLegalTeam(true)} style={s.actionPill} accessibilityRole="button" accessibilityLabel="Legal Team">
+              <Phone size={14} color={colors.brand} />
+              <Text style={s.actionPillText} numberOfLines={1}>Legal Team</Text>
+            </Pressable>
+          </View>
+        )}
         {/* Attachment options: Camera / Gallery / Files (group mode only) */}
         {/* Previously the whole row (and the paperclip) needed canUploadMedia,
             so a plain member had no 📎 at all. The media options keep that gate
@@ -6126,7 +6170,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     // creator could long-press. Now matches the same set who can manage the
                     // room elsewhere (canManageRoomAvatar: creator or any room admin).
                     const isGroupAdmin = infoAdmins.some(a => a.user.id === user?.id);
-                    const isSupportTeam = resolvedRole === 'support_team';
+                    // Legal Team gets the same WhatsApp-first contact buttons as Support Team.
+                    const isSupportTeam = resolvedRole === 'support_team' || resolvedRole === 'legal_team';
                     return (
                       <Pressable
                         key={`${m.user.id || 'member'}-${i}`}
@@ -6148,7 +6193,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                             {m.user.name || 'Member'}{isMe ? ' (You)' : ''}
                           </Text>
                           {resolvedRole ? (
-                            <Text style={gi2.memberRole} numberOfLines={1}>{resolvedRole.replace(/_/g, ' ')}</Text>
+                            <Text style={gi2.memberRole} numberOfLines={1}>{groupRoleLabel(resolvedRole)}</Text>
                           ) : (
                             <Text style={gi2.memberMeta} numberOfLines={1}>
                               {[m.user.role, m.user.companyName].filter(Boolean).join(' · ')}
@@ -6303,11 +6348,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         <Pressable style={gi2.roleOverlay} onPress={() => setRoleSheetMember(null)}>
           <Pressable style={gi2.roleSheet} onPress={() => {}}>
             <Text style={gi2.roleSheetTitle}>{roleSheetMember?.name}</Text>
-            {([
-              { role: 'sales_manager', label: 'Sales Manager' },
-              { role: 'picker_site_visit', label: 'Picker / Site Visit' },
-              { role: 'support_team', label: 'Support Team' },
-            ] as const).map(opt => (
+            {/* Previously an inline list that sent 'picker_site_visit'; the backend enum is
+                'picker/site_visit', so Picker always 400'd. Now one shared list. */}
+            {GROUP_ROLE_OPTIONS.map(opt => (
               <Pressable key={opt.role} style={gi2.roleOption} onPress={() => handleAssignGroupRole(roleSheetMember!.id, opt.role)} accessibilityRole="button">
                 <Text style={gi2.roleOptionText}>{opt.label}</Text>
               </Pressable>
@@ -6332,8 +6375,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               <Pressable onPress={() => setShowGroupInfoSiteVisit(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
             </View>
             <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20, gap: 10 }} keyboardShouldPersistTaps="handled">
-              <Text style={gi2.siteVisitLabel}>Date (YYYY-MM-DD)</Text>
-              <TextInput style={gi2.siteVisitInput} value={siteVisitForm.date} onChangeText={v => setSiteVisitForm(f => ({ ...f, date: v }))} placeholder="e.g. 2026-11-15" placeholderTextColor={colors.muted} autoCapitalize="none" />
+              <Text style={gi2.siteVisitLabel}>Date</Text>
+              {/* Previously a free-typed YYYY-MM-DD box (typos, past dates); now the native picker. */}
+              <DateField value={siteVisitForm.date} onChange={v => setSiteVisitForm(f => ({ ...f, date: v }))} style={gi2.siteVisitInput} />
               <Text style={gi2.siteVisitLabel}>Time</Text>
               <TextInput style={gi2.siteVisitInput} value={siteVisitForm.time} onChangeText={v => setSiteVisitForm(f => ({ ...f, time: v }))} placeholder="e.g. 11:00 AM" placeholderTextColor={colors.muted} />
               <Text style={gi2.siteVisitLabel}>Address</Text>
@@ -6386,6 +6430,75 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 </View>
               ));
             })()}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── Legal Team bottom sheet: members whose groupRole is 'legal_team'. Separate from Support Team. ── */}
+      <Modal visible={showLegalTeam} transparent animationType="slide" onRequestClose={() => setShowLegalTeam(false)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setShowLegalTeam(false)}>
+          <Pressable style={gi2.supportSheet} onPress={() => {}}>
+            <View style={gi2.siteVisitHeader}>
+              <Phone size={18} color={colors.brand} />
+              <Text style={gi2.siteVisitTitle}>Legal Team</Text>
+              <Pressable onPress={() => setShowLegalTeam(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
+            </View>
+            {(() => {
+              const legalMembers = membersWithRole(infoMembers, memberRoles, 'legal_team');
+              if (legalMembers.length === 0) {
+                return <Text style={[gi.emptyText, { padding: 20, textAlign: 'center' }]}>No legal team members assigned yet.</Text>;
+              }
+              return legalMembers.map((m, i) => (
+                <View key={`-${i}`} style={gi2.supportRow}>
+                  <View style={gi.memberAvatar}>
+                    <Text style={gi.memberInitial}>{(m.user.name || '?').charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={gi2.memberName} numberOfLines={1}>{m.user.name || 'Member'}</Text>
+                  </View>
+                  {!!m.user.phone && (
+                    <>
+                      <Pressable onPress={() => handleMemberWhatsApp(m.user.phone)} style={[gi.contactBtn, gi.contactBtnWa]} hitSlop={6} accessibilityRole="button" accessibilityLabel="WhatsApp">
+                        <MessageCircle size={13} color={colors.greenText} />
+                      </Pressable>
+                      <Pressable onPress={() => handleMemberCall(m.user.phone)} style={gi.contactBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="Call">
+                        <Phone size={13} color={colors.brand} />
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+              ));
+            })()}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ── Builder room: pick the property for Site Visit ── */}
+      <Modal visible={showVisitPicker && activeRoom?.roomType === 'builder'} transparent animationType="slide" onRequestClose={() => setShowVisitPicker(false)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setShowVisitPicker(false)}>
+          <Pressable style={gi2.supportSheet} onPress={() => {}}>
+            <View style={gi2.siteVisitHeader}>
+              <CalendarIcon size={18} color={colors.brand} />
+              <Text style={gi2.siteVisitTitle}>Select property</Text>
+              <Pressable onPress={() => setShowVisitPicker(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {builderProjects.map(project => (
+                <Pressable
+                  key={project.id}
+                  style={gi2.supportRow}
+                  onPress={() => { setSiteVisitTarget({ id: project.id, name: project.name }); setShowVisitPicker(false); setShowScheduleVisit(true); }}
+                  accessibilityRole="button"
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={gi2.memberName} numberOfLines={1}>{project.name}</Text>
+                    {!!(project.location || project.city) && (
+                      <Text style={gi2.memberMeta} numberOfLines={1}>{[project.location, project.city].filter(Boolean).join(', ')}</Text>
+                    )}
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -6486,11 +6599,20 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
       {/* "Schedule site visit" sheet. Same gate as the attach entry, so it can never
           open over a builder, area or AI room. */}
+      {/* Builder rooms reuse this sheet for the property picked in the Site Visit pill;
+          previously it could only open in a project room. */}
       <ScheduleSiteVisitSheet
-        visible={showScheduleVisit && !!activeRoom && scheduleVisitAllowed}
-        projectId={activeRoom?.project?.id}
-        projectName={(activeRoom?.project as any)?.name || (activeRoom?.project as any)?.projectName}
-        onClose={() => setShowScheduleVisit(false)}
+        visible={showScheduleVisit && !!activeRoom && (scheduleVisitAllowed || (activeRoom.roomType === 'builder' && !!siteVisitTarget))}
+        projectId={activeRoom?.roomType === 'builder' ? siteVisitTarget?.id : activeRoom?.project?.id}
+        projectName={activeRoom?.roomType === 'builder' ? siteVisitTarget?.name : (activeRoom?.project as any)?.name || (activeRoom?.project as any)?.projectName}
+        onClose={() => { setShowScheduleVisit(false); setSiteVisitTarget(null); }}
+      />
+
+      <GroupDocumentsSheet
+        visible={showDocuments && !!activeRoom && actionBarAllowed}
+        roomId={activeRoom?.id}
+        roomName={roomDisplayName(activeRoom)}
+        onClose={() => setShowDocuments(false)}
       />
 
       {/* ── Disappearing messages options (WhatsApp-style) ── */}
@@ -7602,6 +7724,9 @@ const s = StyleSheet.create({
   textRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
   attachBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: colors.slateBorder, backgroundColor: colors.slateBg, alignItems: 'center', justifyContent: 'center' },
   attachRow: { flexDirection: 'row', gap: 10, paddingBottom: 8, paddingHorizontal: 2 },
+  actionBar: { flexDirection: 'row', gap: 8 },
+  actionPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  actionPillText: { fontSize: 12, fontWeight: '700', color: colors.brand },
   attachOpt: { alignItems: 'center', gap: 4 },
   attachIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   attachLabel: { fontSize: 10, fontWeight: '700', color: colors.muted2 },
