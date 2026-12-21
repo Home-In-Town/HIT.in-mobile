@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, Image, ActivityIndicator, StyleSheet } from 'react-native';
-import { Building2 } from '../../icons';
+import { Building2, ChevronDown } from '../../icons';
 import { colors, unitColors } from '../../theme';
 import type { OwnerPortfolioProject, UnitStatus } from '../../lib/api';
 import { statusMeta } from '../../lib/units';
@@ -21,7 +21,7 @@ import PlotCardImage from '../plotmap/PlotCardImage';
 // name did nothing, which read as "card pr click kiya to detail nahi dhikhti".
 // `bp.actions` is deliberately left OUTSIDE that Pressable — nesting the two
 // buttons inside a pressable parent swallows their own taps.
-const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, opening, sharing, loadingDetails, onDetails, onOpenGroup, onShare }: {
+const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, opening, sharing, loadingDetails, onDetails, onOpenGroup, onShare, onShareOpen }: {
   project: OwnerPortfolioProject;
   opening: boolean;
   sharing: boolean;
@@ -30,6 +30,8 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
   onDetails: (project: OwnerPortfolioProject) => void;
   onOpenGroup: (project: OwnerPortfolioProject) => void;
   onShare: (project: OwnerPortfolioProject) => void;
+  /** Opens the property's Share & Open list as a popup over the chat. */
+  onShareOpen: (project: OwnerPortfolioProject) => void;
 }) {
   const plotCard = isPlotLike(project);
   const counts = unitCountsForCard(project, project.unitCounts);
@@ -129,6 +131,21 @@ const BuilderPropertyCard = React.memo(function BuilderPropertyCard({ project, o
           {loadingDetails ? <ActivityIndicator size="small" color={colors.brand} /> : <Text style={bp.unitMore}>›</Text>}
         </Pressable>
       ) : null}
+
+      {/* Share & Open arrow. Previously the card had no way to reach the Share &
+          Open list (Quotation, PDF, gallery, link, QR, map) except by opening the
+          details sheet first. It sits OUTSIDE the body Pressable (nested
+          pressables swallow taps) and the card reserves bottom padding so it never
+          covers the price line or the unit / plot rows. */}
+      <Pressable
+        onPress={() => onShareOpen(project)}
+        hitSlop={8}
+        style={({ pressed }) => [bp.arrow, pressed && { opacity: 0.7 }]}
+        accessibilityRole="button"
+        accessibilityLabel="Share and open"
+      >
+        <ChevronDown size={16} color={colors.brand} />
+      </Pressable>
     </View>
   );
 });
@@ -152,6 +169,20 @@ const bp = StyleSheet.create({
     borderColor: colors.line,
     borderRadius: 12,
     overflow: 'hidden',
+    paddingBottom: 28,
+  },
+  arrow: {
+    position: 'absolute',
+    right: 6,
+    bottom: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cover: { width: '100%', height: 84, backgroundColor: '#DCFCE7' },
   coverFallback: { alignItems: 'center', justifyContent: 'center' },

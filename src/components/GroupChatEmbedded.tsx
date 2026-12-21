@@ -40,7 +40,7 @@ import { useAuth } from '../lib/authContext';
 import { can } from '../lib/permissions';
 import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
-import { colors, FLOAT_NAV_SPACE } from '../theme';
+import { colors, FLOAT_NAV_SPACE, radius } from '../theme';
 import { useFloatTop, useFloatBottom } from '../lib/floatChrome';
 import type { ProjectUnit, UnitStatus } from '../lib/api';
 import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf, unitModeFor } from '../lib/units';
@@ -81,6 +81,7 @@ import { fmtPrice, noop } from '../lib/groupChat/formatting';
 import { cleanAreaText } from '../lib/displayText';
 import { isPlotData, plotRows, plotSizeLabel } from '../lib/plotSummary';
 import { mediaUrls, oneUrl } from '../lib/groupChat/media';
+import { buildShareOpenItems, mapUrlFor } from '../lib/groupChat/shareOpenItems';
 import { CARD_GAP, BUILDER_STRIP_AUTOSCROLL_MS, cardStride } from '../lib/groupChat/stripGeometry';
 import { normalizeMsg, isProjectSummaryMessage } from '../lib/groupChat/messages';
 // buildUnitDayGroups stays: the day grouping is still computed HERE, once, in a
@@ -489,6 +490,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // to indicate; now it fetches, and a tap with no feedback reads as a dead card.
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
+  // Share & Open popup opened by a builder card's arrow. Separate from the
+  // property-room header list because a builder room has no active project: the
+  // popup works on the card's own property, fetched on demand.
+  const [shareOpenFor, setShareOpenFor] = useState<{ id: string; name: string } | null>(null);
+  const [shareOpenProject, setShareOpenProject] = useState<Project | null>(null);
+  const [shareOpenLoading, setShareOpenLoading] = useState(false);
+  const [shareOpenMode, setShareOpenMode] = useState<'list' | 'qr'>('list');
   // WhatsApp-style group info, opened by tapping the thread header. Exit / Delete
   // Group live in here now (they used to be in the 3-dot menu).
   const [showGroupInfo, setShowGroupInfo] = useState(false);
@@ -3676,13 +3684,26 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // ── Project media menu ──
   const activeProject = () => (activeRoom?.project as any) || {};
   const activeProjectId = () => String(activeProject().id || activeProject()._id || '');
-  const safeProjectFileName = (suffix: string) => {
-    const base = String(activeProject().projectName || activeRoom?.name || 'project')
+  // The share handlers below read the ACTIVE room's project. That is the right
+  // property in a project room but not in a builder room, where the active room
+  // has no project and the property in question is a builder card. They now take
+  // an optional explicit target; with none they behave exactly as before. A
+  // target is only accepted when it is an object with a string id, so a handler
+  // wired as `onPress={handleShareLink}` (which receives the press event) still
+  // falls back to the active project.
+  type ShareTarget = { id: string; name?: string; slug?: string };
+  // | object on the press-wired handlers lets the press event type-check.
+  const asTarget = (t: unknown): ShareTarget | undefined =>
+    t && typeof t === 'object' && typeof (t as any).id === 'string' && (t as any).id ? (t as ShareTarget) : undefined;
+  const safeProjectFileName = (suffix: string, target?: ShareTarget) => {
+    const tg = asTarget(target);
+    const base = String(tg ? (tg.name || 'project') : (activeProject().projectName || activeRoom?.name || 'project'))
       .replace(/[^a-zA-Z0-9_-]/g, '_');
     return `${base}_${suffix}`;
   };
-  const plainProjectUrl = () => {
-    const slug = activeProject().slug;
+  const plainProjectUrl = (target?: ShareTarget) => {
+    const tg = asTarget(target);
+    const slug = tg ? tg.slug : activeProject().slug;
     return slug ? `https://homeintown.in/visit/${slug}` : 'https://homeintown.in';
   };
 
@@ -3699,14 +3720,15 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * (design review #4). The only callers are handleShareLink and
    * handleDownloadQr.
    */
-  const resolveShareUrl = async (type: 'link' | 'qr') => {
-    const pid = activeProjectId();
+  const resolveShareUrl = async (type: 'link' | 'qr', target?: ShareTarget) => {
+    const tg = asTarget(target);
+    const pid = tg ? tg.id : activeProjectId();
     if (!pid) throw new Error('No project linked to this group');
     try {
       const result = await shareApi.generateToken(pid, type);
-      return result.shareUrl || plainProjectUrl();
+      return result.shareUrl || plainProjectUrl(tg);
     } catch {
-      return plainProjectUrl();
+      return plainProjectUrl(tg);
     }
   };
 
@@ -3715,10 +3737,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * back to copying it if the sheet cannot be shown. (Download QR deliberately
    * does NOT use the share sheet — that was a separate bug.)
    */
-  const handleShareLink = async () => {
+  const handleShareLink = async (target?: ShareTarget | object) => {
+    const tg = asTarget(target);
     try {
-      const url = await resolveShareUrl('link');
-      const name = activeProject().projectName || activeRoom?.name || 'this property';
+      const url = await resolveShareUrl('link', tg);
+      const name = tg ? (tg.name || 'this property') : (activeProject().projectName || activeRoom?.name || 'this property');
       try {
         await Share.share({ message: `${name}\n${url}`, url });
       } catch {
@@ -3746,8 +3769,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * guard below never fired) and saved it as application/pdf — a corrupt file
    * handed to the OS viewer. No brochure now means a clear toast.
    */
-  const handleDownloadPdf = async (explicitUrl?: string) => {
-    const pid = activeProjectId();
+  const handleDownloadPdf = async (explicitUrl?: string, target?: ShareTarget) => {
+    const tg = asTarget(target);
+    const pid = tg ? tg.id : activeProjectId();
     if (!pid) { toast.show('No project linked to this group', 'error'); return; }
 
     const url = explicitUrl || oneUrl(activeProject().media?.brochurePdf);
@@ -3755,7 +3779,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
     toast.show('Downloading PDF…', 'info');
     try {
-      const target = `${FileSystem.cacheDirectory}${safeProjectFileName('Brochure.pdf')}`;
+      const target = `${FileSystem.cacheDirectory}${safeProjectFileName('Brochure.pdf', tg)}`;
       const result = await FileSystem.downloadAsync(url, target);
       if (result.status !== 200) throw new Error('PDF download failed');
 
@@ -3782,9 +3806,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * including the Clipboard fallback, so the row never dead-ends when the OS
    * share sheet cannot be shown.
    */
-  const handleShareVideos = async (urls: string[]) => {
+  const handleShareVideos = async (urls: string[], target?: ShareTarget) => {
     if (!urls.length) { toast.show('No videos uploaded for this property', 'error'); return; }
-    const name = activeProject().projectName || activeRoom?.name || 'this property';
+    const tg = asTarget(target);
+    const name = tg ? (tg.name || 'this property') : (activeProject().projectName || activeRoom?.name || 'this property');
     const body = urls.length === 1 ? urls[0] : `${name}\n${urls.join('\n')}`;
     try {
       await Share.share({ message: body, url: urls[0] });
@@ -3852,13 +3877,14 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     };
   }, [qrExport, toast]);
 
-  const handleDownloadGallery = async () => {
-    const pid = (activeRoom?.project as any)?.id || (activeRoom?.project as any)?._id;
+  const handleDownloadGallery = async (target?: ShareTarget | object) => {
+    const tg = asTarget(target);
+    const pid = tg ? tg.id : ((activeRoom?.project as any)?.id || (activeRoom?.project as any)?._id);
     if (!pid) { toast.show('No project linked to this group', 'error'); return; }
     toast.show('Downloading gallery…', 'info');
     try {
       const { url, token } = await shareApi.galleryDownload(String(pid));
-      const name = ((activeRoom?.project as any)?.projectName || 'project').replace(/[^a-zA-Z0-9]/g, '_');
+      const name = String(tg ? (tg.name || 'project') : ((activeRoom?.project as any)?.projectName || 'project')).replace(/[^a-zA-Z0-9]/g, '_');
       const target = `${FileSystem.cacheDirectory}${name}_Gallery.zip`;
       const res = await FileSystem.downloadAsync(url, target, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -3871,6 +3897,52 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       }
     } catch (e: any) {
       toast.show(e?.message || 'Failed to download gallery', 'error');
+    }
+  };
+
+  // ── Builder card Share & Open popup ──
+  const closeShareOpen = () => {
+    setShareOpenFor(null);
+    setShareOpenProject(null);
+    setShareOpenLoading(false);
+    setShareOpenMode('list');
+  };
+  const handleShareOpenTap = useCallback(async (p: OwnerPortfolioProject) => {
+    setShareOpenMode('list');
+    setShareOpenProject(null);
+    setShareOpenFor({ id: p.id, name: p.name });
+    setShareOpenLoading(true);
+    try {
+      const full = await projectsApiExtended.getById(p.id);
+      setShareOpenProject(full);
+    } catch {
+      toast.show('Could not load this property', 'error');
+      setShareOpenFor(null);
+    } finally {
+      setShareOpenLoading(false);
+    }
+  }, [toast]);
+  // Close first, then act: the share sheet / navigation would otherwise open
+  // behind a still-visible popup. QR is the only row that stays in the popup.
+  const runShareOpenItem = (key: string) => {
+    const proj = shareOpenProject;
+    const tgt = shareOpenFor
+      ? { id: shareOpenFor.id, name: shareOpenFor.name, slug: proj?.slug }
+      : undefined;
+    if (!proj || !tgt) return;
+    if (key === 'qr') { setShareOpenMode('qr'); return; }
+    closeShareOpen();
+    switch (key) {
+      case 'quotation':
+        router.push({ pathname: '/(dashboard)/quotation-new', params: { projectId: tgt.id } } as any);
+        break;
+      case 'sharePdf': handleDownloadPdf(oneUrl(proj.brochureUrl), tgt); break;
+      case 'shareGallery': handleDownloadGallery(tgt); break;
+      case 'shareVideos': handleShareVideos(mediaUrls(proj.videos), tgt); break;
+      case 'shareLink': handleShareLink(tgt); break;
+      case 'openMap':
+        Linking.openURL(mapUrlFor(proj)).catch(() => toast.show('Could not open map', 'error'));
+        break;
     }
   };
 
@@ -5195,6 +5267,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                   onDetails={handleBuilderCardDetails}
                   onOpenGroup={handleOpenProjectGroup}
                   onShare={(p) => handleShareProject(p.id)}
+                  onShareOpen={handleShareOpenTap}
                 />
               ))}
             </ScrollView>
@@ -6940,6 +7013,48 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         </Pressable>
       </Modal>
 
+      {/* Builder card Share & Open popup. Centered over the chat, same rows as the
+          property header's Share & Open list, for the tapped card's property. */}
+      <Modal visible={!!shareOpenFor} transparent animationType="fade" onRequestClose={closeShareOpen}>
+        <Pressable style={pd.drawerQrOverlay} onPress={closeShareOpen}>
+          <Pressable style={pd.shareOpenCard} onPress={() => {}}>
+            <Text style={pd.drawerQrTitle} numberOfLines={1}>{shareOpenFor?.name || ''}</Text>
+            {shareOpenLoading || !shareOpenProject ? (
+              <ActivityIndicator color={colors.brand} style={{ marginVertical: 24 }} />
+            ) : shareOpenMode === 'qr' ? (
+              <>
+                {shareOpenProject.slug ? (
+                  <View style={pd.drawerQrBox}>
+                    <QRCode value={`https://homeintown.in/projects/${shareOpenProject.slug}`} size={200} />
+                  </View>
+                ) : (
+                  <Text style={pd.drawerQrUnavailable}>Link not available</Text>
+                )}
+                <Pressable style={pd.shareOpenBack} onPress={() => setShareOpenMode('list')} accessibilityRole="button">
+                  <Text style={pd.drawerActionLabel}>Back</Text>
+                </Pressable>
+              </>
+            ) : (
+              <View style={{ alignSelf: 'stretch', marginTop: 12 }}>
+                {buildShareOpenItems({
+                  brochureUrl: oneUrl(shareOpenProject.brochureUrl),
+                  galleryImages: mediaUrls(shareOpenProject.galleryImages),
+                  videos: mediaUrls(shareOpenProject.videos),
+                  googleMapLink: shareOpenProject.googleMapLink,
+                  latitude: shareOpenProject.latitude,
+                  longitude: shareOpenProject.longitude,
+                }).map(item => (
+                  <Pressable key={item.key} style={pd.drawerActionRow} onPress={() => runShareOpenItem(item.key)}>
+                    <Text style={pd.drawerActionLabel}>{item.label}</Text>
+                    <Text style={ph.rowChevron}>›</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* QR code modal — opened from the action buttons row in the property
           details drawer. Slug comes from drawerProject when loaded; proj
           (room projection) has no slug field. */}
@@ -8098,6 +8213,8 @@ const pd = StyleSheet.create({
   drawerQrSub: { fontSize: 12, color: colors.muted2, marginBottom: 20, maxWidth: 220, textAlign: 'center' },
   drawerQrBox: { padding: 12, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
   drawerQrUnavailable: { fontSize: 14, color: colors.muted, paddingVertical: 20 },
+  shareOpenCard: { backgroundColor: colors.white, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 16, alignItems: 'center', width: '88%', maxWidth: 340 },
+  shareOpenBack: { alignSelf: 'stretch', marginTop: 12, paddingVertical: 12, alignItems: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.line },
   drawerQrClose: { position: 'absolute', top: 12, right: 12, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center' },
 });
 
