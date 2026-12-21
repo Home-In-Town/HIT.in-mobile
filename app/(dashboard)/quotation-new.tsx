@@ -794,7 +794,7 @@ export default function QuotationNewScreen() {
           </Pressable>
           <Pressable style={s.outlineBtn} onPress={() => router.replace('/(dashboard)/quotations' as any)} accessibilityRole="button">
             <FileText size={15} color={colors.brand} />
-            <Text style={s.outlineText}>Meri Quotations</Text>
+            <Text style={s.outlineText}>My Quotations</Text>
           </Pressable>
           <Pressable style={s.outlineBtn} onPress={onNewQuotation} accessibilityRole="button">
             <Text style={s.outlineText}>Nayi quotation</Text>

@@ -54,7 +54,7 @@ const DRAWER_W = Math.min(300, SCREEN_W * 0.8);
 const NAV_ICONS: Record<string, any> = {
   Overview: LayoutDashboard, Projects: Building2, Marketplace: ShoppingBag, Analytics: BarChart3,
   Organizations: Building, Users: Shield, 'My Card': CreditCard,
-  'Meri Quotations': FileText, Notifications: Bell, Profile: User,
+  'My Quotations': FileText, Notifications: Bell, Profile: User,
 };
 
 interface Props {

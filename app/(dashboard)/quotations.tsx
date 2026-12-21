@@ -1,4 +1,4 @@
-// Meri Quotations — the quotations this user created (GET /quotations is
+// My Quotations — the quotations this user created (GET /quotations is
 // own-only), filterable by status, with a detail sheet to mark a quotation
 // accepted / rejected / cancelled and to re-share its PDF.
 //
@@ -282,7 +282,7 @@ export default function QuotationsScreen() {
     <View style={[s.root, { paddingTop: insets.top }]}>
       <View style={s.header}>
         <MenuButton />
-        <Text style={s.title}>Meri Quotations</Text>
+        <Text style={s.title}>My Quotations</Text>
         <Pressable onPress={goNew} hitSlop={8} style={s.addBtn} accessibilityRole="button" accessibilityLabel="Nayi quotation">
           <Plus size={18} color={colors.white} />
         </Pressable>

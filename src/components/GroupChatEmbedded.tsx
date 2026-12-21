@@ -4591,9 +4591,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // for the same reason documented at dGallery — a deleted asset would fall
   // back to the stale room projection exactly when fresh data says it is gone.
   const phCover = oneUrl(drawerProject ? drawerProject.coverImage : proj?.media?.coverImage);
-  // Cover first, then gallery — the same composition the ProjectDetailsModal
-  // green variant uses for its gallery row (eca7ee0), tiles at 280×180.
-  const phImages = phCover && !dGallery.includes(phCover) ? [phCover, ...dGallery] : dGallery;
   const phHasPrice = !!(drawerProject?.startingPrice ?? proj?.pricing?.startingPrice);
   const phStatus = String(drawerProject?.projectStatus || proj?.projectStatus || '').replace(/[-_]/g, ' ');
   const phName = drawerProject?.name || proj?.projectName || activeRoom.name;
@@ -4627,13 +4624,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       // handlers, same pd.drawerActionBtn styles) so the two surfaces can never
       // drift apart in behaviour or looks.
       <View style={ph.header}>
-        {phImages.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {phImages.map((u, i) => (
-              <Image key={`${u}-${i}`} source={{ uri: u }} style={ph.galleryTile} resizeMode="cover" />
-            ))}
-          </ScrollView>
-        )}
+        {/* The photo gallery row that used to sit here was removed on request:
+            the project group header no longer shows images. The photos stay
+            reachable from the Share & Open list ("Share Gallery"). */}
         <View style={ph.infoRow}>
           {!![proj?.location, proj?.city].filter(Boolean).length && (
             <Text style={ph.infoText} numberOfLines={1}>
@@ -4652,20 +4645,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         {/* Action pills (Quotation, Share, QR, Map, Brochure) removed — these
             actions are now available in the SHARE & OPEN list below. */}
 
-        {/* Section 1 — Videos row */}
-        {dVideos.length > 0 && (
-          <View style={ph.sectionBlock}>
-            <Text style={ph.sectionLabel}>VIDEOS</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={ph.galleryScroll}>
-              {dVideos.map((url, i) => (
-                <Pressable key={i} style={ph.videoTile} onPress={() => Linking.openURL(url)}>
-                  <Text style={ph.videoPlayIcon}>▶</Text>
-                  <Text style={ph.videoIndex}>Video {i + 1}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-        )}
+        {/* The Videos row was removed on request (same as the gallery above).
+            Videos stay reachable from the Share & Open list ("Share Videos"). */}
 
         {/* Section 2 — Plot Layout (only if plot/land project) */}
         {(isPlotData(drawerProject) || isPlotLike(proj)) && (
@@ -8003,7 +7984,6 @@ const ph = StyleSheet.create({
   // (m.galleryFull, eca7ee0): 280×180, radius 12, cream placeholder colour.
   // Spacing is a marginRight on the tile, not a container `gap`, matching how
   // that modal's row is built.
-  galleryTile: { width: 280, height: 180, borderRadius: 12, marginRight: 8, backgroundColor: colors.cream },
   infoRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   infoText: { fontSize: 12, fontWeight: '600', color: colors.muted2 },
   price: { fontSize: 12.5, fontWeight: '800', color: colors.brand },
@@ -8049,27 +8029,6 @@ const ph = StyleSheet.create({
     width: '100%' as any,
     height: 200,
     borderRadius: 12,
-    marginTop: 4,
-  },
-  galleryScroll: {
-    marginTop: 4,
-  },
-  videoTile: {
-    width: 160,
-    height: 100,
-    borderRadius: 10,
-    marginRight: 8,
-    backgroundColor: '#1a1a2e',
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  videoPlayIcon: {
-    fontSize: 28,
-    color: '#ffffff',
-  },
-  videoIndex: {
-    fontSize: 11,
-    color: '#aaaaaa',
     marginTop: 4,
   },
   rowChevron: {

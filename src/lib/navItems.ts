@@ -31,7 +31,7 @@ export const NAV_ENTRIES: NavEntry[] = [
   // Field Check-in removed — employee role no longer exists after DB migration (employee→agent).
   // { label: 'Field Check-in', route: '/(dashboard)/field', roles: ['employee'] },
   { label: 'My Card', route: '/(dashboard)/my-card', roles: ['*'] },
-  { label: 'Meri Quotations', route: '/(dashboard)/quotations', roles: ['*'] },
+  { label: 'My Quotations', route: '/(dashboard)/quotations', roles: ['*'] },
   { label: 'Notifications', route: '/(dashboard)/notifications', roles: ['*'] },
   { label: 'Profile', route: '/(dashboard)/profile', roles: ['*'] },
 ];

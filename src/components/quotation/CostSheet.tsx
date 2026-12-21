@@ -1,6 +1,6 @@
 // Cost sheet rows for a quotation: charge lines, the optional discount row,
 // agreement value, taxes and the grand total. Shared by the wizard's live
-// preview (quotationCalc result) and the Meri Quotations detail sheet (server
+// preview (quotationCalc result) and the My Quotations detail sheet (server
 // quotation), which have the same { lines, taxes, totals } shape.
 //
 // The discount row is driven by totals.discount > 0, not by the lines array
