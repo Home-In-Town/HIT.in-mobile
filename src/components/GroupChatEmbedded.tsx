@@ -42,6 +42,7 @@ import { useSocket } from '../hooks/useSocket';
 import { useToast } from './Toast';
 import { colors, FLOAT_NAV_SPACE, radius } from '../theme';
 import { useFloatTop, useFloatBottom } from '../lib/floatChrome';
+import { useKeyboardOverlap } from '../lib/useKeyboardOverlap';
 import type { ProjectUnit, UnitStatus } from '../lib/api';
 import { canEditUnits, statusMeta, setupFromUnits, previewUnitSetup, unitKindOf, unitModeFor } from '../lib/units';
 import UnitGrid from './units/UnitGrid';
@@ -688,6 +689,9 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // last rows slid under the floating chrome.
   const floatTop = useFloatTop();
   const floatBottom = useFloatBottom();
+  const kbOverlap = useKeyboardOverlap();
+  // Plain View on Android (see the root render for why); iOS keeps KAV.
+  const KeyboardWrapper: any = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
   // Previous behaviour (Decision 5a): for the headerless AI room this kept ONLY
   // inventory cards, newest first, plus my own text at the end, so the Lead Match
   // tab was a property feed and other people's chat, images, files and system
@@ -4918,7 +4922,19 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
 
   return (
     <>
-    <KeyboardAvoidingView style={{ flex: 1, paddingTop: topInset + (feedOnly ? 0 : floatTop), paddingBottom: feedOnly && showComposer ? floatBottom : 0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    {/* Android keyboard fix: this root used to be a KeyboardAvoidingView with
+        behavior undefined on Android, i.e. a no-op that relied on
+        windowSoftInputMode=adjustResize. With targetSdk 36, Android 15+
+        edge-to-edge enforcement stops the system resizing the window, so the
+        keyboard covered the composer and the typed text. Android now pads by the
+        measured keyboard overlap (0 when the OS did resize); iOS keeps
+        KeyboardAvoidingView 'padding'. */}
+    <KeyboardWrapper
+      ref={kbOverlap.ref}
+      onLayout={kbOverlap.onLayout}
+      style={{ flex: 1, paddingTop: topInset + (feedOnly ? 0 : floatTop), paddingBottom: (feedOnly && showComposer ? floatBottom : 0) + (Platform.OS === 'ios' ? 0 : kbOverlap.overlap) }}
+      {...(Platform.OS === 'ios' ? { behavior: 'padding' as const } : {})}
+    >
       {/* Thread header — hidden in headerless mode ONLY for the AI room, where the
           AI Leads hub supplies the single Groups · Chats · My Post · Matching tab
           row instead (it used to supply only Groups · Chats).
@@ -7498,7 +7514,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         </Pressable>
       </Modal>
 
-    </KeyboardAvoidingView>
+    </KeyboardWrapper>
     {createGroupModal}
     </>
   );
