@@ -110,6 +110,12 @@ export function useSocket() {
     return () => { s?.off('group_message_deleted', handler); };
   }, []);
 
+  /** Every message in a group was removed at once (admin "Restart Universal Group"). */
+  const onGroupMessagesCleared = useCallback((handler: (data: { roomId: string }) => void) => {
+    const s = socketRef.current;
+    s?.on('group_messages_cleared', handler);
+    return () => { s?.off('group_messages_cleared', handler); };
+  }, []);
   /**
    * A group's profile picture was changed or cleared by one of its admins.
    * `avatar: null` means cleared — fall back to the default room-type icon.
@@ -153,7 +159,7 @@ export function useSocket() {
     // Group
     joinGroup, leaveGroup, sendGroupMessage, sendGroupTyping,
     onGroupMessage, onGroupTyping, onMatchResults, onGroupDeleted, onGroupMessageDeleted,
-    onGroupAvatarUpdated, onProjectUnitsUpdated,
+    onGroupMessagesCleared, onGroupAvatarUpdated, onProjectUnitsUpdated,
     // Increments once the underlying socket is available. Include it in the deps
     // of any effect that subscribes, so the subscription is (re)attached rather
     // than silently no-op'ing when the socket wasn't ready on first run.

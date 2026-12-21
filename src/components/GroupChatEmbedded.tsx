@@ -967,6 +967,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     return unsub;
   }, [activeRoom?.id, socket.onGroupMessageDeleted, socket.ready]);
 
+  // Admin "Restart Universal Group" cleared every message server-side; empty the
+  // open thread so members see the fresh group without reopening it.
+  useEffect(() => {
+    const unsub = socket.onGroupMessagesCleared(({ roomId }) => {
+      if (!activeRoom?.id || String(roomId) !== activeRoom.id) return;
+      setMessages([]);
+    });
+    return unsub;
+  }, [activeRoom?.id, socket.onGroupMessagesCleared, socket.ready]);
+
   /**
    * Writes a server-authoritative avatar onto the open room and both cached room
    * lists at once, so the thread header and every list row converge in the same

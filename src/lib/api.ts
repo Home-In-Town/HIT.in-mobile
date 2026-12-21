@@ -2792,6 +2792,15 @@ export const groupChatApi = {
     );
     await handleResponse(r);
   },
+  /**
+   * Admin only. Soft-deletes every message in the universal (community) group
+   * for all users; members and the room are kept. Returns how many were cleared.
+   */
+  async restartUniversalGroup(): Promise<{ cleared: number }> {
+    const r = await fetch(`${API_URL}/group-chat/universal/restart`, { method: 'POST', headers: await authHeaders() });
+    const body = await handleResponse<any>(r);
+    return { cleared: Number(body?.cleared) || 0 };
+  },
   async showInterest(data: { projectId: string; messageId: string; roomId?: string }): Promise<any> {
     const r = await fetch(`${API_URL}/group-chat/interested`, { method: 'POST', headers: await authHeaders(), body: JSON.stringify(data) });
     return handleResponse<any>(r);

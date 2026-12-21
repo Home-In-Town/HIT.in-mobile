@@ -10,6 +10,10 @@ import {
 import { useAuth } from '../../src/lib/authContext';
 import { colors } from '../../src/theme';
 import { PageBackdrop, PhotoHeader, GradientCircle } from '../../src/components/AuthDecor';
+import { AlertTriangle } from '../../src/icons';
+import HoldToConfirmButton from '../../src/components/HoldToConfirmButton';
+import { groupChatApi } from '../../src/lib/api';
+import { useToast } from '../../src/components/Toast';
 
 // Warm card tokens (hardcoded to match the reference; near-white warm surfaces
 // that intentionally sit a shade off the cream page background).
@@ -45,6 +49,24 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const toast = useToast();
+  const isAdmin = user?.role === 'admin';
+  const [restarting, setRestarting] = React.useState(false);
+
+  // Admin-only "Restart Universal Group". The server re-checks the admin role;
+  // this screen only decides whether the danger card is shown at all.
+  const restartUniversal = async () => {
+    if (restarting) return;
+    setRestarting(true);
+    try {
+      const { cleared } = await groupChatApi.restartUniversalGroup();
+      toast.show(`Universal Group restarted: ${cleared} message${cleared === 1 ? '' : 's'} cleared`, 'success');
+    } catch (e: any) {
+      toast.show(e?.message || 'Could not restart the Universal Group', 'error');
+    } finally {
+      setRestarting(false);
+    }
+  };
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
@@ -101,6 +123,36 @@ export default function SettingsScreen() {
             <Row icon={<LogOut size={24} color={colors.red} />} label="Sign Out" danger onPress={() => logout()} />
           </View>
         </View>
+
+        {/* Danger zone: admins only, last on the page, all red. */}
+        {isAdmin && (
+          <View style={s.section}>
+            <View style={s.sectionHead}>
+              <View style={[s.sectionBar, { backgroundColor: colors.red }]} />
+              <Text style={[s.sectionLabel, { color: colors.redText }]}>DANGER ZONE · ADMIN</Text>
+            </View>
+            <View style={s.dangerCard}>
+              <View style={s.dangerHead}>
+                <View style={s.dangerIcon}><AlertTriangle size={24} color="#fff" /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.dangerTitle}>Restart Universal Group</Text>
+                  <Text style={s.dangerSub}>HIT Community · every user</Text>
+                </View>
+              </View>
+              <Text style={s.dangerText}>
+                This removes ALL messages and property cards from the Universal Group for EVERY user at once.
+                Members and property groups stay. This cannot be undone from the app.
+              </Text>
+              <HoldToConfirmButton
+                label="Hold 5 sec to restart"
+                holdingLabel="Keep holding…"
+                durationMs={5000}
+                busy={restarting}
+                onConfirm={restartUniversal}
+              />
+            </View>
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -126,4 +178,13 @@ const s = StyleSheet.create({
   rowLabel: { fontSize: 16.5, fontWeight: '800', color: colors.ink },
   rowSub: { fontSize: 13.5, color: SUB, marginTop: 3 },
   divider: { height: 1, backgroundColor: '#F4EADB', marginLeft: 92, marginRight: 16 },
+  dangerCard: {
+    backgroundColor: colors.redBg, borderRadius: 20, borderWidth: 2, borderColor: colors.red,
+    padding: 16, gap: 12,
+  },
+  dangerHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  dangerIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center' },
+  dangerTitle: { fontSize: 17, fontWeight: '800', color: colors.redText },
+  dangerSub: { fontSize: 12.5, color: colors.red, marginTop: 2, fontWeight: '600' },
+  dangerText: { fontSize: 13.5, lineHeight: 19, color: colors.redText, fontWeight: '600' },
 });
