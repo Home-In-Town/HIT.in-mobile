@@ -210,6 +210,8 @@ export const authApi = {
     businessState?: string;
     businessPinCode?: string;
     businessLogoUrl?: string;
+    /** Optional. An unknown code makes the server answer 400. */
+    referralCode?: string;
   }): Promise<{ message: string; bypassed?: boolean; token?: string }> {
     const response = await fetch(`${API_URL}/auth/register`, {
       method: 'POST',

@@ -75,6 +75,8 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cream } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="login" />
+      {/* Referral App Link landing (www.homeintown.in/join?ref=...). */}
+      <Stack.Screen name="join" />
       {/* Dashboard is the app's permanent home — gesture swipe-back from here
           closes the app (nothing to go back to). gestureEnabled/fullScreen both
           disabled so Android gesture navigation does not trigger an app exit. */}

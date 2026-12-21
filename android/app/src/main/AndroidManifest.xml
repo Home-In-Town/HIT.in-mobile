@@ -51,6 +51,19 @@
         <data android:scheme="hitmobile"/>
         <data android:scheme="in.homeintown.mobile"/>
       </intent-filter>
+      <!-- Referral App Link: https://www.homeintown.in/join?ref=HIT-XXXXXX opens
+           the app's /join route (app/join.tsx) instead of the website when the
+           app is installed. autoVerify needs /.well-known/assetlinks.json on
+           www.homeintown.in listing this package and its signing SHA-256.
+           Only /join is claimed, so every other website link stays in the
+           browser. Only www.homeintown.in is listed: autoVerify checks every host
+           in the filter, and the backend builds referral links on www. -->
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="https" android:host="www.homeintown.in" android:pathPrefix="/join"/>
+      </intent-filter>
     </activity>
   </application>
 </manifest>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -14,8 +14,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck, Check, Eye, EyeOff, HardHat, Building2 } from '../src/icons';
+import { Phone, Lock, User, Mail, ArrowRight, ShieldCheck, Check, Eye, EyeOff, HardHat, Building2, Tag } from '../src/icons';
 import { authApi } from '../src/lib/api';
+import { captureInstallReferrerOnce, clearPendingReferral, getPendingReferral } from '../src/lib/pendingReferral';
 import { useAuth } from '../src/lib/authContext';
 import { useToast } from '../src/components/Toast';
 import { colors, fonts } from '../src/theme';
@@ -57,6 +58,22 @@ export default function LoginScreen() {
   const [otpCode, setOtpCode] = useState('');
   const [role, setRole] = useState<'agent' | 'builder' | 'user'>('agent');
   const [companyName, setCompanyName] = useState('');
+  // Optional referral code. Mobile sign-up used to send none at all, so no app
+  // registration was ever credited to its referrer (prod had 0 referrals).
+  // Prefilled from a /join App Link or the Play Install Referrer.
+  const [referralCode, setReferralCode] = useState('');
+
+  // First open after a referred install / referral link: pick up the stored
+  // code and go straight to Register with it filled in.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      await captureInstallReferrerOnce();
+      const code = await getPendingReferral();
+      if (alive && code) { setReferralCode(code); setScreen('register'); }
+    })();
+    return () => { alive = false; };
+  }, []);
   const [isResetFlow, setIsResetFlow] = useState(false);
   const [forgotPhone, setForgotPhone] = useState('');
 
@@ -126,7 +143,11 @@ export default function LoginScreen() {
       const res = await authApi.register({
         name, phone: formatted, mpin, email, role,
         ...(role === 'builder' && { companyName: companyName.trim() }),
+        ...(referralCode.trim() && { referralCode: referralCode.trim().toUpperCase() }),
       });
+      // The server accepted the code (an unknown one is a 400 and lands in the
+      // catch below), so it must not prefill a later sign-up on this phone.
+      await clearPendingReferral();
       if ((res as any).bypassed) {
         toast.success('Registered successfully!');
         await checkAuth();
@@ -308,6 +329,20 @@ export default function LoginScreen() {
               <View style={{ height: 12 }} />
               <OField icon={<Mail size={20} color={colors.brand} />}>
                 <TextInput placeholder="Email (Optional)" placeholderTextColor={colors.muted2} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} style={o.input} />
+              </OField>
+              <View style={{ height: 12 }} />
+              <OField icon={<Tag size={20} color={colors.brand} />}>
+                <TextInput
+                  placeholder="Referral Code (Optional)"
+                  placeholderTextColor={colors.muted2}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  maxLength={24}
+                  value={referralCode}
+                  onChangeText={(t) => setReferralCode(t.toUpperCase().replace(/\s+/g, ''))}
+                  style={o.input}
+                  accessibilityLabel="Referral code, optional"
+                />
               </OField>
 
               <View style={{ height: 14 }} />
