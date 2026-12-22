@@ -38,6 +38,24 @@ describe('transformChatSession unreadCount', () => {
   });
 });
 
+describe('transformChatSession cardContext', () => {
+  let api: typeof import('../api');
+  beforeEach(() => {
+    jest.resetModules();
+    api = require('../api');
+  });
+  it('absent when the raw session has none', () => {
+    expect('cardContext' in api.transformChatSession({ _id: 's1' })).toBe(false);
+  });
+  it('maps ids and snapshot to strings', () => {
+    const s = api.transformChatSession({
+      _id: 's1',
+      cardContext: { messageId: 'm1', roomId: 'r1', posterId: 'p1', chatterId: 'c1', title: '2BHK', location: 'Besa', priceLabel: '₹56L' },
+    });
+    expect(s.cardContext).toEqual({ messageId: 'm1', roomId: 'r1', posterId: 'p1', chatterId: 'c1', title: '2BHK', location: 'Besa', priceLabel: '₹56L' });
+  });
+});
+
 describe('chatApi.getSessions', () => {
   let api: typeof import('../api');
   let fetchMock: jest.Mock;

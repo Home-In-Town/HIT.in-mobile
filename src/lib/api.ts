@@ -2110,6 +2110,19 @@ export interface ChatSession {
   lastMessage?: string;
   unreadCount: number;
   updatedAt: string;
+  // Present only on a chat opened from a Posted property card. Absent on every
+  // other session, so existing callers see no change.
+  cardContext?: CardChatContext;
+}
+
+export interface CardChatContext {
+  messageId: string;
+  roomId: string;
+  posterId: string;
+  chatterId: string;
+  title: string;
+  location: string;
+  priceLabel: string;
 }
 
 export interface ChatMessage {
@@ -2150,6 +2163,19 @@ export function transformChatSession(s: any, myId?: string): ChatSession {
         : (s?.lastMessage?.content ?? ''),
     unreadCount,
     updatedAt: s?.updatedAt || '',
+    ...(s?.cardContext?.messageId
+      ? {
+          cardContext: {
+            messageId: String(s.cardContext.messageId),
+            roomId: String(s.cardContext.roomId || ''),
+            posterId: String(s.cardContext.posterId || ''),
+            chatterId: String(s.cardContext.chatterId || ''),
+            title: String(s.cardContext.title || ''),
+            location: String(s.cardContext.location || ''),
+            priceLabel: String(s.cardContext.priceLabel || ''),
+          },
+        }
+      : {}),
   };
 }
 
@@ -2190,6 +2216,36 @@ export const chatApi = {
     if (params?.limit) q.set('limit', String(params.limit));
     const r = await fetch(`${API_URL}/chat/builders-network${q.toString() ? '?' + q.toString() : ''}`, { headers: await authHeaders() });
     return handleResponse<any>(r);
+  },
+};
+
+// Chats about one Posted property card (POST/GET /chat/card-chats/*).
+// handleResponse already throws ApiError(message = server `error`), so `open`
+// surfaces e.g. "You cannot chat about your own card" without extra code.
+export const cardChatApi = {
+  async open(messageId: string, myId?: string): Promise<{ session: ChatSession; isNew: boolean }> {
+    const r = await fetch(`${API_URL}/chat/card-chats/open`, {
+      method: 'POST',
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ messageId }),
+    });
+    const data = await handleResponse<{ session: any; isNew?: boolean }>(r);
+    return { session: transformChatSession(data.session, myId), isNew: !!data.isNew };
+  },
+  async list(messageId: string, myId?: string): Promise<{ count: number; sessions: ChatSession[] }> {
+    const r = await fetch(`${API_URL}/chat/card-chats/${encodeURIComponent(messageId)}`, { headers: await authHeaders() });
+    const data = await handleResponse<{ count?: number; sessions?: any[] }>(r);
+    const sessions = (data.sessions || []).map((s: any) => transformChatSession(s, myId));
+    return { count: Number(data.count ?? sessions.length) || 0, sessions };
+  },
+  async counts(messageIds: string[]): Promise<Record<string, number>> {
+    const r = await fetch(`${API_URL}/chat/card-chats/counts`, {
+      method: 'POST',
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ messageIds }),
+    });
+    const data = await handleResponse<{ counts?: Record<string, number> }>(r);
+    return data.counts || {};
   },
 };
 

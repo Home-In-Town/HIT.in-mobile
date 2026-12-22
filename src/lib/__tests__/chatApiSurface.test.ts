@@ -15,6 +15,12 @@ describe('chatApi surface', () => {
     expect((api.chatApi as any).qualify).toBeUndefined();
   });
 
+  it('cardChatApi exposes open/list/counts', () => {
+    for (const k of ['open', 'list', 'counts']) {
+      expect(typeof (api.cardChatApi as any)[k]).toBe('function');
+    }
+  });
+
   it('chatApi keeps getContacts/getSessions/getMessages/getBuildersNetwork', () => {
     for (const k of ['getContacts', 'getSessions', 'getMessages', 'getBuildersNetwork']) {
       expect(typeof (api.chatApi as any)[k]).toBe('function');

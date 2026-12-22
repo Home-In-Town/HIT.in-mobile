@@ -22,6 +22,8 @@ import { isSafeHttpUrl } from '../../lib/safeUrl';
 import type { UnitDayGroup } from '../../lib/groupChat/unitSummaries';
 import Tag from './Tag';
 import CardActions from './CardActions';
+import PostedCardActions from './PostedCardActions';
+import { cardChatMode } from '../../lib/groupChat/cardChats';
 import GroupMatchCard from './GroupMatchCard';
 import VisitingCardBubble from './VisitingCardBubble';
 // Legacy text-format shared cards (older clients posted the card as plain text);
@@ -38,7 +40,7 @@ import { cardProjectIdOf, inventoryCardKind } from '../../lib/groupChat/inventor
 // Memoised: without this, every keystroke in the composer (whose state lives in
 // GroupChatEmbedded) re-rendered every visible bubble in the thread.
 const MessageBubble = React.memo(function MessageBubble({ 
-  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted, groupProjectIds, onOpenCard,
+  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted, groupProjectIds, onOpenCard, onCardChat,
   unitDay, unitDayExpanded, setExpandedUnitDates, variant = 'classic', showHeader = true, isLastInRun = true
 }: {
   msg: GroupMessage; 
@@ -61,6 +63,11 @@ const MessageBubble = React.memo(function MessageBubble({
    * behaviour of joining/opening straight away via onJoinPropertyGroup.
    */
   onOpenCard?: (projectId: string, inv: InventoryCard, msgId: string) => void;
+  /**
+   * Chats action on Posted cards (universal room only). Absent = no Chats button,
+   * which is the previous behaviour. Must be a stable callback so the memo holds.
+   */
+  onCardChat?: (messageId: string, own: boolean, title: string) => void;
   /**
    * This message's day group, present ONLY on the first unit_update of a local
    * day; every later one gets undefined and renders nothing. Built once by the
@@ -635,6 +642,9 @@ const MessageBubble = React.memo(function MessageBubble({
     // Posted card (no project, or a project with no group): View Details only.
     // Chat variant: width comes from the shell and the broker row is dropped for
     // the same reason as above.
+    // Chats is offered only here (never on the Uploaded card above) and only in the
+    // chat variant with a live sender; see cardChatMode. Plain function, no hooks.
+    const chatMode = cardChatMode({ chatVariant: chat, kind: 'posted', senderId: msg.sender.id, meId, hasHandler: !!onCardChat });
     const postNode = (
       <Animated.View style={[chat ? mbs.propCardWrapChat : (isMe ? mbs.propCardWrapMe : mbs.propCardWrapThem), { backgroundColor: bgColor, borderRadius: 14 }]}>
         <Pressable onPress={openCard} accessibilityRole="button" accessibilityLabel={`${bubbleName}. View details`} style={mbs.propCard}>
@@ -668,12 +678,22 @@ const MessageBubble = React.memo(function MessageBubble({
               to the same onPropertyViewDetails handler the rest of the thread
               uses (which opens the property detail sheet); no new state, no new
               handler. Same CardActions row as GroupMatchCard for consistency. */}
-          <CardActions
-            tone="brand"
-            actions={[
-              { key: 'details', label: 'View Details', icon: 'details', ghost: true, onPress: () => onPropertyViewDetails(cardProjectId || '', inv, msg.id) },
-            ]}
-          />
+          {chatMode !== 'none' && onCardChat ? (
+            <PostedCardActions
+              messageId={msg.id}
+              mode={chatMode}
+              title={bubbleName}
+              onViewDetails={() => onPropertyViewDetails(cardProjectId || '', inv, msg.id)}
+              onCardChat={onCardChat}
+            />
+          ) : (
+            <CardActions
+              tone="brand"
+              actions={[
+                { key: 'details', label: 'View Details', icon: 'details', ghost: true, onPress: () => onPropertyViewDetails(cardProjectId || '', inv, msg.id) },
+              ]}
+            />
+          )}
         </Pressable>
       </Animated.View>
     );

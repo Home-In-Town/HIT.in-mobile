@@ -60,6 +60,7 @@ import PostCard from './groupChat/PostCard';
 import BuilderPropertyCard from './groupChat/BuilderPropertyCard';
 import Field from './groupChat/Field';
 import MessageBubble from './groupChat/MessageBubble';
+import CardChatsModal from './groupChat/CardChatsModal';
 import ChatWallpaper from './groupChat/ChatWallpaper';
 import { buildThreadRows, rowIndexOfMessage } from '../lib/groupChat/threadRows';
 import type { ThreadRow } from '../lib/groupChat/threadRows';
@@ -3082,6 +3083,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
    * Join Group page. A card with no linked project has no group, so it keeps the
    * detail view (handlePropertyViewDetails) instead of a dead tap.
    */
+  // Chats action on a Posted card. One state + a [] callback so MessageBubble's
+  // memo keeps holding (a fresh function per render would re-render every bubble).
+  const [cardChatTarget, setCardChatTarget] = useState<{ messageId: string; own: boolean; title: string } | null>(null);
+  const handleCardChat = useCallback((messageId: string, own: boolean, title: string) => {
+    setCardChatTarget({ messageId, own, title });
+  }, []);
+
   const handleOpenCard = useCallback((projectId: string, inv: InventoryCard, msgId: string) => {
     if (!projectId) { handlePropertyViewDetails('', inv, msgId); return; }
     const joinedRoom = myRooms.find(r => {
@@ -3654,6 +3662,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onPropertyCall={handlePropertyCall}
         onJoinPropertyGroup={handleJoinPropertyGroup}
         onOpenCard={handleOpenCard}
+        onCardChat={handleCardChat}
         groupProjectIds={groupProjectIds}
         onPreviewMatch={handlePreviewMatch}
         onDeleteMessage={handleDeleteMessage}
@@ -3682,7 +3691,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // `expandedUnitDates` stays in the deps — the boolean above would otherwise
     // go stale. That recreates renderMessage on a toggle, but every bubble's own
     // props still compare equal, so the memo keeps blocking their re-renders.
-    [user?.id, handleInterested, handlePropertyViewDetails, handlePropertyCall, handleJoinPropertyGroup, handleOpenCard, groupProjectIds, handlePreviewMatch, handleDeleteMessage, canUploadMedia, activeRoom?.project, highlightedMessageId, unitDayGroups, unitDayKeyOf, expandedUnitDates, setExpandedUnitDates]
+    [user?.id, handleInterested, handlePropertyViewDetails, handlePropertyCall, handleJoinPropertyGroup, handleOpenCard, handleCardChat, groupProjectIds, handlePreviewMatch, handleDeleteMessage, canUploadMedia, activeRoom?.project, highlightedMessageId, unitDayGroups, unitDayKeyOf, expandedUnitDates, setExpandedUnitDates]
   );
 
   // ── Project media menu ──
@@ -4075,6 +4084,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Matching icon can open it straight from the Groups list. It used to render
   // only inside the thread branch, so tapping Matching from the list did nothing.
   const matchingSheet = (
+    <>
+      <CardChatsModal target={cardChatTarget} onClose={() => setCardChatTarget(null)} />
       <Modal visible={showMatching} transparent animationType="slide" onRequestClose={() => setShowMatching(false)}>
         <Pressable style={pd.overlay} onPress={() => setShowMatching(false)}>
           <Pressable style={[pd.sheet, { backgroundColor: colors.cream }]} onPress={() => {}}>
@@ -4178,6 +4189,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           </Pressable>
         </Pressable>
       </Modal>
+    </>
   );
 
   // ═══════════ ROOM LIST ═══════════

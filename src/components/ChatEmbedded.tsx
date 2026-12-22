@@ -9,7 +9,8 @@ import { useFocusEffect } from 'expo-router';
 import { registerHardwareBack } from '../lib/backGate';
 import { bumpSessionUnread } from '../lib/chatUnread';
 import { ChevronLeft, ChevronRight, Send, MessageSquare, CheckCheck } from '../icons';
-import { chatApi, ChatSession, ChatMessage } from '../lib/api';
+import { chatApi, cardChatApi, ChatSession, ChatMessage } from '../lib/api';
+import { cardChatContextLine } from '../lib/groupChat/cardChats';
 import { startChat } from '../lib/chatStart';
 import { useAuth } from '../lib/authContext';
 import { useSocket } from '../hooks/useSocket';
@@ -61,6 +62,9 @@ const SessionRow = React.memo(function SessionRow({ session, partnerName, onPres
   // The AI assistant is a service, so a colors.brand "online" dot is accurate for it.
   // People have no presence data, so no dot is drawn for them.
   const isAssistant = /assistant/i.test(partnerName || '');
+  // A card chat shows which property it is about, so a poster with several
+  // chats (and My Group -> Chats) can tell them apart. Absent for other sessions.
+  const cardTitle = session.cardContext?.title;
   return (
     <Pressable onPress={() => onPress(session)} style={s.sessionRow}>
       <View>
@@ -71,6 +75,7 @@ const SessionRow = React.memo(function SessionRow({ session, partnerName, onPres
       </View>
       <View style={{ flex: 1 }}>
         <Text style={s.name} numberOfLines={1}>{partnerName || 'Unknown'}</Text>
+        {!!cardTitle && <Text style={s.cardTitleLine} numberOfLines={1}>{cardTitle}</Text>}
         <Text style={s.lastMsg} numberOfLines={1}>{session.lastMessage || 'Start chatting'}</Text>
       </View>
       {session.unreadCount > 0 && (
@@ -108,13 +113,20 @@ const MessageRow = React.memo(function MessageRow({ msg, isMe }: {
   );
 });
 
-export default function ChatEmbedded({ autoOpen = false, onExit }: {
+export default function ChatEmbedded({ autoOpen = false, onExit, initialSession, cardMessageId, listTitle }: {
   // Open a conversation straight away (the HIT AI Assistant one if present,
   // else the most recent) instead of showing the session list first.
   autoOpen?: boolean;
   // Called by the thread's back button when autoOpen is on, so the host can
   // return to its previous pane instead of showing the list.
   onExit?: () => void;
+  // Card chats (Posted property card, universal room). All three are optional,
+  // so existing callers behave exactly as before.
+  // Open this session once, and treat back like autoOpen does (leave via onExit).
+  initialSession?: ChatSession;
+  // List only the chats about this card (poster view) instead of every session.
+  cardMessageId?: string;
+  listTitle?: string;
 } = {}) {
   const { user } = useAuth();
   const toast = useToast();
@@ -140,14 +152,16 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
   const loadSessions = useCallback(async () => {
     setSessionsError(null);
     try {
-      setSessions(await chatApi.getSessions(user?.id));
+      setSessions(cardMessageId
+        ? (await cardChatApi.list(cardMessageId, user?.id)).sessions
+        : await chatApi.getSessions(user?.id));
     } catch (e) {
       // D9: was `catch { /* silent */ }`, so a 403 (user/unassigned role) and a
       // network failure both read as "No conversations yet".
       setSessionsError({ message: chatsErrorMessage(e), forbidden: isChatsForbidden(e) });
     }
     finally { setLoadingSessions(false); }
-  }, [user?.id]);
+  }, [user?.id, cardMessageId]);
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
 
@@ -243,7 +257,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
     socket.leaveChat(active.id);
     // Direct-open mode: back leaves the chat entirely (host returns to Groups)
     // rather than dropping the user on a session list they never asked for.
-    if (autoOpen && onExit) { onExit(); return; }
+    if ((autoOpen || initialSession) && onExit) { onExit(); return; }
     setActive(null);
     setMessages([]);
   };
@@ -284,7 +298,15 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
     const target = sessions.find(x => /assistant/i.test(getPartner(x)?.name || '')) || sessions[0];
     openSession(target);
   }, [autoOpen, loadingSessions, sessions, active, getPartner, openSession]);
-  const autoOpenPending = autoOpen && !autoOpenedRef.current && !active && (loadingSessions || sessions.length > 0);
+  // initialSession: open the given session once; the list never shows first.
+  const initialOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!initialSession || initialOpenedRef.current) return;
+    initialOpenedRef.current = true;
+    openSession(initialSession);
+  }, [initialSession, openSession]);
+  const initialPending = !!initialSession && !active && !initialOpenedRef.current;
+  const autoOpenPending = initialPending || autoOpen && !autoOpenedRef.current && !active && (loadingSessions || sessions.length > 0);
 
   // Stable renderItem + separator. Both used to be inline arrows, so the session
   // list rebuilt every row on any parent render, and the separator was treated
@@ -382,7 +404,8 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
               <Text style={s.exitText}>Back</Text>
             </Pressable>
           ) : <View />}
-          {!autoOpen && (
+          {!!listTitle && <Text style={s.listTitle} numberOfLines={1}>{listTitle}</Text>}
+          {!autoOpen && !cardMessageId && (
             <Pressable onPress={openPicker} style={s.newChatBtn} accessibilityRole="button" accessibilityLabel="Start new chat">
               <Text style={s.newChatText}>+ New chat</Text>
             </Pressable>
@@ -406,7 +429,7 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
         ) : sessions.length === 0 ? (
           <View style={s.empty}>
             <MessageSquare size={28} color={colors.muted} />
-            <Text style={s.emptyText}>No conversations yet</Text>
+            <Text style={s.emptyText}>{cardMessageId ? 'Abhi tak kisi ne is property ke baare mein chat nahi kiya' : 'No conversations yet'}</Text>
           </View>
         ) : (
           <FlatList
@@ -444,6 +467,12 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
           {isAssistant ? <Text style={s.statusText}>Online</Text> : roleLabel ? <Text style={s.statusText}>{roleLabel}</Text> : null}
         </View>
       </View>
+      {/* Card chat: which property this thread is about. */}
+      {!!active.cardContext && (
+        <View style={s.contextStrip}>
+          <Text style={s.contextText} numberOfLines={2}>{cardChatContextLine(active.cardContext)}</Text>
+        </View>
+      )}
       {loadingMsgs ? <ActivityIndicator color={colors.brand} style={{ marginTop: 40 }} /> : (
         <FlatList
           ref={flatRef}
@@ -467,6 +496,10 @@ export default function ChatEmbedded({ autoOpen = false, onExit }: {
 }
 
 const s = StyleSheet.create({
+  cardTitleLine: { fontSize: 12.5, fontWeight: '700', color: colors.brand, marginTop: 2 },
+  listTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: colors.ink, textAlign: 'right', marginLeft: 8 },
+  contextStrip: { marginHorizontal: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.primaryLight },
+  contextText: { fontSize: 12.5, fontWeight: '600', color: colors.ink },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 14 },
   newChatBtn: { backgroundColor: colors.brand, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 7 },
   newChatText: { color: '#fff', fontSize: 13, fontWeight: '700' },

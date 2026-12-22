@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Eye, UserPlus, Phone, Check } from '../../icons';
+import { Eye, UserPlus, Phone, Check, MessageSquare } from '../../icons';
 import { colors } from '../../theme';
 
 // ── Shared card action row ──
@@ -9,13 +9,14 @@ import { colors } from '../../theme';
 // hand-rolled its own button row, the match rows had a single Interested button,
 // and the AI Match card had no actions at all — so "open this property" was
 // missing exactly where matching results appear.
-export type CardActionIcon = 'details' | 'join' | 'call' | 'interested';
+export type CardActionIcon = 'details' | 'join' | 'call' | 'interested' | 'chat';
 
 const CARD_ACTION_ICON = {
   details: Eye,
   join: UserPlus,
   call: Phone,
   interested: Check,
+  chat: MessageSquare,
 } as const;
 
 const CardActions = React.memo(function CardActions({ actions, tone }: {
