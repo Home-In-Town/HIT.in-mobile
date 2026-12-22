@@ -24,7 +24,7 @@ const PostedCardActions = React.memo(function PostedCardActions({ messageId, mod
   useEffect(() => {
     if (!own) return;
     let alive = true;
-    const pull = () => { void cardChatCounts.get(messageId).then((n) => { if (alive) setCount(n); }); };
+    const pull = () => { void cardChatCounts.get(messageId).then((n) => { if (alive && n !== undefined) setCount(n); }); };
     pull();
     // invalidate() (after the list modal closes) notifies, so the label refreshes.
     const off = cardChatCounts.subscribe(() => {

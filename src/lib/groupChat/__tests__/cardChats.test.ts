@@ -94,12 +94,17 @@ describe('createCardChatCountStore', () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  it('a failed fetch resolves 0 and is not cached', async () => {
+  it('a failed fetch resolves undefined, is not cached, and does not notify or loop', async () => {
     const fetchCounts = jest.fn(async () => { throw new Error('404'); });
     const s = createCardChatCountStore(fetchCounts as any);
+    // Mirrors PostedCardActions: re-pull whenever notified with nothing cached.
+    const pull = () => { void s.get('a'); };
+    s.subscribe(() => { if (s.peek('a') === undefined) pull(); });
     const p = s.get('a');
     jest.runAllTimers();
-    expect(await p).toBe(0);
+    expect(await p).toBeUndefined();
     expect(s.peek('a')).toBeUndefined();
+    for (let i = 0; i < 5; i++) { jest.runAllTimers(); await Promise.resolve(); }
+    expect(fetchCounts).toHaveBeenCalledTimes(1);
   });
 });

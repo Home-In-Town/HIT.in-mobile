@@ -44,8 +44,8 @@ const TTL_MS = 30_000;
  */
 export function createCardChatCountStore(fetchCounts: (ids: string[]) => Promise<Record<string, number>>) {
   const cache = new Map<string, { value: number; at: number }>();
-  const inflight = new Map<string, Promise<number>>();
-  const waiting = new Map<string, { resolve: (n: number) => void }[]>();
+  const inflight = new Map<string, Promise<number | undefined>>();
+  const waiting = new Map<string, { resolve: (n: number | undefined) => void }[]>();
   const subs = new Set<() => void>();
   let scheduled = false;
 
@@ -56,6 +56,7 @@ export function createCardChatCountStore(fetchCounts: (ids: string[]) => Promise
     const batch = new Map(waiting);
     waiting.clear();
     const ids = Array.from(batch.keys());
+    let anyOk = false;
     for (let i = 0; i < ids.length; i += CHUNK) {
       const chunk = ids.slice(i, i + CHUNK);
       let counts: Record<string, number> = {};
@@ -65,23 +66,27 @@ export function createCardChatCountStore(fetchCounts: (ids: string[]) => Promise
       } catch {
         ok = false;
       }
+      if (ok) anyOk = true;
       for (const id of chunk) {
-        const value = ok ? Number(counts[id] ?? 0) || 0 : 0;
-        if (ok) cache.set(id, { value, at: Date.now() });
+        // PREVIOUS BEHAVIOUR: a failed fetch resolved 0 and still notified, so the
+        // card showed Chats (0) and its subscriber re-pulled forever. Now a failure
+        // resolves undefined (label stays Chats) and does not notify.
+        const value = ok ? Number(counts[id] ?? 0) || 0 : undefined;
+        if (ok && value !== undefined) cache.set(id, { value, at: Date.now() });
         inflight.delete(id);
         (batch.get(id) || []).forEach((w) => w.resolve(value));
       }
     }
-    notify();
+    if (anyOk) notify();
   }
 
   return {
-    get(id: string): Promise<number> {
+    get(id: string): Promise<number | undefined> {
       const hit = cache.get(id);
       if (hit && Date.now() - hit.at < TTL_MS) return Promise.resolve(hit.value);
       const pending = inflight.get(id);
       if (pending) return pending;
-      const p = new Promise<number>((resolve) => {
+      const p = new Promise<number | undefined>((resolve) => {
         const list = waiting.get(id) || [];
         list.push({ resolve });
         waiting.set(id, list);
