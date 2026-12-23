@@ -318,6 +318,8 @@ export default function LeadMatchingHub({
   onGroupActionsReady,
   subTabOverride,
   externalCreateTrigger,
+  autoOpenRoomId,
+  autoOpenRoomNonce,
 }: {
   onGroupRoomOpenChange?: (open: boolean) => void;
   groupSearchOpen?: boolean;
@@ -338,6 +340,9 @@ export default function LeadMatchingHub({
   subTabOverride?: 'groups' | 'chats' | 'property';
   // Forwarded from crm.tsx Row 2 "+" pill to the groups-pane GroupChatEmbedded.
   externalCreateTrigger?: number;
+  // A tapped push notification: open this room in the groups pane (nonce re-fires the same id).
+  autoOpenRoomId?: string;
+  autoOpenRoomNonce?: string;
 } = {}) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -709,6 +714,8 @@ export default function LeadMatchingHub({
             onMatchCountChange={handleMatchCountChange}
             externalGroupFilter={subTabOverride === 'property' ? 'property' : subTabOverride === 'groups' ? null : undefined}
             externalCreateTrigger={externalCreateTrigger}
+            autoOpenRoomId={autoOpenRoomId}
+            autoOpenRoomNonce={autoOpenRoomNonce}
             // crm.tsx Row 2 already renders My Groups·Chats·Property Groups;
             // hide the internal filter row to avoid duplication.
             hideFilterRow={view === 'mygroup'}
