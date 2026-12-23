@@ -8,10 +8,14 @@ import { SidebarProvider, useSidebar } from '../../src/lib/sidebarContext';
 import Sidebar from '../../src/components/Sidebar';
 import { colors } from '../../src/theme';
 import OfflineRetryScreen from '../../src/components/OfflineRetryScreen';
+import { usePushNotifications } from '../../src/hooks/usePushNotifications';
 
 function DashboardShell() {
   const { open, closeSidebar } = useSidebar();
   const [unread, setUnread] = useState(0);
+  // Registers this phone for push and opens the tapped group. DashboardShell only mounts for a
+  // signed-in user, so no account check is needed here.
+  usePushNotifications(true);
 
   // Unread badge polling. The interval used to run unconditionally, so a
   // backgrounded app kept making a request every minute for as long as the

@@ -3418,3 +3418,37 @@ export const groupDocsApi = {
     await handleResponse<unknown>(response);
   },
 };
+
+// Push notifications (FCM). The server sends; this only registers the phone and the on/off switch.
+export const pushApi = {
+  async registerToken(token: string, appVersion?: string): Promise<void> {
+    const r = await fetch(`${API_URL}/notifications/push-token`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify({ token, platform: 'android', appVersion }),
+    });
+    await handleResponse<any>(r);
+  },
+  async unregisterToken(token: string): Promise<void> {
+    const r = await fetch(`${API_URL}/notifications/push-token/unregister`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify({ token }),
+    });
+    await handleResponse<any>(r);
+  },
+  async getPreference(): Promise<boolean> {
+    const r = await fetch(`${API_URL}/notifications/push-preference`, { headers: await authHeaders() });
+    const d = await handleResponse<{ enabled?: boolean }>(r);
+    return d?.enabled !== false;
+  },
+  async setPreference(enabled: boolean): Promise<boolean> {
+    const r = await fetch(`${API_URL}/notifications/push-preference`, {
+      method: 'PUT',
+      headers: await authHeaders(),
+      body: JSON.stringify({ enabled }),
+    });
+    const d = await handleResponse<{ enabled?: boolean }>(r);
+    return d?.enabled !== false;
+  },
+};

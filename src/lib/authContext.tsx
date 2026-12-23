@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback, useMemo } from 'react';
 import { authApi, AuthUser, clearSessionCaches } from './api';
+import { unregisterCurrentPushToken } from './pushRegistration';
 import { disconnectSocket } from './socket';
 import { storageOwner } from './storage';
 import { commitAuthenticatedUser } from './sessionResolve';
@@ -183,6 +184,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [commitUser]);
 
   const logout = useCallback(async () => {
+    // Drop this phone from the account while the token is still valid, so the next person
+    // signing in here is not sent this user's push notifications.
+    try { await unregisterCurrentPushToken(); } catch { /* best effort */ }
     try {
       await authApi.logout();
     } finally {

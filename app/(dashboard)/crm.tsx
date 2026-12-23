@@ -191,6 +191,23 @@ export default function HomeDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapProject, mapNonce]);
 
+  // A tapped push notification sends the user here with ?openRoom=<id>&openUniversal=0|1&openNonce=<n>.
+  // The universal room lives on Lead Match; any other room opens from My Group. The nonce lets a second
+  // tap on the same group fire again.
+  const { openRoom, openUniversal, openNonce } = useLocalSearchParams<{ openRoom?: string; openUniversal?: string; openNonce?: string }>();
+  const [pushRoom, setPushRoom] = useState<{ id: string; nonce: string } | null>(null);
+  useEffect(() => {
+    if (!openRoom) return;
+    if (String(openUniversal) === '1') {
+      setTab('leadmatch');
+      return;
+    }
+    setSubTab('groups');
+    setTab('mygroup');
+    setPushRoom({ id: String(openRoom), nonce: String(openNonce || Date.now()) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRoom, openUniversal, openNonce]);
+
   // Decided by can() (src/lib/permissions.ts), not an inline role list.
   const canUpload = can(user, 'lead.upload');
 
@@ -805,6 +822,8 @@ export default function HomeDashboard() {
           onGroupActionsReady={handleMygroupGroupActionsReady}
           subTabOverride={subTab}
           externalCreateTrigger={createGroupSignal}
+          autoOpenRoomId={pushRoom?.id}
+          autoOpenRoomNonce={pushRoom?.nonce}
         />
       </View>
 

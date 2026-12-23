@@ -1,6 +1,6 @@
 // Settings screen — account, profile, notifications and app info.
 import React from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Linking } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Linking, Switch } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
@@ -12,7 +12,8 @@ import { colors } from '../../src/theme';
 import { PageBackdrop, PhotoHeader, GradientCircle } from '../../src/components/AuthDecor';
 import { AlertTriangle } from '../../src/icons';
 import HoldToConfirmButton from '../../src/components/HoldToConfirmButton';
-import { groupChatApi } from '../../src/lib/api';
+import { groupChatApi, pushApi } from '../../src/lib/api';
+import { registerForPush } from '../../src/lib/pushRegistration';
 import { useToast } from '../../src/components/Toast';
 
 // Warm card tokens (hardcoded to match the reference; near-white warm surfaces
@@ -33,6 +34,56 @@ function Row({ icon, label, sub, onPress, danger }: {
       </View>
       <ChevronRight size={20} color={colors.brand} />
     </Pressable>
+  );
+}
+
+// On/off for push notifications (new group messages). The server keeps the choice per account, so it
+// follows the user across phones. Turning it on also asks for the Android permission if still needed.
+function PushToggleRow() {
+  const toast = useToast();
+  const [enabled, setEnabled] = React.useState<boolean | null>(null);
+  const [saving, setSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    let alive = true;
+    pushApi.getPreference().then((v) => { if (alive) setEnabled(v); }).catch(() => { if (alive) setEnabled(true); });
+    return () => { alive = false; };
+  }, []);
+
+  const toggle = async (next: boolean) => {
+    if (saving) return;
+    setSaving(true);
+    setEnabled(next);
+    try {
+      await pushApi.setPreference(next);
+      if (next) {
+        const ok = await registerForPush();
+        if (!ok) toast.show('Allow notifications for HomeInTown in your phone settings to receive them.', 'info');
+      }
+    } catch (e: any) {
+      setEnabled(!next);
+      toast.show(e?.message || 'Could not save this setting', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={s.row}>
+      <View style={s.rowIcon}><Bell size={24} color={colors.brand} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.rowLabel}>Push notifications</Text>
+        <Text style={s.rowSub}>New messages in your groups</Text>
+      </View>
+      <Switch
+        value={enabled !== false}
+        disabled={enabled === null || saving}
+        onValueChange={toggle}
+        trackColor={{ false: colors.line, true: colors.brand }}
+        thumbColor="#FFFFFF"
+        accessibilityLabel="Push notifications"
+      />
+    </View>
   );
 }
 
@@ -99,6 +150,8 @@ export default function SettingsScreen() {
             <Row icon={<User size={24} color={colors.brand} />} label="Edit Profile" sub="Name, email, company" onPress={() => router.push('/(dashboard)/profile' as any)} />
             <View style={s.divider} />
             <Row icon={<Bell size={24} color={colors.brand} />} label="Notifications" sub="View your alerts" onPress={() => router.push('/(dashboard)/notifications' as any)} />
+            <View style={s.divider} />
+            <PushToggleRow />
           </View>
         </View>
 

@@ -238,7 +238,7 @@ async function loadRoomProfilePictures(): Promise<Record<string, RoomProfile>> {
 
 // ─── Draggable "AI Lead Assist" FAB ──────────────────────────────────────────
 
-export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress, externalCreateTrigger, externalGroupFilter, hideFilterRow = false }: {
+export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, autoOpenUniversal = false, hideThreadBack = false, headerless = false, onActionsReady, onMatchCountChange, onAiAvailableChange, autoOpenProjectId, onAutoJoinFailed, onBeforeNavigate, showSearch = false, onViewPropertyMap, readOnly = false, showComposer = false, feedQuery = '', feedHeader, composerTop, onInventoryCardChat, onChatsPress, externalCreateTrigger, externalGroupFilter, hideFilterRow = false, autoOpenRoomId, autoOpenRoomNonce }: {
   // Group-list search field. Hidden by default; the hub's search icon turns it
   // on. Previously the search box was always rendered in the list header (next
   // to a "New" button); the reskin moves that control up to the hub's sub-row,
@@ -317,6 +317,10 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // list. Used by the Project-map card's Join Group button, which knows a project
   // id and nothing else.
   autoOpenProjectId?: string;
+  // A tapped push notification: open this existing room once it is in the member's list. The nonce
+  // lets a second tap on the same room fire again.
+  autoOpenRoomId?: string;
+  autoOpenRoomNonce?: string;
   // Called when that autoOpenProjectId join FAILS. The host mounted this
   // component for one specific room, so with no room there is nothing worth
   // showing — the error toast has already been raised, and the host should get
@@ -3203,6 +3207,22 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenProjectId, activeRoom, handleJoinPropertyGroup]);
 
+  /**
+   * `autoOpenRoomId`: a push notification was tapped. Opens that room from the member's own list.
+   * The list loads after mount, so this waits for the room to appear (the effect re-runs when
+   * myRooms changes) and fires once per nonce. A room that never shows up (the user left it) is
+   * simply ignored; the app stays on the groups list.
+   */
+  const handledPushRoomRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoOpenRoomId) return;
+    const key = `${autoOpenRoomId}:${autoOpenRoomNonce ?? ''}`;
+    if (handledPushRoomRef.current === key) return;
+    const room = myRooms.find(r => r.id === autoOpenRoomId);
+    if (!room) return;
+    handledPushRoomRef.current = key;
+    openRoom(room);
+  }, [autoOpenRoomId, autoOpenRoomNonce, myRooms, openRoom]);
   /**
    * Call dials the person who POSTED the property first (sender phone, sent by
    * the backend for inventory cards only), then the card's own callNumber, and
