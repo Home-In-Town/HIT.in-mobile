@@ -13,6 +13,13 @@ export const MESSAGES_CHANNEL_ID = 'messages';
 
 let registeredToken: string | null = null;
 
+// Why registration did or did not work, shown in Settings. A failed registration used to be
+// invisible (only a console warning in a release build), so "no notification" had no explanation.
+let lastStatus = 'not started';
+export function getPushStatus(): string {
+  return lastStatus;
+}
+
 // While the app is open the chat already updates live over the socket, so a banner on top of it
 // would just be a duplicate. Tapped/background notifications are unaffected by this handler.
 Notifications.setNotificationHandler({
@@ -48,19 +55,21 @@ async function sendToServer(token: string): Promise<void> {
 
 /** Registers this phone for push. Returns true when the server now knows the token. */
 export async function registerForPush(): Promise<boolean> {
-  if (Platform.OS !== 'android') return false;
+  if (Platform.OS !== 'android') { lastStatus = 'not android'; return false; }
   try {
     await ensureChannel();
-    if (!(await ensurePermission())) return false;
+    if (!(await ensurePermission())) { lastStatus = 'notification permission is off'; return false; }
     // The raw FCM token, because the server sends through Firebase directly (not Expo's push service).
     const t = await Notifications.getDevicePushTokenAsync();
     const token = typeof t.data === 'string' ? t.data : '';
-    if (!token) return false;
+    if (!token) { lastStatus = 'Firebase returned no token'; return false; }
     await sendToServer(token);
+    lastStatus = 'ok';
     return true;
   } catch (e) {
     // Typical: google-services.json missing from the build, or no Play services on the phone.
-    console.warn('[push] registration skipped:', (e as any)?.message || e);
+    lastStatus = String((e as any)?.message || e).slice(0, 160);
+    console.warn('[push] registration skipped:', lastStatus);
     return false;
   }
 }
