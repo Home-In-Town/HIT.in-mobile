@@ -23,6 +23,7 @@ import { useAuth } from '../../src/lib/authContext';
 import { can } from '../../src/lib/permissions';
 import { useSidebar } from '../../src/lib/sidebarContext';
 import { colors, FLOAT_NAV_HEIGHT } from '../../src/theme';
+import BrandName from '../../src/components/BrandName';
 import { FloatTopContext, FloatBottomContext } from '../../src/lib/floatChrome';
 import { PageBackdrop } from '../../src/components/AuthDecor';
 // Reused screens rendered as embedded tab content (no duplication).
@@ -524,7 +525,7 @@ export default function HomeDashboard() {
             <Menu size={24} color={colors.ink} />
           </Pressable>
           <View style={s.logoBox}><Image source={LOGO} style={s.logoImg} resizeMode="contain" /></View>
-          <Text style={s.brandName} numberOfLines={1}>HomeInTown</Text>
+          <BrandName style={s.brandName} numberOfLines={1} />
         </View>
         {/* Header actions: transparent icons with small labels, no boxes. */}
         {/* (was: Lead Match / My Group / CRM: the header actions sit in one rounded

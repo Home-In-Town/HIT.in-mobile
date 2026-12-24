@@ -3,6 +3,7 @@ import { View, ActivityIndicator, Text } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuth } from '../src/lib/authContext';
 import { colors } from '../src/theme';
+import BrandName from '../src/components/BrandName';
 import OfflineRetryScreen from '../src/components/OfflineRetryScreen';
 import { homeRouteForRole } from '../src/lib/roleRouting';
 
@@ -13,7 +14,7 @@ export default function Index() {
   if (status === 'loading') {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream }}>
-        <Text style={{ fontSize: 21, fontWeight: 'bold', color: colors.brand, marginBottom: 12 }}>HomeInTown</Text>
+        <BrandName style={{ fontSize: 21, fontWeight: 'bold', color: colors.brand, marginBottom: 12 }} />
         <ActivityIndicator size="large" color={colors.brand} />
       </View>
     );

@@ -20,6 +20,7 @@ import {
 } from '../icons';
 import { useAuth } from '../lib/authContext';
 import { colors } from '../theme';
+import BrandName from './BrandName';
 import { visibleNavItems } from '../lib/navItems';
 
 // Rebrand: the sidebar brand header now shows the real Portal Home house logo
@@ -150,7 +151,7 @@ export default function Sidebar({ open, onClose, unread = 0 }: Props) {
           <View style={st.brandRow}>
             <Image source={LOGO} style={st.logoBox} resizeMode="contain" />
             <View>
-              <Text style={st.brandName}>HomeInTown</Text>
+              <BrandName style={st.brandName} />
               <Text style={st.brandSub}>Sales Intelligence</Text>
             </View>
           </View>
