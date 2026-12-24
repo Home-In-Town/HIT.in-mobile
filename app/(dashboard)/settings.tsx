@@ -13,7 +13,7 @@ import { PageBackdrop, PhotoHeader, GradientCircle } from '../../src/components/
 import { AlertTriangle } from '../../src/icons';
 import HoldToConfirmButton from '../../src/components/HoldToConfirmButton';
 import { groupChatApi, pushApi } from '../../src/lib/api';
-import { registerForPush } from '../../src/lib/pushRegistration';
+import { registerForPush, getPushStatus } from '../../src/lib/pushRegistration';
 import { useToast } from '../../src/components/Toast';
 
 // Warm card tokens (hardcoded to match the reference; near-white warm surfaces
@@ -43,9 +43,12 @@ function PushToggleRow() {
   const toast = useToast();
   const [enabled, setEnabled] = React.useState<boolean | null>(null);
   const [saving, setSaving] = React.useState(false);
+  // Result of the last registration try; anything other than 'ok' is shown so a failure is visible.
+  const [status, setStatus] = React.useState(getPushStatus());
 
   React.useEffect(() => {
     let alive = true;
+    registerForPush().then(() => { if (alive) setStatus(getPushStatus()); }).catch(() => {});
     pushApi.getPreference().then((v) => { if (alive) setEnabled(v); }).catch(() => { if (alive) setEnabled(true); });
     return () => { alive = false; };
   }, []);
@@ -74,6 +77,7 @@ function PushToggleRow() {
       <View style={{ flex: 1 }}>
         <Text style={s.rowLabel}>Push notifications</Text>
         <Text style={s.rowSub}>New messages in your groups</Text>
+        {status !== 'ok' && status !== 'not started' ? <Text style={[s.rowSub, { color: colors.redText }]}>Status: {status}</Text> : null}
       </View>
       <Switch
         value={enabled !== false}
