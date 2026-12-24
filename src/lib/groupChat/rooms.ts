@@ -152,7 +152,7 @@ export function canScheduleSiteVisit(room?: GroupRoom | null, isAiRoom = false):
 }
 
 /**
- * The Site Visit / Documentation / Legal Team pill row above the composer.
+ * The Site Visit / Banking Team / Legal Team pill row above the composer.
  * Builder (company) and project (property) rooms only; never area, universal or
  * AI Assist. Same eligibility as the server's documents API (isDocumentRoom).
  */

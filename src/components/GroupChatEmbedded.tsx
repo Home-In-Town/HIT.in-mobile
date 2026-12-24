@@ -94,7 +94,6 @@ import { GROUP_FILTERS, GROUP_FILTER_LABELS, canScheduleSiteVisit, canShowGroupA
 import { visitingCardSendError } from '../lib/groupChat/visitingCard';
 import VisitingCardSendSheet from './groupChat/VisitingCardSendSheet';
 import ScheduleSiteVisitSheet from './groupChat/ScheduleSiteVisitSheet';
-import GroupDocumentsSheet from './groupChat/GroupDocumentsSheet';
 import DateField from './groupChat/DateField';
 import { GROUP_ROLE_OPTIONS, groupRoleLabel, membersWithRole } from '../lib/groupChat/roles';
 import { Calendar as CalendarIcon } from '../icons';
@@ -528,8 +527,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   const [savingSiteVisit, setSavingSiteVisit] = useState(false);
   // Support Team bottom sheet (Part 4).
   const [showSupportTeam, setShowSupportTeam] = useState(false);
-  const [showLegalTeam, setShowLegalTeam] = useState(false);
-  const [showDocuments, setShowDocuments] = useState(false);
+  // Which team's contact sheet is open (Legal Team or Banking Team); null = closed.
+  const [teamSheetRole, setTeamSheetRole] = useState<'legal_team' | 'banking_team' | null>(null);
   // Builder rooms hold many properties, so Site Visit first asks which one. The pick
   // lives here (not in the sheet) so the same ScheduleSiteVisitSheet serves both room types.
   const [showVisitPicker, setShowVisitPicker] = useState(false);
@@ -5469,7 +5468,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
           showed, giving two stacked input rows. */}
       {!composerHidden && !(aiActive && aiOwnsInput({ inputType: aiInputType })) && (
       <View style={s.composer}>
-        {/* Action bar: Site Visit / Documentation / Legal Team. Builder and project rooms only;
+        {/* Action bar: Site Visit / Banking Team / Legal Team (Documentation was replaced by Banking Team). Builder and project rooms only;
             the attach row and the text row below are untouched. */}
         {!aiActive && actionBarAllowed && (
           <View style={s.actionBar}>
@@ -5477,11 +5476,11 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
               <CalendarIcon size={14} color={colors.brand} />
               <Text style={s.actionPillText} numberOfLines={1}>Site Visit</Text>
             </Pressable>
-            <Pressable onPress={() => setShowDocuments(true)} style={s.actionPill} accessibilityRole="button" accessibilityLabel="Documentation">
-              <FileText size={14} color={colors.brand} />
-              <Text style={s.actionPillText} numberOfLines={1}>Documentation</Text>
+            <Pressable onPress={() => setTeamSheetRole('banking_team')} style={s.actionPill} accessibilityRole="button" accessibilityLabel="Banking Team">
+              <Landmark size={14} color={colors.brand} />
+              <Text style={s.actionPillText} numberOfLines={1}>Banking Team</Text>
             </Pressable>
-            <Pressable onPress={() => setShowLegalTeam(true)} style={s.actionPill} accessibilityRole="button" accessibilityLabel="Legal Team">
+            <Pressable onPress={() => setTeamSheetRole('legal_team')} style={s.actionPill} accessibilityRole="button" accessibilityLabel="Legal Team">
               <Phone size={14} color={colors.brand} />
               <Text style={s.actionPillText} numberOfLines={1}>Legal Team</Text>
             </Pressable>
@@ -6292,7 +6291,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                     // room elsewhere (canManageRoomAvatar: creator or any room admin).
                     const isGroupAdmin = infoAdmins.some(a => a.user.id === user?.id);
                     // Legal Team gets the same WhatsApp-first contact buttons as Support Team.
-                    const isSupportTeam = resolvedRole === 'support_team' || resolvedRole === 'legal_team';
+                    const isSupportTeam = resolvedRole === 'support_team' || resolvedRole === 'legal_team' || resolvedRole === 'banking_team';
                     return (
                       <Pressable
                         key={`${m.user.id || 'member'}-${i}`}
@@ -6556,18 +6555,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
       </Modal>
 
       {/* ── Legal Team bottom sheet: members whose groupRole is 'legal_team'. Separate from Support Team. ── */}
-      <Modal visible={showLegalTeam} transparent animationType="slide" onRequestClose={() => setShowLegalTeam(false)}>
-        <Pressable style={gi2.roleOverlay} onPress={() => setShowLegalTeam(false)}>
+      <Modal visible={teamSheetRole !== null} transparent animationType="slide" onRequestClose={() => setTeamSheetRole(null)}>
+        <Pressable style={gi2.roleOverlay} onPress={() => setTeamSheetRole(null)}>
           <Pressable style={gi2.supportSheet} onPress={() => {}}>
             <View style={gi2.siteVisitHeader}>
-              <Phone size={18} color={colors.brand} />
-              <Text style={gi2.siteVisitTitle}>Legal Team</Text>
-              <Pressable onPress={() => setShowLegalTeam(false)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
+              {teamSheetRole === 'banking_team' ? <Landmark size={18} color={colors.brand} /> : <Phone size={18} color={colors.brand} />}
+              <Text style={gi2.siteVisitTitle}>{teamSheetRole ? groupRoleLabel(teamSheetRole) : ''}</Text>
+              <Pressable onPress={() => setTeamSheetRole(null)} hitSlop={8}><X size={18} color={colors.ink} /></Pressable>
             </View>
             {(() => {
-              const legalMembers = membersWithRole(infoMembers, memberRoles, 'legal_team');
+              const legalMembers = teamSheetRole ? membersWithRole(infoMembers, memberRoles, teamSheetRole) : [];
               if (legalMembers.length === 0) {
-                return <Text style={[gi.emptyText, { padding: 20, textAlign: 'center' }]}>No legal team members assigned yet.</Text>;
+                return <Text style={[gi.emptyText, { padding: 20, textAlign: 'center' }]}>No {teamSheetRole ? groupRoleLabel(teamSheetRole).toLowerCase() : 'team'} members assigned yet.</Text>;
               }
               return legalMembers.map((m, i) => (
                 <View key={`-${i}`} style={gi2.supportRow}>
@@ -6729,12 +6728,6 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         onClose={() => { setShowScheduleVisit(false); setSiteVisitTarget(null); }}
       />
 
-      <GroupDocumentsSheet
-        visible={showDocuments && !!activeRoom && actionBarAllowed}
-        roomId={activeRoom?.id}
-        roomName={roomDisplayName(activeRoom)}
-        onClose={() => setShowDocuments(false)}
-      />
 
       {/* ── Disappearing messages options (WhatsApp-style) ── */}
       <Modal visible={showDisappear} transparent animationType="slide" onRequestClose={() => setShowDisappear(false)}>
