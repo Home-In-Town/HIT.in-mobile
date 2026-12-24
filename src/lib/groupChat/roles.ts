@@ -7,6 +7,7 @@ export const GROUP_ROLE_OPTIONS = [
   { role: 'picker/site_visit', label: 'Picker / Site Visit' },
   { role: 'support_team', label: 'Support Team' },
   { role: 'legal_team', label: 'Legal Team' },
+  { role: 'banking_team', label: 'Banking Team' },
 ] as const;
 
 export type GroupRoleValue = typeof GROUP_ROLE_OPTIONS[number]['role'];

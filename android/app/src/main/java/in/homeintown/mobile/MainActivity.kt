@@ -3,6 +3,11 @@ import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -21,6 +26,37 @@ class MainActivity : ReactActivity() {
     SplashScreenManager.registerOnActivity(this)
     // @generated end expo-splashscreen
     super.onCreate(null)
+    resizeContentForKeyboard()
+  }
+
+  /**
+   * Android 15+ (and any app targeting SDK 35+) is edge-to-edge: the system no longer shrinks the window
+   * when the keyboard opens, so adjustResize does nothing and the keyboard covers the message box.
+   * PREVIOUS BEHAVIOUR: each screen tried to measure the keyboard from JavaScript, which came up short on
+   * phones with a gesture bar (the composer was half hidden) and was never applied to some screens (1:1
+   * chats, AI assistant, forms), so they were fully hidden.
+   * Here the app's content view is padded by the real keyboard height from WindowInsets, which gives every
+   * screen the old adjustResize behaviour. The navigation-bar inset is dropped while the keyboard is up so
+   * safe-area padding does not leave a gap between the message box and the keyboard.
+   * Below Android 15 the OS still resizes the window itself, so nothing is added there (it would double up).
+   */
+  private fun resizeContentForKeyboard() {
+    if (Build.VERSION.SDK_INT < 35) return
+    val content = findViewById<View>(android.R.id.content) ?: return
+    ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+      val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+      val keyboardUp = ime.bottom > 0
+      view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, if (keyboardUp) ime.bottom else 0)
+      if (keyboardUp) {
+        val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+        WindowInsetsCompat.Builder(insets)
+          .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(nav.left, nav.top, nav.right, 0))
+          .build()
+      } else {
+        insets
+      }
+    }
+    ViewCompat.requestApplyInsets(content)
   }
 
   /**

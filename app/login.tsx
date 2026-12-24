@@ -20,6 +20,7 @@ import { captureInstallReferrerOnce, clearPendingReferral, getPendingReferral } 
 import { useAuth } from '../src/lib/authContext';
 import { useToast } from '../src/components/Toast';
 import { colors, fonts } from '../src/theme';
+import BrandName from '../src/components/BrandName';
 
 const LOGO = require('../assets/logo.png');
 import { PropertyPhotoCorner, BottomWave, PageBackdrop } from '../src/components/AuthDecor';
@@ -257,7 +258,7 @@ export default function LoginScreen() {
             <View style={o.brandCenter}>
               <Image source={LOGO} style={o.logoImg} resizeMode="contain" />
               <View style={{ marginLeft: 12 }}>
-                <Text style={o.brandName}>HomeInTown</Text>
+                <BrandName style={o.brandName} />
                 <Text style={o.brandTag}>SALES INTELLIGENCE</Text>
               </View>
             </View>
@@ -306,14 +307,14 @@ export default function LoginScreen() {
             <View style={o.brandLeft}>
               <Image source={LOGO} style={o.logoImg} resizeMode="contain" />
               <View style={{ marginLeft: 12 }}>
-                <Text style={o.brandName}>HomeInTown</Text>
+                <BrandName style={o.brandName} />
                 <Text style={o.brandTag}>SALES INTELLIGENCE</Text>
               </View>
             </View>
 
             <View style={o.accentBarLeft} />
             <Text style={o.h2}>Create Account</Text>
-            <Text style={o.joinSerif}>Join HomeInTown</Text>
+            <BrandName prefix="Join " style={o.joinSerif} />
             <Text style={[{ color: colors.muted2 }, { marginTop: 8, maxWidth: 360 }]}>Sign up to access your projects, marketplace inventory and lead pipeline.</Text>
 
             <View style={{ height: 18 }} />
@@ -419,7 +420,7 @@ export default function LoginScreen() {
               <View style={s.logoRow}>
                 <Image source={LOGO} style={s.logoImg} resizeMode="contain" />
                 <View>
-                  <Text style={s.logoTitle}>HomeInTown</Text>
+                  <BrandName style={s.logoTitle} />
                   <Text style={s.logoSub}>SALES INTELLIGENCE</Text>
                 </View>
               </View>

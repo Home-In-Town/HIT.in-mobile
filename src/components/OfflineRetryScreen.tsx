@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { colors, radius, spacing } from '../theme';
+import BrandName from './BrandName';
 
 export default function OfflineRetryScreen({ onRetry }: { onRetry: () => void | Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -15,7 +16,7 @@ export default function OfflineRetryScreen({ onRetry }: { onRetry: () => void | 
   };
   return (
     <View style={s.root}>
-      <Text style={s.brand}>HomeInTown</Text>
+      <BrandName style={s.brand} />
       <Text style={s.title} accessibilityRole="header">You're offline</Text>
       <Text style={s.body}>
         We couldn't reach HomeInTown. Check your connection and try again. You are still signed in.

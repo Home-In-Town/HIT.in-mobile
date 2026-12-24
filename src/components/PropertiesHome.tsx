@@ -36,6 +36,7 @@ import PropertyCoverPlaceholder from './PropertyCoverPlaceholder';
 import ProjectDetailsModal from './ProjectDetailsModal';
 import PhotoCard from './PhotoCard';
 import { colors } from '../theme';
+import BrandName from './BrandName';
 
 const LOGO = require('../../assets/logo.png');
 
@@ -421,7 +422,7 @@ export default function PropertiesHome({
           </Pressable>
           {/* App brand: home logo + name (was the "Properties" heading). */}
           <Image source={LOGO} style={st.logoImg} resizeMode="contain" />
-          <Text style={st.title}>HomeInTown</Text>
+          <BrandName style={st.title} />
         </View>
         {/* Search · Filter · Upload, all in the header (search + filter sit
             just before the upload "+"). */}
