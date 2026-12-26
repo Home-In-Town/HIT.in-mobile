@@ -5,6 +5,8 @@ import {
   ArrowRight, Home, Maximize, BedDouble, Calendar, XCircle,
 } from '../../icons';
 import { siteVisitCardView } from '../../lib/groupChat/siteVisitCard';
+import { siteVisitRequestView } from '../../lib/groupChat/siteVisitRequestCard';
+import SiteVisitRequestCard from './SiteVisitRequestCard';
 import type { GroupMessage, InventoryCard } from '../../lib/api';
 import { fetchPublicProjectsRaw } from '../../lib/api';
 import { colors } from '../../theme';
@@ -40,7 +42,7 @@ import { cardProjectIdOf, inventoryCardKind } from '../../lib/groupChat/inventor
 // Memoised: without this, every keystroke in the composer (whose state lives in
 // GroupChatEmbedded) re-rendered every visible bubble in the thread.
 const MessageBubble = React.memo(function MessageBubble({ 
-  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted, groupProjectIds, onOpenCard, onCardChat,
+  msg, meId, onInterested, onPropertyViewDetails, onPropertyCall, onJoinPropertyGroup, onPreviewMatch, onDeleteMessage, canModerate, projectId, highlighted, groupProjectIds, onOpenCard, onCardChat, canAcceptSiteVisit, onAcceptSiteVisit,
   unitDay, unitDayExpanded, setExpandedUnitDates, variant = 'classic', showHeader = true, isLastInRun = true
 }: {
   msg: GroupMessage; 
@@ -68,6 +70,10 @@ const MessageBubble = React.memo(function MessageBubble({
    * which is the previous behaviour. Must be a stable callback so the memo holds.
    */
   onCardChat?: (messageId: string, own: boolean, title: string) => void;
+  /** True when the viewer holds the Picker role in this room, so a pending site visit request shows Accept. */
+  canAcceptSiteVisit?: boolean;
+  /** Accepts a site visit request. Must be a stable callback so the memo holds. */
+  onAcceptSiteVisit?: (requestId: string) => Promise<void> | void;
   /**
    * This message's day group, present ONLY on the first unit_update of a local
    * day; every later one gets undefined and renders nothing. Built once by the
@@ -274,6 +280,22 @@ const MessageBubble = React.memo(function MessageBubble({
         </Pressable>
       </View>
     );
+  }
+
+  // Site visit request: a member booked a visit to a property. Server-built (GroupMessage.siteVisitRequest),
+  // posted in the builder group and the property group; a Picker taps Accept and the card is updated in
+  // place. Without a request id the view is null and the message falls through to the plain text bubble.
+  if (msg.messageType === 'site_visit_request' && msg.siteVisitRequest) {
+    const reqView = siteVisitRequestView(msg.siteVisitRequest, !!canAcceptSiteVisit, meId);
+    if (reqView) {
+      return (
+        <SiteVisitRequestCard
+          view={reqView}
+          onAccept={canAcceptSiteVisit ? onAcceptSiteVisit : undefined}
+          onOpenProperty={onPropertyViewDetails ? (pid) => onPropertyViewDetails(pid) : undefined}
+        />
+      );
+    }
   }
 
   // Project announcement. GroupMessage has supported this type on the server for

@@ -110,6 +110,13 @@ export function useSocket() {
     return () => { s?.off('group_message_deleted', handler); };
   }, []);
 
+  /** A card in a group changed in place, e.g. a Picker accepted a site visit request. */
+  const onGroupMessageUpdated = useCallback((handler: (msg: any) => void) => {
+    const s = socketRef.current;
+    s?.on('group_message_updated', handler);
+    return () => { s?.off('group_message_updated', handler); };
+  }, []);
+
   /** Every message in a group was removed at once (admin "Restart Universal Group"). */
   const onGroupMessagesCleared = useCallback((handler: (data: { roomId: string }) => void) => {
     const s = socketRef.current;
@@ -159,7 +166,7 @@ export function useSocket() {
     // Group
     joinGroup, leaveGroup, sendGroupMessage, sendGroupTyping,
     onGroupMessage, onGroupTyping, onMatchResults, onGroupDeleted, onGroupMessageDeleted,
-    onGroupMessagesCleared, onGroupAvatarUpdated, onProjectUnitsUpdated,
+    onGroupMessagesCleared, onGroupMessageUpdated, onGroupAvatarUpdated, onProjectUnitsUpdated,
     // Increments once the underlying socket is available. Include it in the deps
     // of any effect that subscribes, so the subscription is (re)attached rather
     // than silently no-op'ing when the socket wasn't ready on first run.

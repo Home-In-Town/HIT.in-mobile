@@ -91,6 +91,15 @@ export function normalizeMsg(m: any, roomId: string): GroupMessage {
         visit: String(m.siteVisit.visit?._id || m.siteVisit.visit || ''),
       }
       : undefined,
+    siteVisitRequest: m.siteVisitRequest
+      ? {
+        ...m.siteVisitRequest,
+        request: String(m.siteVisitRequest.request?._id || m.siteVisitRequest.request || ''),
+        project: String(m.siteVisitRequest.project?._id || m.siteVisitRequest.project || ''),
+        requesterId: String(m.siteVisitRequest.requesterId?._id || m.siteVisitRequest.requesterId || ''),
+        acceptedBy: m.siteVisitRequest.acceptedBy ? String(m.siteVisitRequest.acceptedBy?._id || m.siteVisitRequest.acceptedBy) : undefined,
+      }
+      : undefined,
     // This one was never mapped at all, which is why project announcements
     // rendered as grey text bubbles.
     projectAnnouncement: m.projectAnnouncement
