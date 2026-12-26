@@ -965,6 +965,33 @@ export interface SiteVisit {
   updatedAt: string;
 }
 
+// A member books a visit to a property for themselves; a Picker then accepts it. The server posts the
+// cards into the builder group and the property group and sends the notifications (HIT_Backend
+// services/SiteVisitRequestService.js). The cards arrive over the socket like any group message.
+export interface SiteVisitRequestResult {
+  request: { _id: string; status: 'pending' | 'accepted'; acceptedByName?: string };
+  duplicate?: boolean;
+  projectGroupPosted?: boolean;
+}
+
+export const siteVisitRequestsApi = {
+  async create(input: { projectId: string; date: string; time: string }): Promise<SiteVisitRequestResult> {
+    const r = await fetch(`${API_URL}/site-visit-requests`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify(input),
+    });
+    return handleResponse<SiteVisitRequestResult>(r);
+  },
+  async accept(requestId: string): Promise<{ request: { _id: string; status: 'accepted'; acceptedByName?: string } }> {
+    const r = await fetch(`${API_URL}/site-visit-requests/${encodeURIComponent(requestId)}/accept`, {
+      method: 'POST',
+      headers: await authHeaders(),
+    });
+    return handleResponse(r);
+  },
+};
+
 export const siteVisitsApi = {
   /**
    * Start (or resume) a visit. `created` is false when a non-terminal visit for
@@ -2533,7 +2560,7 @@ export interface GroupMessage {
    * older of the two gaps — the server has posted it for a while and the client
    * had no branch at all, so it rendered as a stray text bubble.
    */
-  messageType: 'text' | 'requirement_card' | 'inventory_card' | 'system' | 'image' | 'file' | 'unit_update' | 'site_visit' | 'project_announcement' | 'visiting_card';
+  messageType: 'text' | 'requirement_card' | 'inventory_card' | 'system' | 'image' | 'file' | 'unit_update' | 'site_visit' | 'site_visit_request' | 'project_announcement' | 'visiting_card';
   content: string;
   /**
    * Sender's visiting card, snapshotted by the SERVER from their own User
@@ -2591,6 +2618,21 @@ export interface GroupMessage {
    * an emoji blob in `content`, which could not be styled, filtered or counted,
    * and which any client could forge.
    */
+  /** Server-built card for a member's site visit request (builder group and property group). */
+  siteVisitRequest?: {
+    request: string;
+    audience: 'builder' | 'project';
+    project: string;
+    projectName?: string;
+    requesterId?: string;
+    requesterName?: string;
+    scheduledFor?: string;
+    scheduledTime?: string;
+    status: 'pending' | 'accepted';
+    acceptedBy?: string;
+    acceptedByName?: string;
+    acceptedAt?: string;
+  };
   siteVisit?: {
     visit: string;
     // 'scheduled' and 'cancelled' are new (backend feat/plot-flat-split). An older

@@ -30,7 +30,7 @@ import {
   Phone, Eye, BadgeCheck, Share2, MessageCircle, Download, Edit3, Pencil, ExternalLink,
   KeyRound, Tag as TagIcon, Home as HomeIcon, ChevronRight, IdCard, Landmark,
 } from '../icons';
-import { groupChatApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, groupInfoApi, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
+import { groupChatApi, siteVisitRequestsApi, shareApi, mediaApi, leadMatchingApi, invalidateLeadsCache, projectsApiExtended, fetchPublicProjectsRaw, groupInfoApi, GroupRoom, GroupMessage, InventoryCard, OwnerPortfolioProject, Project, GroupMedia, GroupLink } from '../lib/api';
 import { ShareModal } from './ShareActions';
 import AiAssistant, { AiAssistantApi, AiPostDraft, InventoryMatchCard, MatchCard, MatchResultCard, aiOwnsInput } from './AiAssistant';
 import { postedListStorage, disappearStorage } from '../lib/storage';
@@ -94,6 +94,8 @@ import { GROUP_FILTERS, GROUP_FILTER_LABELS, canScheduleSiteVisit, canShowGroupA
 import { visitingCardSendError } from '../lib/groupChat/visitingCard';
 import VisitingCardSendSheet from './groupChat/VisitingCardSendSheet';
 import ScheduleSiteVisitSheet from './groupChat/ScheduleSiteVisitSheet';
+import BookSiteVisitSheet from './groupChat/BookSiteVisitSheet';
+import { isRoomPicker } from '../lib/groupChat/siteVisitRequestCard';
 import DateField from './groupChat/DateField';
 import { GROUP_ROLE_OPTIONS, groupRoleLabel, membersWithRole } from '../lib/groupChat/roles';
 import { Calendar as CalendarIcon } from '../icons';
@@ -790,6 +792,13 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Site Visit / Documentation / Legal Team pills above the composer (builder + project rooms).
   const actionBarAllowed = canShowGroupActionBar(activeRoom, isAiRoom);
   const [showScheduleVisit, setShowScheduleVisit] = useState(false);
+  // The member-booking sheet (Book site visit). showScheduleVisit above is the older CRM-lead form.
+  const [showBookVisit, setShowBookVisit] = useState(false);
+  // True when this user is a Picker in the open room, so request cards show Accept.
+  const canAcceptSiteVisit = useMemo(
+    () => isRoomPicker(activeRoom?.members, user?.id, memberRoles),
+    [activeRoom?.members, user?.id, memberRoles],
+  );
 
   /**
    * Who may change the group's profile picture on screen.
@@ -983,6 +992,18 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
     });
     return unsub;
   }, [activeRoom?.id, socket.onGroupMessage, socket.ready, appendMessage, user?.id]);
+
+  // A card changed in place (a Picker accepted a site visit request): swap it in the open thread so every
+  // member sees "Accepted by ..." without reloading.
+  useEffect(() => {
+    const unsub = socket.onGroupMessageUpdated((msg: any) => {
+      const incomingRoom = String(msg.room || msg.roomId || '');
+      if (!activeRoom?.id || incomingRoom !== activeRoom.id) return;
+      const next = normalizeMsg(msg, activeRoom.id);
+      setMessages(prev => prev.map(m => (m.id === next.id ? next : m)));
+    });
+    return unsub;
+  }, [activeRoom?.id, socket.onGroupMessageUpdated, socket.ready]);
 
   // Someone removed a message (e.g. a builder taking their photo down). Drop it
   // from the open thread so every member's view converges without a reload.
@@ -1614,14 +1635,30 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
   // Action-bar Site Visit pill. Project room: the room's own project, as the attach entry
   // does. Builder room: previously no site-visit entry existed (no single project), so the
   // user picks one of the group's properties first.
+  // The pill now BOOKS a visit for the member (a Picker then accepts it). It used to open the CRM-lead
+  // form, which a plain member could not use; that form is still reachable from the booking sheet.
   const openSiteVisitPill = () => {
     if (activeRoom?.roomType === 'builder') {
       if (builderProjects.length === 0) { toast.show('No properties in this group yet', 'info'); return; }
       setShowVisitPicker(true);
       return;
     }
-    if (scheduleVisitAllowed) openScheduleVisit();
+    if (scheduleVisitAllowed) setShowBookVisit(true);
   };
+
+  // Picker taps Accept on a request card. The server enforces the role and "first Picker wins"; the card
+  // is also updated for everyone through the group_message_updated socket event.
+  const handleAcceptSiteVisit = useCallback(async (requestId: string) => {
+    try {
+      await siteVisitRequestsApi.accept(requestId);
+      toast.show('You accepted this site visit. The user has been told.', 'success');
+      setMessages(prev => prev.map(m => (m.siteVisitRequest?.request === requestId
+        ? { ...m, siteVisitRequest: { ...m.siteVisitRequest, status: 'accepted' as const, acceptedByName: user?.name } }
+        : m)));
+    } catch (e: any) {
+      toast.show(e?.message || 'Could not accept the site visit', 'error');
+    }
+  }, [toast, user?.name]);
 
   const openCardSend = () => {
     setShowAttachMenu(false);
@@ -3685,6 +3722,8 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         groupProjectIds={groupProjectIds}
         onPreviewMatch={handlePreviewMatch}
         onDeleteMessage={handleDeleteMessage}
+        canAcceptSiteVisit={canAcceptSiteVisit}
+        onAcceptSiteVisit={handleAcceptSiteVisit}
         canModerate={canUploadMedia}
         projectId={(activeRoom?.project as any)?.id || (activeRoom?.project as any)?._id || ''}
         highlighted={msg.id === highlightedMessageId}
@@ -6607,7 +6646,7 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
                 <Pressable
                   key={project.id}
                   style={gi2.supportRow}
-                  onPress={() => { setSiteVisitTarget({ id: project.id, name: project.name }); setShowVisitPicker(false); setShowScheduleVisit(true); }}
+                  onPress={() => { setSiteVisitTarget({ id: project.id, name: project.name }); setShowVisitPicker(false); setShowBookVisit(true); }}
                   accessibilityRole="button"
                 >
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -6726,6 +6765,16 @@ export default function GroupChatEmbedded({ onRoomOpenChange, topInset = 0, auto
         projectId={activeRoom?.roomType === 'builder' ? siteVisitTarget?.id : activeRoom?.project?.id}
         projectName={activeRoom?.roomType === 'builder' ? siteVisitTarget?.name : (activeRoom?.project as any)?.name || (activeRoom?.project as any)?.projectName}
         onClose={() => { setShowScheduleVisit(false); setSiteVisitTarget(null); }}
+      />
+      <BookSiteVisitSheet
+        visible={showBookVisit && !!activeRoom && (scheduleVisitAllowed || (activeRoom.roomType === 'builder' && !!siteVisitTarget))}
+        projectId={activeRoom?.roomType === 'builder' ? siteVisitTarget?.id : activeRoom?.project?.id}
+        projectName={activeRoom?.roomType === 'builder' ? siteVisitTarget?.name : (activeRoom?.project as any)?.name || (activeRoom?.project as any)?.projectName}
+        onClose={() => { setShowBookVisit(false); setSiteVisitTarget(null); }}
+        // Agents, builders and admins can still schedule a visit for one of their CRM leads.
+        onUseCrmLead={['agent', 'builder', 'admin'].includes(user?.role || '')
+          ? () => { setShowBookVisit(false); setShowScheduleVisit(true); }
+          : undefined}
       />
 
 
